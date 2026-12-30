@@ -1,0 +1,14 @@
+.{
+    .version = .{
+        .major = 0,
+        .minor = 0,
+        .patch = 0,
+        .suffix = .{
+            .prerelease = null,
+            .metadata = null,
+        },
+    },
+    .defaults = .{
+        .cliAssignmentSeparator = "=",
+    },
+}

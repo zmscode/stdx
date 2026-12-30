@@ -44,7 +44,7 @@ Do not wrap or re-export `std` only to change a name or to set an argument.
 
 1. Put only the public API in `src/stdx.zig`.
 2. If a file is one type, give it the name of the type (`Uuid.zig`). If a file is a
-   set of declarations, use `snake_case` (`escape.zig`).
+   set of declarations, use `snake_case` (`fmt.zig`).
 3. Make one directory in `src/` for each module. Put its `.md` design notes there.
 4. Import a different module only when the code needs it.
 5. Do not export an empty module.
