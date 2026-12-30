@@ -10,6 +10,7 @@ API can change.
 | Module | What it does | Notes |
 | --- | --- | --- |
 | `stdx.debug` | Assertions with a message, checked in every build mode | [debug.md](src/debug/debug.md) |
+| `stdx.flags` | Command line flags and commands from a type, with `--help` | [flags.md](src/flags/flags.md) |
 | `stdx.fmt` | Small string helpers | [fmt.md](src/fmt/fmt.md) |
 | `stdx.log` | A `std.log` backend with time, a run time level, escaping and a file copy | [log.md](src/log/log.md) |
 | `stdx.Uuid` | UUID versions 4 and 7, and the text of any version | [Uuid.zig](src/uuid/Uuid.zig) |

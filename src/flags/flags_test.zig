@@ -1,0 +1,197 @@
+const std = @import("std");
+const flags = @import("flags.zig");
+const testing = std.testing;
+
+const Serve = struct {
+    port: u16 = 8080,
+    verbose: bool = false,
+    log_level: enum { info, warn } = .info,
+    ratio: ?f32 = null,
+    header: []const []const u8 = &.{},
+    version: ?std.SemanticVersion = null,
+    positional: struct {
+        root: []const u8,
+        files: []const []const u8 = &.{},
+    },
+
+    pub const about = "Serves a directory.";
+    pub const short = .{ .port = 'p', .verbose = 'v' };
+    pub const help = .{ .port = "The port to listen on", .root = "The directory" };
+};
+
+const Tool = union(enum) {
+    serve: Serve,
+    dry_run: struct { count: i32 },
+    version,
+
+    pub const help = .{ .serve = "Serve a directory" };
+};
+
+fn parse(comptime T: type, arena: std.mem.Allocator, argv: []const [:0]const u8) !T {
+    return flags.parseSlice(T, arena, argv, .{});
+}
+
+test "parse flags, lists and positional arguments" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+
+    const args = try parse(Serve, arena.allocator(), &.{
+        "-p=9000",    "--verbose",    "--log-level=warn",     "--ratio=0.5",
+        "--header=a", "--header=b=c", "--version=1.2.3-rc.1", "public",
+        "one",        "--",           "--two",
+    });
+
+    try testing.expectEqual(9000, args.port);
+    try testing.expect(args.verbose);
+    try testing.expectEqual(.warn, args.log_level);
+    try testing.expectEqual(0.5, args.ratio.?);
+    try testing.expectEqualStrings("b=c", args.header[1]);
+    try testing.expectEqualStrings("rc.1", args.version.?.pre.?);
+    try testing.expectEqualStrings("public", args.positional.root);
+    try testing.expectEqualStrings("--two", args.positional.files[1]);
+}
+
+test "parse gives the defaults" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+
+    const args = try parse(Serve, arena.allocator(), &.{"."});
+
+    try testing.expectEqual(8080, args.port);
+    try testing.expect(!args.verbose);
+    try testing.expectEqual(null, args.ratio);
+    try testing.expectEqual(0, args.header.len);
+    try testing.expectEqual(0, args.positional.files.len);
+}
+
+test "parse commands" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const gpa = arena.allocator();
+
+    const dry_run = try parse(Tool, gpa, &.{ "dry-run", "--count=-3" });
+    try testing.expectEqual(-3, dry_run.dry_run.count);
+    try testing.expectEqual(.version, std.meta.activeTag(try parse(Tool, gpa, &.{"version"})));
+}
+
+test "parse with a different separator" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+
+    const args = try flags.parseSlice(Serve, arena.allocator(), &.{ "--port:1", "." }, .{
+        .assignment_separator = ':',
+    });
+
+    try testing.expectEqual(1, args.port);
+}
+
+fn expectMessage(comptime T: type, argv: []const [:0]const u8, message: []const u8) !void {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var output: std.Io.Writer.Allocating = .init(arena.allocator());
+
+    const result = flags.parseSlice(T, arena.allocator(), argv, .{ .output = &output.writer });
+
+    try testing.expectError(error.InvalidArguments, result);
+    try testing.expectStringStartsWith(output.written(), message);
+}
+
+test "parse refuses bad input" {
+    try expectMessage(Serve, &.{}, "error: <root> is necessary\nhint: add a value for <root>");
+    try expectMessage(Serve, &.{ ".", "--nope" }, "error: unknown flag '--nope'\nUse 'program --help'");
+    try expectMessage(Serve, &.{ ".", "--prot=1" }, "error: unknown flag '--prot'\nhint: did you mean '--port'?");
+    try expectMessage(Serve, &.{ ".", "-pv" }, "error: unknown flag '-pv'\nhint: write each short name alone, as in -p -v");
+    try expectMessage(Serve, &.{ ".", "--port", "1" }, "error: --port needs a value\nhint: write --port=1\n");
+    try expectMessage(Serve, &.{ ".", "--port=" }, "error: --port needs a value\nhint: write --port=<u16>");
+    try expectMessage(Serve, &.{ ".", "-p=1", "--port=2" }, "error: --port occurs more than one time\nhint: keep only one --port");
+    try expectMessage(Serve, &.{ ".", "--port=70000" }, "error: bad value '70000' for --port\nhint: use a whole number from 0 to 65535");
+    try expectMessage(Serve, &.{ ".", "--log-level=wrn" }, "error: bad value 'wrn' for --log-level\nhint: did you mean 'warn'?");
+    try expectMessage(Serve, &.{ ".", "--log-level=x" }, "error: bad value 'x' for --log-level\nhint: use one of: info, warn");
+    try expectMessage(Serve, &.{ ".", "--verbose=yes" }, "error: bad value 'yes' for --verbose\nhint: use true or false");
+    try expectMessage(Serve, &.{ ".", "--version=1" }, "error: bad value '1' for --version\nhint: the value is not correct");
+    try expectMessage(Tool, &.{}, "error: a command is necessary\nhint: use one of: serve, dry-run, version");
+    try expectMessage(Tool, &.{"sevre"}, "error: unknown command 'sevre'\nhint: did you mean 'serve'?");
+    try expectMessage(Tool, &.{"dry-run"}, "error: --count is necessary\nhint: add --count=<i32>\nUse 'program dry-run --help'");
+    try expectMessage(Tool, &.{ "version", "x" }, "error: unexpected argument 'x'\nUse 'program version --help'");
+    try expectMessage(Tool, &.{ "dry-run", "count" }, "error: unexpected argument 'count'\nhint: did you mean '--count'?");
+}
+
+test "parse suggests only a name that is near" {
+    try expectMessage(Serve, &.{ ".", "--log_level=warn" }, "error: unknown flag '--log_level'\nhint: did you mean '--log-level'?");
+    try expectMessage(Serve, &.{ ".", "--rati=1" }, "error: unknown flag '--rati'\nhint: did you mean '--ratio'?");
+    try expectMessage(Serve, &.{ ".", "--colour=red" }, "error: unknown flag '--colour'\nUse 'program --help'");
+    try expectMessage(Serve, &.{ ".", "--" ++ @as([80]u8, @splat('p')) }, "error: unknown flag '--ppp");
+}
+
+test "parse writes the help of a command" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var output: std.Io.Writer.Allocating = .init(arena.allocator());
+
+    const result = flags.parseSlice(Tool, arena.allocator(), &.{ "serve", "--help" }, .{
+        .program = "tool",
+        .output = &output.writer,
+    });
+
+    try testing.expectError(error.Help, result);
+    try testing.expectEqualStrings(
+        \\Usage: tool serve [flags] <root> [files...]
+        \\
+        \\Serves a directory.
+        \\
+        \\Arguments:
+        \\  root                         The directory (necessary)
+        \\  files
+        \\
+        \\Flags:
+        \\  -p, --port=<u16>             The port to listen on (default: 8080)
+        \\  -v, --verbose
+        \\      --log-level=info|warn (default: info)
+        \\      --ratio=<f32>
+        \\      --header=<text>
+        \\      --version=<value>
+        \\  -h, --help                   Show this text
+        \\
+    , output.written());
+}
+
+test "writeHelp lists the commands" {
+    var buffer: [256]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+
+    try flags.writeHelp(Tool, &writer, .{ .program = "tool" });
+
+    try testing.expectEqualStrings(
+        \\Usage: tool <command>
+        \\
+        \\Commands:
+        \\  serve                        Serve a directory
+        \\  dry-run
+        \\  version
+        \\
+    , writer.buffered());
+}
+
+test "fuzz parseSlice" {
+    try testing.fuzz({}, fuzzParse, .{});
+}
+
+/// Any bytes, split at each zero byte, give a result or a `ParseError`.
+fn fuzzParse(_: void, smith: *testing.Smith) !void {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+
+    var buffer: [256]u8 = undefined;
+    const len = smith.slice(buffer[0 .. buffer.len - 1]);
+    buffer[len] = 0;
+
+    var argv: std.ArrayList([:0]const u8) = .empty;
+    var start: usize = 0;
+    for (buffer[0 .. len + 1], 0..) |byte, index| {
+        if (byte != 0) continue;
+        try argv.append(arena.allocator(), buffer[start..index :0]);
+        start = index + 1;
+    }
+
+    _ = parse(Tool, arena.allocator(), argv.items) catch {};
+}
