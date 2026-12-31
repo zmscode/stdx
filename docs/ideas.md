@@ -96,8 +96,7 @@
 ### `stdx.Io`
 
 - [ ] some Io functions to reduce boilerplate when using readers/writers
-- [ ] something similar to `BoundedWriter` from [baskingspot/stdx](https://github.com/baskingspot/stdx/blob/main/src/BoundedWriter.zig)
-    - [ ] (?) same as above but for reader
+- [ ] (?) a bounded reader, similar to `stdx.Io.BoundedWriter`
 - [ ] add some functionality for making async io easier
     - [ ] (?) may need to implement some Promise/Future types
 
@@ -105,12 +104,9 @@
 
 - [ ] add `terminal.zig` that expands on terminal functionality and allows for the easier creation of TUI's in zig
 - [ ] easier terminal text:
-    - [ ] colouring
-    - [ ] bold / italics
     - [ ] resizing
 - [ ] (?) handle mouse interactivity
-- [ ] hyperlink functionality
-- [ ] clipboard interaction
+- [ ] clipboard interaction (writing is done, reading is not)
 - [ ] (?)(*) kitty graphics protocol compatibility
 - [ ] (?) look at the zig library [libvaxis](https://github.com/rockorager/libvaxis) for comparison
     - [ ] (?) possibly also [libghostty](https://github.com/ghostty-org/ghostty) given it is a terminal-related project written in zig
@@ -186,3 +182,18 @@
     - [ ] csv/tsv support
     - [ ] toml support
     - [ ] xml support
+
+## completed
+
+- [x] something similar to `BoundedWriter` from [baskingspot/stdx](https://github.com/baskingspot/stdx/blob/main/src/BoundedWriter.zig)
+    - from: `stdx.Io`
+    - done: 2027-01-01 09:15 +1100, commit `baafe684`
+- [x] colouring
+    - from: `stdx.Io.Terminal`, "easier terminal text"
+    - done: 2027-01-01 09:15 +1100, commit `baafe684`
+- [x] bold / italics
+    - from: `stdx.Io.Terminal`, "easier terminal text"
+    - done: 2027-01-01 09:15 +1100, commit `baafe684`
+- [x] hyperlink functionality
+    - from: `stdx.Io.Terminal`
+    - done: 2027-01-01 09:15 +1100, commit `baafe684`
