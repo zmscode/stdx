@@ -31,8 +31,6 @@ const zon = @import("../zon/zon.zig");
 /// const settings: stdx.config.Config = .{ .log_level = .warn };
 /// ```
 pub const Config = struct {
-    /// For `stdx.flags.Options.assignment_separator`.
-    assignment_separator: u8 = '=',
     /// For `stdx.log.setLevel`.
     log_level: std.log.Level = .info,
 };
@@ -42,9 +40,6 @@ pub const Config = struct {
 pub const default_zon =
     \\// Each setting shows its default. To change one, remove its `//` and edit it.
     \\.{
-    \\    // The byte between the name of a flag and its value, as in `--port=8080`.
-    \\    // .assignment_separator = '=',
-    \\
     \\    // The least important level to log: .err, .warn, .info or .debug.
     \\    // .log_level = .info,
     \\}
@@ -281,7 +276,8 @@ pub fn override(
 /// try stdx.config.show(stdout, parsed.value);
 /// ```
 ///
-/// A `u8` is written as a character, such as `'='`. A list is on one line.
+/// A `u8` that is printable is written as a character, such as `'a'`. A list is
+/// on one line.
 ///
 /// Errors:
 /// - `error.WriteFailed`: `writer` refused.

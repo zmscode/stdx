@@ -95,7 +95,7 @@ test "show writes text that reads back as the same settings" {
     defer out.deinit();
 
     try config.show(&out.writer, Config{});
-    try testing.expectEqualStrings(".{\n    .assignment_separator = '=',\n    .log_level = .info,\n}\n", out.written());
+    try testing.expectEqualStrings(".{\n    .log_level = .info,\n}\n", out.written());
 
     out.clearRetainingCapacity();
     const settings: Settings = .{ .port = 65, .server = .{ .retries = 5 } };

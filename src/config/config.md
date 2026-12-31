@@ -84,5 +84,6 @@ test {
 - Each commented setting is on one line. `expectTemplate` cannot read a list
   that is on more than one line.
 - `override` reads only the top level of the settings.
-- `apply` sets the log level and nothing else. Give `assignment_separator` to
-  `stdx.flags.Options` yourself. The flags are read before the file then.
+- `apply` sets the log level and nothing else.
+- `Config` has no setting for `stdx.flags`. The program selects how its command
+  line works, not a file of the user.

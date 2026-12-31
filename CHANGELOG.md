@@ -102,6 +102,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Removed
 
+- `stdx.config.Config` has no `assignment_separator`. Set it in
+  `stdx.flags.Options`.
 - `stdx.fmt.eql` and `stdx.fmt.findScalar`. Use `std.mem`.
 - The unfinished version parser and the root `config.zon`.
 
