@@ -8,8 +8,8 @@ beside it. Use `jj` commands for status, diffs and commits.
 - Commit only the files of your task: `jj commit <paths> -m "<message>"`.
   Other work can be in the same working copy.
 - Always commit after you change files. Do not wait for the user to tell you.
-- `jj commit` does not move the `main` bookmark. To move it, use
-  `jj bookmark set main -r @-`.
+- After each commit, move the `main` bookmark to it, because `jj commit` does
+  not move it: `jj bookmark set main -r @-`.
 
 ## Changelog
 
