@@ -4,22 +4,30 @@ const Path = @import("../Path.zig");
 const testing = std.testing;
 const Environ = std.process.Environ;
 
-fn environment(name: []const u8, value: []const u8) !Environ.Map {
+fn environment(pairs: []const [2][]const u8) !Environ.Map {
     var environ: Environ.Map = .init(testing.allocator);
     errdefer environ.deinit();
-    try environ.put(name, value);
+    for (pairs) |pair| try environ.put(pair[0], pair[1]);
 
     return environ;
 }
 
+fn handler(system: std.Target.Os.Tag, environ: *const Environ.Map) Path {
+    var paths: Path = .init(testing.io, environ);
+    paths.system = system;
+
+    return paths;
+}
+
 fn expectPath(system: std.Target.Os.Tag, home: []const u8, text: []const u8, expected: []const u8) !void {
-    var environ = try environment(if (system == .windows) "USERPROFILE" else "HOME", home);
+    const home_name = if (system == .windows) "USERPROFILE" else "HOME";
+    var environ = try environment(&.{ .{ home_name, home }, .{ "APP", "my app" } });
     defer environ.deinit();
+    var buffer: [256]u8 = undefined;
 
-    const path: Path = try .initFor(testing.allocator, system, &environ, text);
-    defer path.deinit(testing.allocator);
+    const path = try handler(system, &environ).resolve(&buffer, text);
 
-    try testing.expectEqualStrings(expected, path.bytes);
+    try testing.expectEqualStrings(expected, path);
 }
 
 test "a path gets the separators and the home folder of the system" {
@@ -35,67 +43,105 @@ test "a path gets the separators and the home folder of the system" {
     try expectPath(.windows, "C:\\Users\\a", "//server/share", "\\\\server\\share");
 }
 
-test "init failures" {
-    var environ: Environ.Map = .init(testing.allocator);
+test "spaces, quotes and escapes from a paste" {
+    const expected = "/h/Library/Application Support/x";
+    try expectPath(.macos, "/h", "~/Library/Application Support/x", expected);
+    try expectPath(.macos, "/h", "~/Library/Application\\ Support/x", expected);
+    try expectPath(.macos, "/h", "\"~/Library/Application Support/x\"", expected);
+    try expectPath(.macos, "/h", "  '~/Library/Application Support/x' \n", expected);
+    try expectPath(.macos, "/h", "a\\ ", "a ");
+    try expectPath(.macos, "/h", "it's", "it's");
+}
+
+test "variables" {
+    try expectPath(.linux, "/h", "$HOME/a", "/h/a");
+    try expectPath(.linux, "/h", "${HOME}\\a", "/h/a");
+    try expectPath(.linux, "/h", "%USERPROFILE%\\a", "/h/a");
+    try expectPath(.windows, "C:\\a", "$HOME/b", "C:\\a\\b");
+    try expectPath(.linux, "/h", "x/$APP/${APP}/%APP%", "x/my app/my app/my app");
+    // Text that only looks like a variable stays.
+    try expectPath(.linux, "/h", "$RECYCLE.BIN/100% done/a$", "$RECYCLE.BIN/100% done/a$");
+    try expectPath(.linux, "/h", "%a/b%", "%a/b%");
+    try expectPath(.linux, "/h", "${}/$1", "${}/$1");
+}
+
+test "resolve failures" {
+    var environ = try environment(&.{});
     defer environ.deinit();
-    const gpa = testing.allocator;
+    var buffer: [8]u8 = undefined;
+    const paths = handler(.linux, &environ);
 
-    try testing.expectError(error.InvalidPath, Path.init(gpa, &environ, ""));
-    try testing.expectError(error.InvalidPath, Path.init(gpa, &environ, "a\x00b"));
-    try testing.expectError(error.UnsupportedUser, Path.init(gpa, &environ, "~ana/x"));
-    try testing.expectError(error.NoHomeFolder, Path.init(gpa, &environ, "~/x"));
-    try testing.expectError(error.OtherSystem, Path.initFor(gpa, .macos, &environ, "C:\\x"));
-    try testing.expectError(error.OtherSystem, Path.initFor(gpa, .linux, &environ, "c:/x"));
+    for ([_][]const u8{ "", "  ", "\"\"", "a\x00b" }) |text| {
+        try testing.expectError(error.InvalidPath, paths.resolve(&buffer, text));
+    }
+    try testing.expectError(error.UnsupportedUser, paths.resolve(&buffer, "~ana/x"));
+    try testing.expectError(error.NoHomeFolder, paths.resolve(&buffer, "~/x"));
+    try testing.expectError(error.NoHomeFolder, paths.resolve(&buffer, "$HOME/x"));
+    try testing.expectError(error.UnknownVariable, paths.resolve(&buffer, "${NO}"));
+    try testing.expectError(error.OtherSystem, paths.resolve(&buffer, "C:\\x"));
+    try testing.expectError(error.NameTooLong, paths.resolve(&buffer, "123456789"));
 }
 
-fn joinParts(gpa: std.mem.Allocator) !void {
-    var environ = try environment("HOME", "/home/a");
+fn joinAll(gpa: std.mem.Allocator) !void {
+    var environ = try environment(&.{.{ "HOME", "/h" }});
     defer environ.deinit();
-    const folder: Path = try .initFor(gpa, .linux, &environ, "~/x/");
-    defer folder.deinit(gpa);
+    const paths = handler(.linux, &environ);
 
-    const file = try folder.join(gpa, &.{ "logs", "", "/a\\b.txt" });
-    defer file.deinit(gpa);
+    const file = try paths.join(gpa, &.{ "", "~/My Stuff/", "logs", "", "/a\\b.txt" });
+    defer gpa.free(file);
+    try testing.expectEqualStrings("/h/My Stuff/logs/a/b.txt", file);
 
-    try testing.expectEqualStrings("/home/a/x/logs/a/b.txt", file.bytes);
+    const config = try paths.appPath(gpa, .config, "notes", "a\\b");
+    defer gpa.free(config);
+    try testing.expectEqualStrings("/h/.config/notes/a/b", config);
 }
 
-test "join, when each allocation can fail" {
-    try testing.checkAllAllocationFailures(testing.allocator, joinParts, .{});
+test "join and appPath, when each allocation can fail" {
+    try testing.checkAllAllocationFailures(testing.allocator, joinAll, .{});
 }
 
-fn expectPortable(system: std.Target.Os.Tag, home: []const u8, text: []const u8, expected: []const u8) !void {
-    var environ = try environment(if (system == .windows) "USERPROFILE" else "HOME", home);
+fn expectShort(system: std.Target.Os.Tag, home: []const u8, text: []const u8, expected: []const u8) !void {
+    var environ = try environment(&.{.{ if (system == .windows) "USERPROFILE" else "HOME", home }});
     defer environ.deinit();
-    const path: Path = try .initFor(testing.allocator, system, &environ, text);
-    defer path.deinit(testing.allocator);
-    var buffer: [128]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
 
-    try path.writePortable(&out, &environ);
+    const short = try handler(system, &environ).shorten(testing.allocator, text);
+    defer testing.allocator.free(short);
 
-    try testing.expectEqualStrings(expected, out.buffered());
+    try testing.expectEqualStrings(expected, short);
 }
 
-test "writePortable" {
-    try expectPortable(.linux, "/home/a", "/home/a/x", "~/x");
-    try expectPortable(.linux, "/home/a", "~", "~");
-    try expectPortable(.linux, "/home/a", "/home/ab/x", "/home/ab/x");
-    try expectPortable(.linux, "/home/a", "x/y", "x/y");
-    try expectPortable(.windows, "C:\\Users\\A", "c:/users/a/x", "~/x");
-    try expectPortable(.windows, "C:\\Users\\a", "D:\\x", "D:/x");
+test "shorten" {
+    try expectShort(.linux, "/home/a", "/home/a/x", "~/x");
+    try expectShort(.linux, "/home/a", "~", "~");
+    try expectShort(.linux, "/home/a", "/home/ab/x", "/home/ab/x");
+    try expectShort(.linux, "/home/a", "x\\y", "x/y");
+    try expectShort(.windows, "C:\\Users\\A", "c:/users/a/x", "~/x");
+    try expectShort(.windows, "C:\\Users\\a", "D:\\x", "D:/x");
 }
 
-test "a path opens a file" {
+test "the file operations take a path as a person writes it" {
     var directory = testing.tmpDir(.{});
     defer directory.cleanup();
-    var environ: Environ.Map = .init(testing.allocator);
+    var environ = try environment(&.{});
     defer environ.deinit();
-    try directory.dir.createDirPath(testing.io, "a");
-    try directory.dir.writeFile(testing.io, .{ .sub_path = "a/b", .data = "x" });
+    var paths: Path = .init(testing.io, &environ);
+    paths.dir = directory.dir;
 
-    const path: Path = try .init(testing.allocator, &environ, "a\\b");
-    defer path.deinit(testing.allocator);
-    const file = try directory.dir.openFile(testing.io, path.bytes, .{});
-    file.close(testing.io);
+    try testing.expect(!try paths.exists("My Folder"));
+    try paths.writeFile("My Folder\\sub dir/a.txt", "hello");
+    try testing.expect(try paths.exists("My\\ Folder/sub dir"));
+
+    const text = try paths.readFileAlloc(testing.allocator, "'My Folder/sub dir/a.txt'", .b(5));
+    defer testing.allocator.free(text);
+    try testing.expectEqualStrings("hello", text);
+    try testing.expectError(
+        error.StreamTooLong,
+        paths.readFileAlloc(testing.allocator, "My Folder/sub dir/a.txt", .b(4)),
+    );
+
+    (try paths.openFile("My Folder/sub dir/a.txt")).close(testing.io);
+    (try paths.createFile("other/b")).close(testing.io);
+    try paths.createDirPath("x/y z");
+    try paths.deleteFile("My Folder\\sub dir\\a.txt");
+    try testing.expect(!try paths.exists("My Folder/sub dir/a.txt"));
 }

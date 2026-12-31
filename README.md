@@ -13,7 +13,7 @@ API can change.
 | `stdx.debug`   | Assertions with a message, checked in every build mode                                                   | [debug.md](src/debug/debug.md)         |
 | `stdx.flags`   | Command line flags and commands from a type, with `--help`                                               | [flags.md](src/flags/flags.md)         |
 | `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.zig](src/fmt/fmt.zig)             |
-| `stdx.Io`      | A writer with a limit, and terminal styles, links, clipboard, screen and raw mode                        | [io.md](src/Io/io.md)                  |
+| `stdx.Io`      | A writer with a limit, easy file paths, and terminal styles, input, links and raw mode                   | [io.md](src/Io/io.md)                  |
 | `stdx.log`     | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/log.md)               |
 | `stdx.math`    | Statistics, calculations, small matrices and quaternions                                                 | [math.md](src/math/math.md)            |
 | `stdx.mem`     | A line iterator, a whole word search, a last non-zero byte search and byte sizes                         | [mem.zig](src/mem/mem.zig)             |

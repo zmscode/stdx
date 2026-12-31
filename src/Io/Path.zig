@@ -1,189 +1,483 @@
-//! A path that a person wrote, such as `~/notes/todo.txt`, made ready for this
-//! system.
-//!
-//! `std` opens a path with `/` on each system. It does not know `~`, and it reads
-//! `\` as a separator only on Windows. This type does both.
+//! Works with a path as a person writes it, the same way on each system.
 //!
 //! ```zig
-//! const path: stdx.Io.Path = try .init(gpa, init.environ_map, "~/notes/todo.txt");
-//! defer path.deinit(gpa);
+//! const paths: stdx.Io.Path = .init(io, init.environ_map);
 //!
-//! const file = try std.Io.Dir.cwd().openFile(io, path.bytes, .{});
+//! try paths.writeFile("~/Library/Application Support/notes/today.txt", "hello");
+//! const text = try paths.readFileAlloc(gpa, "~\\notes\\today.txt", .mib(1));
+//! defer gpa.free(text);
 //! ```
 //!
-//! For the parts of a path, such as its extension, give `bytes` to `std.fs.path`.
+//! In each path:
+//!
+//! - Spaces need no quotes and no escapes.
+//! - `/` and `\` are both separators.
+//! - `~` at the start is the home folder. So are `$HOME` and `%USERPROFILE%`.
+//! - `$NAME`, `${NAME}` and `%NAME%` give the value of an environment variable.
+//! - A path from a paste can have quotes around it, or `\ ` for a space.
+//!
+//! These rules are for text that a person wrote. A name that the system gave you,
+//! such as from a directory listing, can have `\` or `$` in it. Give that to
+//! `std.Io.Dir` as it is.
 
 const builtin = @import("builtin");
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Environ = std.process.Environ;
+const ByteSize = @import("../mem/mem.zig").ByteSize;
+const folders = @import("../os/folders.zig");
 
 const Path = @This();
 
-/// The errors of `init`.
-pub const InitError = Allocator.Error || error{
+/// Why a path cannot be read.
+pub const ResolveError = error{
     /// The path is empty, or has a zero byte.
     InvalidPath,
     /// The path starts with `~` and the name of a user, such as `~ana`.
     UnsupportedUser,
-    /// The path starts with `~`, and `HOME` is not set, or `USERPROFILE` on
+    /// The path needs the home folder, and `HOME` is not set, or `USERPROFILE` on
     /// Windows.
     NoHomeFolder,
+    /// The path has a `${NAME}` that the environment does not have.
+    UnknownVariable,
     /// The path has a drive letter, such as `C:\`, and this system has no drives.
     OtherSystem,
+    /// The path is longer than the buffer, or than the system allows.
+    NameTooLong,
 };
 
-/// The path, with the separators of the system.
-bytes: []u8,
-/// The system whose rules made it.
+/// Does the file operations.
+io: Io,
+/// Gives the home folder and the variables. It must live as long as this.
+environ: *const Environ.Map,
+/// The system whose rules to follow.
 system: std.Target.Os.Tag,
+/// Where a path that is not a full one starts.
+dir: Io.Dir,
 
-/// Makes a path for this system. A first `~` becomes the home folder, and each
-/// `/` and `\` becomes the separator of the system. It does not read the file
-/// system, and it keeps `.` and `..`.
+/// Makes the handler. It allocates nothing, so there is nothing to free.
 ///
 /// ```zig
-/// const path: stdx.Io.Path = try .init(gpa, environ, "~/.config\\app.zon");
-/// defer path.deinit(gpa);
+/// const paths: stdx.Io.Path = .init(io, init.environ_map);
 /// ```
-///
-/// Returns the path, which the caller frees with `deinit`.
-///
-/// Errors:
-/// - `error.InvalidPath`: `text` is empty, or has a zero byte.
-/// - `error.UnsupportedUser`: `text` names the home folder of a user.
-/// - `error.NoHomeFolder`: the environment does not give the home folder.
-/// - `error.OtherSystem`: `text` has a drive letter, and this is not Windows.
-/// - `error.OutOfMemory`: the allocator had no memory.
 pub fn init(
-    /// Owns the result.
-    gpa: Allocator,
+    /// Does the file operations.
+    io: Io,
     /// The environment, such as `init.environ_map`.
     environ: *const Environ.Map,
-    /// The path as a person wrote it.
-    text: []const u8,
-) InitError!Path {
-    return initFor(gpa, builtin.os.tag, environ, text);
+) Path {
+    return .{ .io = io, .environ = environ, .system = builtin.os.tag, .dir = .cwd() };
 }
 
-/// As `init`, for a system that you give. Use it in tests.
+/// Reads a path into your buffer, with the separators of the system. Each
+/// function here does this first. It keeps `.` and `..`.
 ///
 /// ```zig
-/// const path: stdx.Io.Path = try .initFor(gpa, .windows, &environ, "~/a");
+/// var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+/// const path = try paths.resolve(&buffer, "~/a b");
 /// ```
 ///
-/// Returns the path, which the caller frees with `deinit`.
+/// Returns the part of `buffer` that holds the path.
 ///
-/// Errors: the same as `init`.
-pub fn initFor(
-    /// Owns the result.
-    gpa: Allocator,
-    /// The system whose rules to follow.
-    system: std.Target.Os.Tag,
-    /// The environment to read.
-    environ: *const Environ.Map,
+/// Errors: see `ResolveError`.
+pub fn resolve(
+    /// The handler.
+    paths: Path,
+    /// Receives the path.
+    buffer: []u8,
     /// The path as a person wrote it.
     text: []const u8,
-) InitError!Path {
-    if (text.len == 0 or std.mem.findScalar(u8, text, 0) != null) return error.InvalidPath;
-    if (system != .windows and hasDrive(text)) return error.OtherSystem;
+) ResolveError![]u8 {
+    const input = clean(text);
+    if (input.len == 0 or std.mem.findScalar(u8, input, 0) != null) return error.InvalidPath;
 
-    var start: []const u8 = "";
-    var rest = text;
-    if (text[0] == '~') {
-        if (text.len > 1 and !isSeparator(text[1])) return error.UnsupportedUser;
-        start = std.mem.trimEnd(u8, homeFolder(system, environ) orelse return error.NoHomeFolder, "/\\");
-        rest = text[1..];
-        // The home folder is the root.
-        if (start.len == 0 and rest.len == 0) rest = "/";
+    var out: Io.Writer = .fixed(buffer);
+    var at: usize = 0;
+    if (input[0] == '~') {
+        if (input.len > 1 and !isSeparator(input[1])) return error.UnsupportedUser;
+        const home = paths.homeFolder() orelse return error.NoHomeFolder;
+        try put(&out, home, input[1..]);
+        at = 1;
     }
+    // Each turn moves `at` forward.
+    for (0..input.len) |_| {
+        if (at >= input.len) break;
+        at += try paths.step(&out, input[at..]);
+    }
+    const path = out.buffered();
+    if (path.len == 0) return error.InvalidPath;
+    if (paths.system != .windows and hasDrive(path)) return error.OtherSystem;
+    paths.useSeparator(path);
 
-    const bytes = try std.mem.concat(gpa, u8, &.{ start, rest });
-    useSeparator(bytes, system);
-
-    return .{ .bytes = bytes, .system = system };
+    return path;
 }
 
-/// Frees the path.
+/// As `resolve`, with new memory. Use it to give a path to other code.
 ///
 /// ```zig
-/// defer path.deinit(gpa);
-/// ```
-pub fn deinit(
-    /// The path.
-    path: Path,
-    /// The allocator that made it.
-    gpa: Allocator,
-) void {
-    gpa.free(path.bytes);
-}
-
-/// Makes a new path with `parts` after this one. It puts one separator between two
-/// parts. A part that starts with a separator does not replace the path.
-///
-/// ```zig
-/// const file = try folder.join(gpa, &.{ "logs", "today.txt" });
-/// defer file.deinit(gpa);
+/// const path = try paths.expand(gpa, "$HOME/My Notes");
+/// defer gpa.free(path);
 /// ```
 ///
-/// Returns the new path, which the caller frees with `deinit`. This path does not
-/// change.
+/// Returns the path, which the caller frees with `gpa`.
 ///
 /// Errors:
+/// - The errors of `resolve`.
 /// - `error.OutOfMemory`: the allocator had no memory.
-pub fn join(
-    /// The first part.
-    path: Path,
+pub fn expand(
+    /// The handler.
+    paths: Path,
     /// Owns the result.
     gpa: Allocator,
-    /// The names to add. Each can have separators. An empty one adds nothing.
+    /// The path as a person wrote it.
+    text: []const u8,
+) (Allocator.Error || ResolveError)![]u8 {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+
+    return gpa.dupe(u8, try paths.resolve(&buffer, text));
+}
+
+/// Puts parts together with one separator between two of them, and then reads the
+/// result as `resolve` does. A part that starts with a separator does not replace
+/// the parts before it. An empty part adds nothing.
+///
+/// ```zig
+/// const file = try paths.join(gpa, &.{ "~/Library", "Application Support", "a.txt" });
+/// defer gpa.free(file);
+/// ```
+///
+/// Returns the path, which the caller frees with `gpa`.
+///
+/// Errors: the same as `expand`.
+pub fn join(
+    /// The handler.
+    paths: Path,
+    /// Owns the result.
+    gpa: Allocator,
+    /// The parts.
     parts: []const []const u8,
-) Allocator.Error!Path {
+) (Allocator.Error || ResolveError)![]u8 {
     var list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(gpa);
-    try list.appendSlice(gpa, path.bytes);
+    defer list.deinit(gpa);
 
     for (parts) |part| {
-        const name = std.mem.trimStart(u8, part, "/\\");
+        const name = if (list.items.len == 0) part else std.mem.trimStart(u8, part, "/\\");
         if (name.len == 0) continue;
-        if (!isSeparator(list.items[list.items.len - 1])) try list.append(gpa, '/');
+        if (list.items.len > 0 and !isSeparator(list.items[list.items.len - 1])) {
+            try list.append(gpa, '/');
+        }
         try list.appendSlice(gpa, name);
     }
-    const bytes = try list.toOwnedSlice(gpa);
-    useSeparator(bytes, path.system);
 
-    return .{ .bytes = bytes, .system = path.system };
+    return paths.expand(gpa, list.items);
 }
 
-/// Writes the path in the form to save in a file that goes to other computers:
-/// with `/`, and with `~` in place of the home folder. `init` reads it back.
+/// Gives a path in the folder where this system keeps the files of a program. Thus
+/// your code names no folder of one system. It does not make the folder.
 ///
 /// ```zig
-/// try path.writePortable(writer, init.environ_map); // ~/notes/todo.txt
+/// // macOS: ~/Library/Application Support/notes/settings.zon
+/// // Linux: ~/.config/notes/settings.zon
+/// const file = try paths.appPath(gpa, .config, "notes", "settings.zon");
+/// defer gpa.free(file);
 /// ```
 ///
-/// Errors:
-/// - `error.WriteFailed`: the writer failed.
-pub fn writePortable(
+/// Returns the path, which the caller frees with `gpa`.
+///
+/// Errors: the errors of `stdx.os.folderPath`.
+pub fn appPath(
+    /// The handler.
+    paths: Path,
+    /// Owns the result.
+    gpa: Allocator,
+    /// What the folder holds.
+    folder: folders.Folder,
+    /// The name of your program.
+    app_name: []const u8,
+    /// The path inside the folder, or `""` for the folder.
+    sub_path: []const u8,
+) folders.FolderPathError![]u8 {
+    const root = try folders.folderPathFor(gpa, paths.system, paths.environ, folder, app_name);
+    defer gpa.free(root);
+    const rest = std.mem.trimStart(u8, sub_path, "/\\");
+    const between = if (rest.len == 0) "" else "/";
+
+    const path = try std.mem.concat(gpa, u8, &.{ root, between, rest });
+    paths.useSeparator(path);
+
+    return path;
+}
+
+/// Gives the form of a path to show, or to save in a file that goes to other
+/// computers: with `/`, and with `~` in place of the home folder. Each function
+/// here reads it back.
+///
+/// ```zig
+/// const short = try paths.shorten(gpa, file); // ~/notes/today.txt
+/// defer gpa.free(short);
+/// ```
+///
+/// Returns the text, which the caller frees with `gpa`.
+///
+/// Errors: the same as `expand`.
+pub fn shorten(
+    /// The handler.
+    paths: Path,
+    /// Owns the result.
+    gpa: Allocator,
     /// The path.
-    path: Path,
-    /// Gets the text.
-    out: *Io.Writer,
-    /// The environment, which gives the home folder.
-    environ: *const Environ.Map,
-) Io.Writer.Error!void {
-    var rest: []const u8 = path.bytes;
-    if (homeFolder(path.system, environ)) |folder| {
+    text: []const u8,
+) (Allocator.Error || ResolveError)![]u8 {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try paths.resolve(&buffer, text);
+    var mark: []const u8 = "";
+    var rest: []const u8 = path;
+    if (paths.homeFolder()) |folder| {
         const home = std.mem.trimEnd(u8, folder, "/\\");
-        if (isInside(path.system, path.bytes, home)) {
-            try out.writeByte('~');
-            rest = path.bytes[home.len..];
+        if (paths.isInside(path, home)) {
+            mark = "~";
+            rest = path[home.len..];
         }
     }
-    for (rest) |byte| {
-        try out.writeByte(if (path.system == .windows and byte == '\\') '/' else byte);
+    const short = try std.mem.concat(gpa, u8, &.{ mark, rest });
+    if (paths.system == .windows) std.mem.replaceScalar(u8, short, '\\', '/');
+
+    return short;
+}
+
+/// Opens a file to read it.
+///
+/// ```zig
+/// const file = try paths.openFile("~/a.txt");
+/// defer file.close(io);
+/// ```
+///
+/// Errors: see `ResolveError` and `std.Io.Dir.openFile`.
+pub fn openFile(
+    /// The handler.
+    paths: Path,
+    /// The path as a person wrote it.
+    text: []const u8,
+) (ResolveError || Io.File.OpenError)!Io.File {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+
+    return paths.dir.openFile(paths.io, try paths.resolve(&buffer, text), .{});
+}
+
+/// Makes a file to write to, and the folders that it needs. A file that is there
+/// loses its contents.
+///
+/// ```zig
+/// const file = try paths.createFile("~/logs/today.txt");
+/// defer file.close(io);
+/// ```
+///
+/// Errors: see `ResolveError`, `std.Io.Dir.createDirPath` and
+/// `std.Io.Dir.createFile`.
+pub fn createFile(
+    /// The handler.
+    paths: Path,
+    /// The path as a person wrote it.
+    text: []const u8,
+) (ResolveError || Io.Dir.CreateDirPathError || Io.File.OpenError)!Io.File {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try paths.resolve(&buffer, text);
+    if (std.fs.path.dirname(path)) |parent| try paths.dir.createDirPath(paths.io, parent);
+
+    return paths.dir.createFile(paths.io, path, .{});
+}
+
+/// Reads a whole file into new memory.
+///
+/// ```zig
+/// const text = try paths.readFileAlloc(gpa, "~/a.txt", .mib(1));
+/// defer gpa.free(text);
+/// ```
+///
+/// Returns the contents, which the caller frees with `gpa`.
+///
+/// Errors:
+/// - `error.StreamTooLong`: the file is longer than `size_max`.
+/// - See `ResolveError` and `std.Io.Dir.readFileAlloc`.
+pub fn readFileAlloc(
+    /// The handler.
+    paths: Path,
+    /// Owns the result.
+    gpa: Allocator,
+    /// The path as a person wrote it.
+    text: []const u8,
+    /// The most bytes to read.
+    size_max: ByteSize,
+) (ResolveError || Io.Dir.ReadFileAllocError)![]u8 {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try paths.resolve(&buffer, text);
+    // `std` fails when the file reaches the limit, so the limit is one more.
+    const limit: Io.Limit = .limited64(size_max.bytes +| 1);
+
+    return paths.dir.readFileAlloc(paths.io, path, gpa, limit);
+}
+
+/// Writes a whole file, and makes the folders that it needs.
+///
+/// ```zig
+/// try paths.writeFile("~/notes/today.txt", "hello");
+/// ```
+///
+/// Errors: see `createFile` and `std.Io.File.writeStreamingAll`.
+pub fn writeFile(
+    /// The handler.
+    paths: Path,
+    /// The path as a person wrote it.
+    text: []const u8,
+    /// The new contents.
+    data: []const u8,
+) (ResolveError || Io.Dir.CreateDirPathError || Io.File.OpenError || Io.File.Writer.Error)!void {
+    const file = try paths.createFile(text);
+    defer file.close(paths.io);
+    try file.writeStreamingAll(paths.io, data);
+}
+
+/// Makes a folder, and the folders before it. A folder that is there is not an
+/// error.
+///
+/// ```zig
+/// try paths.createDirPath("~/notes/old");
+/// ```
+///
+/// Errors: see `ResolveError` and `std.Io.Dir.createDirPath`.
+pub fn createDirPath(
+    /// The handler.
+    paths: Path,
+    /// The path as a person wrote it.
+    text: []const u8,
+) (ResolveError || Io.Dir.CreateDirPathError)!void {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+
+    return paths.dir.createDirPath(paths.io, try paths.resolve(&buffer, text));
+}
+
+/// Tells if a file or a folder is there.
+///
+/// ```zig
+/// if (!try paths.exists("~/notes")) try paths.createDirPath("~/notes");
+/// ```
+///
+/// Errors: see `ResolveError` and `std.Io.Dir.access`.
+pub fn exists(
+    /// The handler.
+    paths: Path,
+    /// The path as a person wrote it.
+    text: []const u8,
+) (ResolveError || Io.Dir.AccessError)!bool {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    paths.dir.access(paths.io, try paths.resolve(&buffer, text), .{}) catch |err| switch (err) {
+        error.FileNotFound => return false,
+        // lint:allow switch_else: each other error goes to the caller.
+        else => |other| return other,
+    };
+
+    return true;
+}
+
+/// Removes a file. It does not remove a folder.
+///
+/// ```zig
+/// try paths.deleteFile("~/notes/old.txt");
+/// ```
+///
+/// Errors: see `ResolveError` and `std.Io.Dir.deleteFile`.
+pub fn deleteFile(
+    /// The handler.
+    paths: Path,
+    /// The path as a person wrote it.
+    text: []const u8,
+) (ResolveError || Io.Dir.DeleteFileError)!void {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+
+    return paths.dir.deleteFile(paths.io, try paths.resolve(&buffer, text));
+}
+
+/// Removes what a paste adds around a path: spaces, line ends and quotes.
+fn clean(text: []const u8) []const u8 {
+    var input = std.mem.trimStart(u8, text, " \t\r\n");
+    input = std.mem.trimEnd(u8, input, "\t\r\n");
+    // A space after `\` belongs to the name.
+    for (0..input.len) |_| {
+        if (!std.mem.endsWith(u8, input, " ") or std.mem.endsWith(u8, input, "\\ ")) break;
+        input = input[0 .. input.len - 1];
     }
+    if (input.len >= 2 and (input[0] == '"' or input[0] == '\'')) {
+        if (input[input.len - 1] == input[0]) input = input[1 .. input.len - 1];
+    }
+
+    return input;
+}
+
+/// Writes what the start of `rest` stands for, and returns how much it used.
+fn step(paths: Path, out: *Io.Writer, rest: []const u8) ResolveError!usize {
+    if (std.mem.startsWith(u8, rest, "\\ ")) {
+        try put(out, " ", "");
+        return 2;
+    }
+    if (variableAt(rest)) |variable| {
+        const is_home = std.mem.eql(u8, variable.name, "HOME") or
+            std.mem.eql(u8, variable.name, "USERPROFILE");
+        const value = if (is_home) paths.homeFolder() else paths.environ.get(variable.name);
+        if (value) |found| {
+            try put(out, found, rest[variable.len..]);
+            return variable.len;
+        }
+        if (is_home) return error.NoHomeFolder;
+        // Only the braces show for certain that a variable was meant.
+        if (variable.is_braced) return error.UnknownVariable;
+        try put(out, rest[0..variable.len], "");
+        return variable.len;
+    }
+    try put(out, rest[0..1], "");
+
+    return 1;
+}
+
+const Variable = struct {
+    name: []const u8,
+    /// The bytes of the whole mark, such as `${NAME}`.
+    len: usize,
+    is_braced: bool,
+};
+
+/// Finds `$NAME`, `${NAME}` or `%NAME%` at the start of `rest`.
+fn variableAt(rest: []const u8) ?Variable {
+    if (rest.len < 2) return null;
+    if (rest[0] == '%') {
+        const end = std.mem.findScalarPos(u8, rest, 1, '%') orelse return null;
+        const name = rest[1..end];
+        if (name.len == 0 or std.mem.findAny(u8, name, "/\\") != null) return null;
+        return .{ .name = name, .len = end + 1, .is_braced = false };
+    }
+    if (rest[0] != '$') return null;
+    if (rest[1] == '{') {
+        const end = std.mem.findScalarPos(u8, rest, 2, '}') orelse return null;
+        if (end == 2) return null;
+        return .{ .name = rest[2..end], .len = end + 1, .is_braced = true };
+    }
+    var end: usize = 1;
+    for (rest[1..]) |byte| {
+        const is_name = std.ascii.isAlphabetic(byte) or byte == '_' or
+            (end > 1 and std.ascii.isDigit(byte));
+        if (!is_name) break;
+        end += 1;
+    }
+
+    return if (end == 1) null else .{ .name = rest[1..end], .len = end, .is_braced = false };
+}
+
+/// Writes `value`. `after` is the text that follows it, so that a folder such as
+/// `/` does not give two separators.
+fn put(out: *Io.Writer, value: []const u8, after: []const u8) error{NameTooLong}!void {
+    const has_separator = after.len > 0 and isSeparator(after[0]);
+    const part = if (has_separator) std.mem.trimEnd(u8, value, "/\\") else value;
+    out.writeAll(part) catch return error.NameTooLong;
 }
 
 fn isSeparator(byte: u8) bool {
@@ -195,28 +489,28 @@ fn hasDrive(text: []const u8) bool {
     return text.len >= 3 and std.ascii.isAlphabetic(text[0]) and text[1] == ':' and isSeparator(text[2]);
 }
 
-fn useSeparator(bytes: []u8, system: std.Target.Os.Tag) void {
-    const separator: u8 = if (system == .windows) '\\' else '/';
+fn useSeparator(paths: Path, bytes: []u8) void {
+    const separator: u8 = if (paths.system == .windows) '\\' else '/';
     for (bytes) |*byte| {
         if (isSeparator(byte.*)) byte.* = separator;
     }
 }
 
-fn homeFolder(system: std.Target.Os.Tag, environ: *const Environ.Map) ?[]const u8 {
-    const name = if (system == .windows) "USERPROFILE" else "HOME";
-    const value = environ.get(name) orelse return null;
+fn homeFolder(paths: Path) ?[]const u8 {
+    const name = if (paths.system == .windows) "USERPROFILE" else "HOME";
+    const value = paths.environ.get(name) orelse return null;
 
     return if (value.len == 0) null else value;
 }
 
-/// Tells if `bytes` is `home` or a path below it.
-fn isInside(system: std.Target.Os.Tag, bytes: []const u8, home: []const u8) bool {
-    if (home.len == 0 or bytes.len < home.len) return false;
-    if (bytes.len > home.len and !isSeparator(bytes[home.len])) return false;
+/// Tells if `path` is `home` or a path below it.
+fn isInside(paths: Path, path: []const u8, home: []const u8) bool {
+    if (home.len == 0 or path.len < home.len) return false;
+    if (path.len > home.len and !isSeparator(path[home.len])) return false;
     // Windows does not tell capital letters from small ones in a path.
-    if (system != .windows) return std.mem.eql(u8, bytes[0..home.len], home);
+    if (paths.system != .windows) return std.mem.eql(u8, path[0..home.len], home);
 
-    for (bytes[0..home.len], home) |left, right| {
+    for (path[0..home.len], home) |left, right| {
         const is_same = std.ascii.toLower(left) == std.ascii.toLower(right) or
             (isSeparator(left) and isSeparator(right));
         if (!is_same) return false;

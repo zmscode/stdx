@@ -21,8 +21,16 @@ Writers, paths and terminals that `std.Io` does not have.
 
 ### Paths
 
-- [`Path`](Path.zig): expands `~`, and uses the separator of the system.
-  `std` accepts `/` on each system, so use `std.fs.path` for the rest.
+- [`Path`](Path.zig): reads, writes and joins files from a path as a person
+  writes it: with spaces, `~`, variables and either separator.
+  `appPath` finds the folder of your program on each system.
+
+```zig
+const paths: stdx.Io.Path = .init(io, init.environ_map);
+const file = try paths.appPath(gpa, .config, "notes", "settings.zon");
+defer gpa.free(file);
+if (!try paths.exists(file)) try paths.writeFile(file, ".{}");
+```
 
 ### Terminals
 
