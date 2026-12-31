@@ -20,6 +20,7 @@ const Io = std.Io;
 
 pub const RawMode = @import("RawMode.zig");
 pub const Input = @import("Input.zig");
+pub const draw = @import("draw.zig");
 
 const input_parser = @import("input_parser.zig");
 pub const Parser = input_parser.Parser;

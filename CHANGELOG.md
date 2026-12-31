@@ -9,6 +9,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.Io.Terminal.draw`: lines with titles, boxes, progress bars, colour
+  gradients, sparklines, spinners and `textWidth`. Each set of characters has an
+  ASCII form.
 - `stdx.heap.Dict`, strings by key. It keeps its own copies and the order of the
   keys, and `getAs` reads a value as a number, a boolean or an enum.
 - `stdx.heap.StartupAllocator`, which refuses new memory after `lock`.

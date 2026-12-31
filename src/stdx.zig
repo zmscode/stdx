@@ -34,6 +34,7 @@ test {
     _ = @import("heap/tests/size_class_pool_test.zig");
     _ = @import("heap/tests/startup_test.zig");
     _ = @import("Io/tests/bounded_writer_test.zig");
+    _ = @import("Io/tests/draw_test.zig");
     _ = @import("Io/tests/terminal_test.zig");
     _ = @import("Io/tests/input_test.zig");
     _ = @import("Io/tests/path_test.zig");

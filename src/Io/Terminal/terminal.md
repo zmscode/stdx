@@ -1,7 +1,7 @@
 # stdx.Io.Terminal
 
-Text styles, links, the clipboard, the screen, raw mode and the window size of a
-terminal. These are parts for a terminal program, not a framework for one.
+Text styles, lines and boxes, links, the clipboard, the screen, raw mode and the
+window size of a terminal. These are parts for a terminal program, not a framework for one.
 
 ## When to use it
 
@@ -11,6 +11,7 @@ terminal. These are parts for a terminal program, not a framework for one.
 - You want to put text on the clipboard, also through SSH.
 - You want to fit your output to the window.
 - You want to draw at a place on the screen, or read one key at a time.
+- You want separators, boxes, progress bars, gradients or small charts.
 
 ## What is in it
 
@@ -18,6 +19,19 @@ terminal. These are parts for a terminal program, not a framework for one.
 
 - [`writeStyled`](terminal.zig): text with a `Style`.
 - [`writeHyperlink`](terminal.zig): text that is a link.
+
+### Drawing
+
+- [`draw.writeRule`](draw.zig): a line across the output, with an optional title.
+- [`draw.writeBox` and `draw.Box`](draw.zig): a box around rows of text, all at
+  once or one row at a time.
+- [`draw.writeProgressBar`](draw.zig): a bar in steps of an eighth of a cell.
+- [`draw.writeGradient` and `draw.Gradient`](draw.zig): a colour for each cell.
+- [`draw.writeSparkline`](draw.zig): a chart in one line.
+- [`draw.Spinner`](draw.zig): frames that show that work continues.
+- [`draw.Line` and `draw.Fill`](draw.zig): the sets of characters, each with an
+  ASCII form.
+- [`draw.writeRepeated` and `draw.textWidth`](draw.zig): parts to make your own.
 
 ### Colour
 
@@ -109,6 +123,13 @@ while (try input.next(io)) |event| switch (event) {
 
 ## Design
 
+The drawing functions write at the cursor, one line at a time. Thus they work in
+a log and in a pipe, and need no screen of their own. They keep no buffer of the
+screen, and they do not allocate.
+
+The sets of characters follow the symbols of [ratatui](https://ratatui.rs). A
+caller can give its own characters in a `Line`, a `Fill` or a `Spinner`.
+
 Each function that writes takes a `std.Io.Terminal`, which holds its mode. The
 mode of `std` follows `NO_COLOR` and `CLICOLOR_FORCE`. `detectMode` does the
 same, and also obeys `setColorMode`.
@@ -130,6 +151,11 @@ A `.resize` event comes only when you set `Input.resize` to a
 A full terminal interface does not belong in `stdx`. The parts to make one do.
 
 ## Limits
+
+- `draw.textWidth` uses short tables. A rare character or a joined emoji can get
+  a wrong width, and the side of a box then moves.
+- A box does not wrap text. It cuts a row that is too long.
+- The width of a gradient text is in cells of one line. It does not wrap.
 
 - Text that you give can contain escape codes. The functions do not remove them.
 - The old Windows console shows the basic foreground colour, bold or dim only, and
