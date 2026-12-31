@@ -99,6 +99,12 @@ pub const Summary = struct {
         other: Summary,
     ) void {
         if (other.count == 0) return;
+        // With huge values, the general formula multiplies infinity by zero here.
+        if (summary.count == 0) {
+            summary.* = other;
+
+            return;
+        }
 
         const left = asFloat(summary.count);
         const right = asFloat(other.count);

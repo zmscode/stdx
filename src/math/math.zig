@@ -1171,6 +1171,9 @@ pub fn inverseFft(
     /// The frequencies. The function changes them.
     samples: []Complex,
 ) error{InvalidLength}!void {
+    // Before the first change, so that an error leaves the input as it was. `fft`
+    // then cannot fail.
+    if (samples.len == 0 or !std.math.isPowerOfTwo(samples.len)) return error.InvalidLength;
     for (samples) |*sample| sample.im = -sample.im;
     try fft(samples);
 

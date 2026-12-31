@@ -18,6 +18,7 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
+const debug = @import("../debug/debug.zig");
 
 /// Makes a matrix type of floats. The matrix stores the rows one after the other. The
 /// compiler rejects sizes that do not agree.
@@ -322,8 +323,9 @@ pub fn Matrix(
         /// Finds the matrix that reverses this one. Only for a square matrix: the build fails
         /// for other sizes.
         ///
-        /// Returns the inverse, or `null` when a pivot is exactly zero. A matrix that is
-        /// almost singular gives a result with large errors.
+        /// Returns the inverse, or `null` when the matrix has none. A pivot that is no
+        /// larger than the rounding error of its own calculation counts as zero. Thus a
+        /// matrix that is very near to one without an inverse also gives `null`.
         ///
         /// ```zig
         /// // A map draws a world point on the screen. Which world point did the user click?
@@ -342,20 +344,30 @@ pub fn Matrix(
 
             var work = matrix;
             var result = identity();
+            // The size of the terms that made each value of `work`. The rounding
+            // error of a value is in proportion to it.
+            var terms = matrix;
+            for (&terms.data) |*row| row.* = @abs(row.*);
+            const noise: T = @as(T, @floatFromInt(rows)) * std.math.floatEps(T);
+
             for (0..rows) |column| {
                 const pivot = work.pivotRow(column);
-                if (work.item(pivot, column) == 0) return null;
+                const size = @abs(work.item(pivot, column));
+                if (size <= noise * terms.item(pivot, column)) return null;
                 std.mem.swap(Row, &work.data[pivot], &work.data[column]);
                 std.mem.swap(Row, &result.data[pivot], &result.data[column]);
+                std.mem.swap(Row, &terms.data[pivot], &terms.data[column]);
 
                 const divisor: Row = @splat(work.item(column, column));
                 work.data[column] /= divisor;
                 result.data[column] /= divisor;
+                terms.data[column] /= @abs(divisor);
                 for (0..rows) |row| {
                     if (row == column) continue;
                     const factor: Row = @splat(work.item(row, column));
                     work.data[row] -= factor * work.data[column];
                     result.data[row] -= factor * result.data[column];
+                    terms.data[row] += @abs(factor) * terms.data[column];
                 }
             }
 
@@ -518,8 +530,7 @@ pub fn Quaternion(
 
         /// Makes a rotation around an axis, by the right-hand rule.
         ///
-        /// Returns the quaternion. A safe build stops the program if `axis` is zero. In other
-        /// builds, the behavior for a zero axis is undefined.
+        /// Returns the quaternion. Stops the program if `axis` is zero.
         ///
         /// ```zig
         /// // Turn a camera a quarter turn to the left, about the vertical `y` axis.
@@ -535,7 +546,9 @@ pub fn Quaternion(
             /// The angle in radians.
             radians: T,
         ) Self {
-            const unit = normalize(axis).?;
+            const found = normalize(axis);
+            debug.assert(found != null, "the axis of a rotation is zero", .{});
+            const unit = found.?;
             const part = unit * @as(Vec3, @splat(@sin(radians / 2)));
 
             return .{ .w = @cos(radians / 2), .x = part[0], .y = part[1], .z = part[2] };

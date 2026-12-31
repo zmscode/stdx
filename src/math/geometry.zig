@@ -324,7 +324,9 @@ pub fn Geometry(
                 return make(x, y, @max(a.x, b.x) - x, @max(a.y, b.y) - y);
             }
 
-            /// Returns the rectangle of a given size around a point.
+            /// Returns the rectangle of a given size around a point. A negative size does
+            /// what it does in `init`: it stops the program if `negative_size` is
+            /// `.assert`, and counts as positive if it is `.normalize`.
             ///
             /// ```zig
             /// // Put a dialog in the middle of a window of 800 by 600.
@@ -341,10 +343,17 @@ pub fn Geometry(
                 /// The width and height.
                 size: Size,
             ) Rect {
-                return .{
-                    .origin = middle.offset(-half(size.width), -half(size.height)),
-                    .size = size,
+                // Before the halves, so that the sign has no effect on the center.
+                const used: Size = switch (options.negative_size) {
+                    .assert => size,
+                    .normalize => .{
+                        .width = @max(size.width, -size.width),
+                        .height = @max(size.height, -size.height),
+                    },
                 };
+                const origin = middle.offset(-half(used.width), -half(used.height));
+
+                return init(origin.x, origin.y, used.width, used.height);
             }
 
             /// Returns the smallest `x`.
@@ -720,7 +729,8 @@ pub fn Geometry(
             b: T,
         ) bool {
             return switch (@typeInfo(T)) {
-                .float => @abs(a - b) <= options.tolerance,
+                // `a == b` first: the difference of two equal infinities is not a number.
+                .float => a == b or @abs(a - b) <= options.tolerance,
                 // lint:allow switch_else: all other types are whole numbers here.
                 else => a == b,
             };

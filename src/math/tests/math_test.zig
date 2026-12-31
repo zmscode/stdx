@@ -1107,3 +1107,50 @@ test "Geometry example" {
     const grid = math.Geometry(i16, .{});
     try std.testing.expectEqual(6, grid.rect(0, 0, 2, 3).size.area());
 }
+
+test "inverseFft leaves the input as it was for a bad length" {
+    var samples = [_]Complex{ .init(1, 1), .init(2, 2), .init(3, 3) };
+    const before = samples;
+
+    try testing.expectError(error.InvalidLength, math.inverseFft(&samples));
+    try testing.expectEqualSlices(Complex, &before, &samples);
+}
+
+test "inverse is null when rounding hides that there is none" {
+    const Mat3 = math.Matrix(f64, 3, 3);
+    const flat: Mat3 = .fromRows(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 }, .{ 7, 8, 9 } });
+    try testing.expectEqual(null, flat.inverse());
+
+    // A small value and a large move are not rounding errors.
+    const tiny: Mat3 = .fromRows(.{ .{ 1e-20, 0, 0 }, .{ 0, 1, 0 }, .{ 0, 0, 1 } });
+    try testing.expect(tiny.inverse() != null);
+    const Moved = math.Matrix(f32, 3, 3);
+    const moved: Moved = .fromRows(.{ .{ 1, 0, 1e7 }, .{ 0, 1, 1e7 }, .{ 0, 0, 1 } });
+    try testing.expect(moved.inverse() != null);
+}
+
+test "merge into an empty Summary keeps a huge value finite" {
+    var total: math.Summary = .{};
+    var part: math.Summary = .{};
+    part.add(1e200);
+    total.merge(part);
+    total.add(1e200);
+
+    try testing.expectEqual(0, total.variance().?);
+}
+
+test "fromCenter treats a negative size as init does" {
+    const ui = math.Geometry(i32, .{ .negative_size = .normalize });
+    const flipped: ui.Rect = .fromCenter(.{ .x = 0, .y = 0 }, .{ .width = -5, .height = -4 });
+    const plain: ui.Rect = .fromCenter(.{ .x = 0, .y = 0 }, .{ .width = 5, .height = 4 });
+
+    try testing.expect(flipped.eql(plain));
+}
+
+test "a point at infinity equals itself" {
+    const ui = math.Geometry(f64, .{});
+    const far: ui.Point = .{ .x = std.math.inf(f64), .y = -std.math.inf(f64) };
+
+    try testing.expect(far.eql(far));
+    try testing.expect(!far.eql(.{ .x = 0, .y = 0 }));
+}

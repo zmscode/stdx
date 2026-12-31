@@ -123,6 +123,17 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `stdx.math.inverseFft` leaves the samples as they were when it returns
+  `error.InvalidLength`.
+- `stdx.math.Matrix.inverse` returns `null` when rounding hid that a matrix has no
+  inverse.
+- `stdx.math.Summary.merge` into an empty summary keeps huge values, and the
+  variance is no longer NaN.
+- `Rect.fromCenter` of `stdx.math.Geometry` applies `negative_size`, as `init`
+  does.
+- `eql` of `stdx.math.Geometry` finds two equal infinite values equal.
+- `stdx.math.Quaternion.fromAxisAngle` stops the program for a zero axis in every
+  build mode.
 - A second `stdx.log.exportTo` returns `error.AlreadyExporting`. With the path of
   the first one, it no longer waits for ever.
 - The signatures on the docs pages have no comma after the last parameter.
