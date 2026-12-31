@@ -50,7 +50,7 @@ zig build lint
 ```
 
 The code follows the [style guide](docs/style.md). The lint rules are in
-[lint.md](tools/lint.md).
+[lint.md](tools/lint/lint.md).
 
 ## License
 

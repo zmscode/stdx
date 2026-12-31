@@ -132,5 +132,5 @@ Run these commands:
 zig fmt --check build.zig src tools && zig build lint test
 ```
 
-`tools/lint.zon` checks some of these rules. Refer to [lint.md](../tools/lint.md).
+`tools/lint/lint.zon` checks some of these rules. Refer to [lint.md](../tools/lint/lint.md).
 Each exception must have a reason: `// lint:allow <rule>: <reason>`.
