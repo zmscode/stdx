@@ -60,6 +60,12 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `std.Io.Duration` flags in `stdx.flags`, such as `--timeout=1m30s`.
 - `stdx.mem.ByteSize`, `stdx.fmt.parseByteSize`, and byte size flags in
   `stdx.flags`, such as `--memory=1.5GiB`.
+- `zig build unrun-tests`, which fails when a `test` block never runs, and
+  `tools.addUnrunTests` for a project that depends on `stdx`.
+- `zig build check`, which runs the format check, `lint`, `unrun-tests` and the
+  tests, and `zig build fmt-check`.
+- `tools.addCheck` and `tools.addFmtCheck`, for a project that depends on `stdx`.
+- `docs/build-tools-plan.md`, the plan for more build tools.
 
 #### Changed
 
@@ -92,6 +98,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   style guide.
 - The doc comments and examples of `stdx.Uuid` follow the style guide, and the
   docs pages show an overview of `stdx.uuid`.
+- `zig build test` also tests the `unrun-tests` tool.
 
 #### Removed
 

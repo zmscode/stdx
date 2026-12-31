@@ -41,12 +41,27 @@ exe.root_module.addImport("stdx", stdx.module("stdx"));
 
 ## Work on it
 
+Before a commit, run the format check, `lint`, `unrun-tests` and the tests:
+
+```bash
+zig build check
+```
+
+If you use ZLS, it runs this step when you save a file. To stop that, set its
+`enable_build_on_save` setting to `false`.
+
 ```bash
 zig build test
 ```
 
 ```bash
 zig build lint
+```
+
+To find tests that never run:
+
+```bash
+zig build unrun-tests
 ```
 
 To make the API pages, serve them at <http://127.0.0.1:47180> and open them in
@@ -63,7 +78,8 @@ zig build docs -- --port=8000 --no-open-browser
 ```
 
 The code follows the [style guide](docs/style.md). The lint rules are in
-[lint.md](tools/lint/lint.md).
+[lint.md](tools/lint/lint.md). The limits of `unrun-tests` are in
+[unrun_tests.md](tools/unrun_tests/unrun_tests.md).
 
 ## License
 

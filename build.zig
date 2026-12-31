@@ -27,11 +27,31 @@ pub fn build(b: *std.Build) void {
 
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&tests.step);
-    test_step.dependOn(addLint(b, options));
+    const lint_step = b.step("lint", "Check the source");
+    test_step.dependOn(addLint(b, options, lint_step));
 
     test_step.dependOn(addMutate(b, options));
 
     test_step.dependOn(addDocs(b, options, module));
+    test_step.dependOn(addUnrunToolTests(b));
+
+    // Last, because it checks each test program that the `test` step runs.
+    const paths: []const []const u8 = &@import("build.zig.zon").paths;
+    const unrun_step = tools.addUnrunTestsFrom(b, b, .{ .test_step = test_step, .paths = paths });
+    const format_step = tools.addFmtCheck(b, .{ .paths = paths });
+    _ = tools.addCheck(b, &.{ format_step, lint_step, unrun_step, test_step });
+}
+
+/// Returns the step that tests the `unrun-tests` tool.
+fn addUnrunToolTests(b: *std.Build) *std.Build.Step {
+    const tests = b.addRunArtifact(b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/unrun_tests/unrun_tests.zig"),
+            .target = b.graph.host,
+        }),
+    }));
+
+    return &tests.step;
 }
 
 /// Adds the `docs` step, which makes the API pages from the doc comments and
@@ -81,8 +101,8 @@ fn hostStdx(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Module {
     return stdx_module;
 }
 
-/// Adds the `lint` step and returns the step that tests the linter.
-fn addLint(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
+/// Adds the linter to `lint_step` and returns the step that tests the linter.
+fn addLint(b: *std.Build, options: *std.Build.Step.Options, lint_step: *std.Build.Step) *std.Build.Step {
     // The linter runs on the machine that builds, whatever the target is.
     const lint_module = b.createModule(.{
         .root_source_file = b.path("tools/lint/lint.zig"),
@@ -107,7 +127,6 @@ fn addLint(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
     // The files it reads are not inputs that the build system tracks.
     lint_cmd.has_side_effects = true;
 
-    const lint_step = b.step("lint", "Check the source");
     lint_step.dependOn(&lint_cmd.step);
 
     const tests = b.addRunArtifact(b.addTest(.{ .root_module = lint_module }));
