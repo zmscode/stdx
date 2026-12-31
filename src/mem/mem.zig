@@ -1,8 +1,104 @@
 //! Operations on slices and bytes that `std.mem` does not have.
 //!
 //! `findWord` and `findLastNonZero` come from baskingspot/stdx. See THIRD_PARTY.md.
+//!
+//! `copy`, `move` and `set` are the work of `@memcpy`, `@memmove` and `@memset`,
+//! with code of `stdx`. They are much faster for short lengths that are not known
+//! before the program runs, and slower for some other lengths. `bytes.zig` has
+//! the measured times. `SlotMap` gives handles that stay safe after a removal.
 
 const std = @import("std");
+const assert = std.debug.assert;
+const kernels = @import("bytes.zig");
+
+/// A map from handles to values, for references that stay safe after a removal.
+pub const SlotMap = @import("SlotMap.zig").SlotMap;
+
+/// Copies `source` to the start of `dest`. The two must not overlap. Use `move`
+/// for ranges that can overlap.
+///
+/// It does the copy of `@memcpy`, with code from `stdx` when the length is not
+/// known until the program runs. A length that the compiler knows is faster
+/// with `@memcpy`.
+///
+/// ```zig
+/// stdx.mem.copy(u8, &buffer, name);
+/// ```
+pub inline fn copy(
+    /// The type of one item.
+    comptime T: type,
+    /// Receives the items. It must be at least as long as `source`. Items after
+    /// that length do not change.
+    dest: []T,
+    /// The items to copy.
+    source: []const T,
+) void {
+    assert(dest.len >= source.len);
+    if (@sizeOf(T) == 0) return;
+    if (@inComptime()) return @memcpy(dest[0..source.len], source);
+
+    const len = source.len * @sizeOf(T);
+    // The ranges do not overlap. It is a bug of the caller if they do.
+    assert(@intFromPtr(dest.ptr) -% @intFromPtr(source.ptr) >= len);
+    assert(@intFromPtr(source.ptr) -% @intFromPtr(dest.ptr) >= len);
+
+    kernels.copy(@ptrCast(dest.ptr), @ptrCast(source.ptr), len, false);
+}
+
+/// Copies `source` to the start of `dest`. The two can overlap.
+///
+/// It does the copy of `@memmove`, with code from `stdx`.
+///
+/// ```zig
+/// stdx.mem.move(u8, &buffer, buffer[start..end]);
+/// ```
+pub inline fn move(
+    /// The type of one item.
+    comptime T: type,
+    /// Receives the items. It must be at least as long as `source`. Items after
+    /// that length do not change.
+    dest: []T,
+    /// The items to copy.
+    source: []const T,
+) void {
+    assert(dest.len >= source.len);
+    if (@sizeOf(T) == 0) return;
+    if (@inComptime()) return @memmove(dest[0..source.len], source);
+
+    kernels.copy(@ptrCast(dest.ptr), @ptrCast(source.ptr), source.len * @sizeOf(T), true);
+}
+
+/// Writes `value` to each item of `dest`.
+///
+/// It does the work of `@memset`. It uses code from `stdx` when each byte of
+/// `value` is the same, such as for `u8` or for zero. Other values use
+/// `@memset`.
+///
+/// ```zig
+/// stdx.mem.set(u8, &buffer, 0);
+/// ```
+pub inline fn set(
+    /// The type of one item.
+    comptime T: type,
+    /// The items to write.
+    dest: []T,
+    /// The value of each item.
+    value: T,
+) void {
+    if (@sizeOf(T) == 0) return;
+
+    if (comptime std.meta.hasUniqueRepresentation(T)) {
+        if (!@inComptime()) {
+            const item = std.mem.asBytes(&value);
+
+            if (@sizeOf(T) == 1 or std.mem.allEqual(u8, item, item[0])) {
+                return kernels.set(@ptrCast(dest.ptr), item[0], dest.len * @sizeOf(T));
+            }
+        }
+    }
+
+    @memset(dest, value);
+}
 
 /// One line of a text.
 pub const Line = struct {

@@ -2,6 +2,11 @@ const std = @import("std");
 const mem = @import("../mem.zig");
 
 const testing = std.testing;
+
+test {
+    _ = @import("bytes_test.zig");
+    _ = @import("slot_map_test.zig");
+}
 const findLastNonZero = mem.findLastNonZero;
 const findWord = mem.findWord;
 const lines = mem.lines;

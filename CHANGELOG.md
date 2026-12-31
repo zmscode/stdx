@@ -9,6 +9,11 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.mem.SlotMap`, a map with a fixed number of slots. A handle of a removed
+  value finds nothing, also when a new value uses the slot.
+- `stdx.mem.copy`, `move` and `set`, our own forms of `@memcpy`, `@memmove` and
+  `@memset`. On an Apple M6 they are faster to 64 bytes, and slower for some
+  longer lengths.
 - `stdx.log.Settings`, the `log` section of `config.zon`, with `level` and `path`.
   `stdx.config.File` adds the text of such a section to a new file.
 - `stdx.log.Stream`, `setStream` and `getStream`, for records on stdout or in

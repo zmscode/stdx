@@ -98,9 +98,9 @@ the input parser and the cell buffer.
 
 | Idea | Verdict | Size |
 | --- | --- | --- |
-| `fastmem` | A dependency breaks the `std`-only rule. Use it in a program that needs it | XL to copy |
+| `fastmem` | Done as our own `copy`, `move` and `set`, with no dependency. Faster for short lengths only | M |
 | `Owned`, `Borrowed` | Zig cannot enforce them. They are names only | |
-| Handles | Good: a slot map with generations | M |
+| Handles | Done: `stdx.mem.SlotMap`, with a fixed number of slots | M |
 | String key and value list | `std.StringArrayHashMapUnmanaged` and an arena do most of this | S |
 | More allocators | `std` has arena, fixed buffer, memory pool and debug allocators | |
 | `Shared(T)` | Wait for a use | M |
