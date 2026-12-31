@@ -20,6 +20,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   that need no `try`.
 - `stdx.Io.Terminal`: `writeStyled` for 16, 256 and 24-bit colours, bold,
   italic and underline, `writeHyperlink`, `copyToClipboard` and `windowSize`.
+- `docs/config-chunks.md`, a proposal for standard sections in `config.zon`.
 - `docs/ideas.md`, the list of ideas, and `docs/ideas-review.md`, a review of it.
 - In `AGENTS.md`: a rule for the completed items of `ideas.md`.
 - A close button on the docs pages. It stops the server of `zig build docs` and
