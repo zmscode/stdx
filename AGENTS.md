@@ -28,7 +28,21 @@ contributor can see.
 - `zig-patterns`, a local directory at `~/Projects/zig-patterns`. The pages are
   in `content/`.
 
-[stdx-report.md](docs/stdx-report.md) records what we took from them, and why.
+[THIRD_PARTY.md](THIRD_PARTY.md) records the code that we took.
+
+## Ideas
+
+[docs/ideas.md](docs/ideas.md) is the list of ideas.
+[docs/ideas-review.md](docs/ideas-review.md) tells what we think of them.
+
+When you complete an item of `ideas.md`:
+
+- Tick it (`- [x]`) and move it to the `## completed` section, at the bottom of
+  the file.
+- Write where it came from: its section, and its parent item if it has one.
+- Write the date, the time and the commit that did the work.
+- Commit `ideas.md` after the work, because the commit of the work must exist first.
+- Leave an item that is only partly done in its place.
 
 ## Code
 

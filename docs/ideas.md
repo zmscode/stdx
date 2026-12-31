@@ -1,0 +1,188 @@
+# `stdx` ideas
+
+## notes
+
+- we want to use the strongest types we can to reduce unintended behaviour / inputs
+- a `(?)` indicates an idea that might need more fleshing out or possibly abandoning
+- a (*) indicates that this can probably be deprioritised and saved for later
+
+### project level
+
+- [ ] formalise and polish the `style.md` guide, look for shortcomings and room for improvement
+- [ ] enforce stronger types (in particular tagged unions?) to avoid unintentional behaviour
+- [ ] add functionality for environment variable / `.env` file support (not sure what `stdx` module... maybe `stdx.process`)
+- [ ] (?) a way of enumerating over all possible error types for a module
+- [ ] enforce better memory management techniques
+    - [ ] more use of read-only functions
+    - [ ] avoid pointers to pointers and function pointers where possible
+    - [ ] (?) make operations that share resources explicit, and have retain/release functions
+    - [ ] enforce a memory policy via compile time reflection
+
+### module struture
+
+- [ ] (?) a `types.zig` for each module containing the module specific types
+- [ ] (?) a `errors.zig` for each module containing the module specific errors
+- [ ] (?) a `constants.zig` for each module containing the module specific constants
+- [ ] (?) enable/disable whole `stdx` modules from a `config.zon` - might need to interact with `build.zig` ... (not sure?)
+
+### docs
+
+- [ ] refresh the design of the `toolsx docs`
+    - [ ] (?) possibly add in react, tailwind and routers for more functionality and components
+    - [ ] more themes (see the local `zig-patterns` project for additional themes/colours)
+    - [ ] a refreshed sidebar
+    - [ ] phosphor icons
+    - [ ] a proper navigation system between different modules
+- [ ] keep documentation as derived from the zig files themselves
+- [ ] add a #tag system or some way of linking similar/related concepts or functionality?
+- [ ] add a command palette component lookup, that maybe uses the #tag system or something else
+
+### `stdx.config`
+
+- [ ] add the ability to add, remove, edit config settings programatically in the codebase
+- [ ] add functionality to adjust `config.zon` based on:
+    - [ ] the user's operating system
+    - [ ] system settings
+    - [ ] ...
+- [ ] (?) add some more standardisation to `config.zon` and hence some functions for facilitating that
+    - [ ] have required fields with some room for custom fields
+    - [ ] fallback to default values when fields are left out (will require optionals)
+
+### `stdx.flags`
+
+- [ ] expand on functionality and ease of use
+    - [ ] make a Command type that lets you declare the name (short, long), whether it is positional or not,
+    - [ ] if a command is misspelt, find the closest and go ahead (if it's consequential, e.g. changes many files etc, it will ask a clarification "{s} assumed to be the {s} command, is that correct? Y/N")
+    - [ ] (?) add constraints on outcome types of cli args
+- [ ] stronger types (standardised form for Commands / Flags possibly)
+- [ ] (?) more config support
+- [ ] (?) flag chaining
+- [ ] (?) allow for '' / "" / `` in config for declaring variables (after the separator?)
+
+### `stdx.math`
+
+- [ ] (?) add number property validation functions similar to the parsing functions in `stdx.fmt`
+- [ ] add an easier interface for casting numbers from different types (ideally one cast function that handles all backend troubles)
+    - [ ] (?) potential for an Options parameter that controls:
+        - [ ] ignores overflows
+        - [ ] allows truncation
+        - [ ] less precision
+        - [ ] handle comptime ints/floats and isize/usize easily as well
+        - [ ] ignore down or upcasting concerns
+- [ ] add an easy conversion between signedness (e.g. u64 -> i64)
+    - [ ] possibility for `config.zon` math rules
+- [ ] (?) possibly add concrete types for the following:
+    - [ ] Percent
+    - [ ] Probability
+    - [ ] Radians/Degrees
+    - [ ] distance units
+    - [ ] time units
+    - [ ] Ids
+    - [ ] ...
+- [ ] add support for a custom `BigNumber` type, sort of similar to `BigInt` from like js/ts
+- [ ] (*) further complex number capabilities
+- [ ] (?) `stdx.math.Currency` / `stdx.math.currency` basically a submodule within `stdx.math` related to currency
+- [ ] an EnumSet that allows for the selective inclusion of certain mathematical properties
+    - [ ] allow negative numbers
+    - [ ] allow zero
+    - [ ] allow infinite
+    - [ ] normalized
+    - [ ] allow floats
+    - [ ] allowed rounding
+    - [ ] ...
+- [ ] (?)(*) would an expression calculator / calculation engine be useful
+- [ ] (*) add in 3d capabilities
+
+### `stdx.Io`
+
+- [ ] some Io functions to reduce boilerplate when using readers/writers
+- [ ] something similar to `BoundedWriter` from [baskingspot/stdx](https://github.com/baskingspot/stdx/blob/main/src/BoundedWriter.zig)
+    - [ ] (?) same as above but for reader
+- [ ] add some functionality for making async io easier
+    - [ ] (?) may need to implement some Promise/Future types
+
+### `stdx.Io.Terminal`
+
+- [ ] add `terminal.zig` that expands on terminal functionality and allows for the easier creation of TUI's in zig
+- [ ] easier terminal text:
+    - [ ] colouring
+    - [ ] bold / italics
+    - [ ] resizing
+- [ ] (?) handle mouse interactivity
+- [ ] hyperlink functionality
+- [ ] clipboard interaction
+- [ ] (?)(*) kitty graphics protocol compatibility
+- [ ] (?) look at the zig library [libvaxis](https://github.com/rockorager/libvaxis) for comparison
+    - [ ] (?) possibly also [libghostty](https://github.com/ghostty-org/ghostty) given it is a terminal-related project written in zig
+- [ ] (?) possibly lock/grant permission from `config.zon`?
+
+### `stdx.mem`
+
+- [ ] add capability similar to this: [fastmem](https://github.com/baskingspot/fastmem) (and enforce it in `AGENTS.md`)
+- [ ] (?) potentially add an `Owned(T)`/`Borrowed(T)` type system
+    - [ ] design an API around the use of this system
+    - [ ] maybe a `BorrowedMutable(T)` type also
+- [ ] (?) investigate a handle system over the use of raw pointers
+
+### `stdx.fmt`
+
+- [ ] add formatting support for network related inputs (ip addresses, ports, http methods)
+- [ ] (?) add conversions between numbers with different bases (detect base from how it's written?)
+- [ ] (?) add conversions from text to a specifc based number (as a number)
+
+### `stdx.log`
+
+- [ ] add timestamp / civil date compatibility
+- [ ] control through `config.zon` over log output path
+
+### `stdx.heap`
+
+- [ ] add additonal Allocators that can suit a multitude of more circumstances
+- [ ] a simple / easier interface for a basic string KV list
+- [ ] (?)(*) add an improved arena allocator that helps enforce lifetimes
+    - [ ] (*) possibility to interact with `toolsx memory`
+- [ ] (?) investigate implementations of the following:
+    - [ ] `Shared(T)` explicit ownership sharing
+    - [ ] `Pool(T)` controlled object allocation and reuse
+
+### `stdx.http` (maybe `stdx.net` ?)
+
+- [ ] (?)(*) possibly add concrete types for the following:
+    - [ ] Ports
+    - [ ] HTTPEndpoints
+    - [ ] Url
+    - [ ] Cookies
+    - [ ] Caches
+    - [ ] Status Codes
+    - [ ] ...
+- [ ] (?)(*) an EnumSet that allows for the selective inclusion of certain http properties
+    - [ ] keep connection alive
+    - [ ] max retries
+    - [ ] redirects
+    - [ ] streaming
+    - [ ] timeout_ms
+    - [ ] ...
+
+### `stdx.shell`
+
+- [ ] (?) further support for fish interactivity / functionality
+- [ ] posix/bash/fish:
+    - [ ] styles
+    - [ ] classify
+- [ ] escapes
+- [ ] quoting compatibility
+- [ ] [baskingspot/stdx/shell](https://github.com/baskingspot/stdx/blob/main/src/shell.zig)
+
+### `stdx.json`
+
+- [ ] add a custom json parser that is more efficient and faster
+    - [ ] with support for json5 and jsonc
+
+### custom `stdx` modules
+
+- [ ] (?)(*) `stdx.db`
+    - [ ] sql, postgres, mysql etc support
+- [ ] (?)(*) `stdx.data`
+    - [ ] csv/tsv support
+    - [ ] toml support
+    - [ ] xml support

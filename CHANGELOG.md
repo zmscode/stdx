@@ -9,6 +9,12 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.Io.BoundedWriter`, a writer that keeps its bytes in memory, up to a
+  limit.
+- `stdx.Io.Terminal`: `writeStyled` for 16, 256 and 24-bit colours, bold,
+  italic and underline, `writeHyperlink`, `copyToClipboard` and `windowSize`.
+- `docs/ideas.md`, the list of ideas, and `docs/ideas-review.md`, a review of it.
+- In `AGENTS.md`: a rule for the completed items of `ideas.md`.
 - A close button on the docs pages. It stops the server of `zig build docs` and
   closes the tab, when the browser permits that.
 - In the docs pages: the overview of a module, from `<module>.md` beside its
@@ -110,6 +116,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   there.
 
 #### Removed
+
+- `docs/stdx-report.md`. `THIRD_PARTY.md` still records the code that we took.
 
 - The notes files of `stdx.mem`, `stdx.shell`, `stdx.sort` and `stdx.testing`.
 - `stdx.config.Config` has no `assignment_separator`. Set it in

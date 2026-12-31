@@ -1,0 +1,335 @@
+//! Styles, links, the clipboard and the window size of a terminal. See
+//! terminal.md.
+//!
+//! The functions that write take a `std.Io.Terminal`, which holds the writer and
+//! tells if it can read escape codes.
+//!
+//! ```zig
+//! var buffer: [256]u8 = undefined;
+//! var stderr = try io.lockStderr(&buffer, null);
+//! defer io.unlockStderr();
+//! const terminal = stderr.terminal();
+//!
+//! // A red, bold word, when the terminal permits it.
+//! try stdx.Io.Terminal.writeStyled(terminal, .{ .foreground = .{ .basic = .red }, .bold = true }, "error");
+//! ```
+
+const builtin = @import("builtin");
+const std = @import("std");
+const Io = std.Io;
+
+/// One of the 16 colours that each colour terminal has. The user selects how each
+/// one looks.
+pub const BasicColor = enum(u8) {
+    /// Black.
+    black,
+    /// Red.
+    red,
+    /// Green.
+    green,
+    /// Yellow.
+    yellow,
+    /// Blue.
+    blue,
+    /// Magenta.
+    magenta,
+    /// Cyan.
+    cyan,
+    /// White.
+    white,
+    /// Gray.
+    bright_black,
+    /// Light red.
+    bright_red,
+    /// Light green.
+    bright_green,
+    /// Light yellow.
+    bright_yellow,
+    /// Light blue.
+    bright_blue,
+    /// Light magenta.
+    bright_magenta,
+    /// Light cyan.
+    bright_cyan,
+    /// Light white.
+    bright_white,
+};
+
+/// A colour from its parts.
+pub const Rgb = struct {
+    /// The red part.
+    r: u8,
+    /// The green part.
+    g: u8,
+    /// The blue part.
+    b: u8,
+};
+
+/// The colour of text, or of the space behind it.
+pub const Color = union(enum) {
+    /// The colour that the terminal uses without a style.
+    default,
+    /// One of 16 colours.
+    basic: BasicColor,
+    /// A number in the table of 256 colours. Some old terminals do not have it.
+    indexed: u8,
+    /// A 24-bit colour. Some terminals do not have it.
+    rgb: Rgb,
+};
+
+/// How text looks. The default changes nothing.
+pub const Style = struct {
+    /// The colour of the text.
+    foreground: Color = .default,
+    /// The colour behind the text.
+    background: Color = .default,
+    /// Heavy letters.
+    bold: bool = false,
+    /// Faint letters.
+    dim: bool = false,
+    /// Slanted letters.
+    italic: bool = false,
+    /// A line below the text.
+    underline: bool = false,
+    /// A line through the text.
+    strikethrough: bool = false,
+};
+
+/// The size of a terminal window, in character cells.
+pub const Size = struct {
+    /// The number of lines.
+    rows: u16,
+    /// The number of cells in one line.
+    columns: u16,
+};
+
+/// The errors of `writeStyled`.
+pub const StyleError = Io.Terminal.SetColorError;
+
+/// The errors of `writeHyperlink`.
+pub const HyperlinkError = Io.Writer.Error || error{
+    /// The URI is empty, or has a byte that is not printable ASCII.
+    InvalidUri,
+};
+
+/// The errors of `copyToClipboard`.
+pub const ClipboardError = Io.Writer.Error || error{
+    /// The terminal reads no escape codes.
+    NotSupported,
+    /// The text is longer than `clipboard_size_max`.
+    TooLong,
+};
+
+/// The longest text for `copyToClipboard`, in bytes. Its escape code is then
+/// less than 100,000 bytes, which is a limit of some terminals.
+pub const clipboard_size_max = 74_994;
+
+/// Writes `text` with a style, and then removes all styles.
+///
+/// A terminal without escape codes gets the text only. The old Windows console
+/// shows one of these: the basic foreground colour, bold or dim.
+///
+/// ```zig
+/// try stdx.Io.Terminal.writeStyled(terminal, .{ .italic = true }, "optional");
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+/// - `error.Canceled` and `error.Unexpected`: the Windows console failed.
+pub fn writeStyled(
+    /// Gets the text.
+    terminal: Io.Terminal,
+    /// How the text looks.
+    style: Style,
+    /// The text. The function writes its escape codes as they are.
+    text: []const u8,
+) StyleError!void {
+    const is_plain = std.meta.eql(style, Style{});
+
+    switch (terminal.mode) {
+        .no_color => return terminal.writer.writeAll(text),
+        .escape_codes => if (!is_plain) try writeStyleCode(terminal.writer, style),
+        .windows_api => if (!is_plain) try setConsoleStyle(terminal, style),
+    }
+    try terminal.writer.writeAll(text);
+    if (!is_plain) try terminal.setColor(.reset);
+}
+
+/// Writes one escape code with all the parts of `style`, which is not the default.
+fn writeStyleCode(
+    /// Gets the code.
+    out: *Io.Writer,
+    /// The style.
+    style: Style,
+) Io.Writer.Error!void {
+    try out.writeAll("\x1b[");
+    // The reset also gives the list a first item, so each next one starts with `;`.
+    try out.writeAll("0");
+    if (style.bold) try out.writeAll(";1");
+    if (style.dim) try out.writeAll(";2");
+    if (style.italic) try out.writeAll(";3");
+    if (style.underline) try out.writeAll(";4");
+    if (style.strikethrough) try out.writeAll(";9");
+    try writeColorCode(out, style.foreground, 30);
+    try writeColorCode(out, style.background, 40);
+    try out.writeByte('m');
+}
+
+/// Writes the part of an escape code that sets one colour.
+fn writeColorCode(
+    /// Gets the part.
+    out: *Io.Writer,
+    /// The colour.
+    color: Color,
+    /// 30 for the foreground, 40 for the background.
+    base: u8,
+) Io.Writer.Error!void {
+    switch (color) {
+        .default => {},
+        .basic => |basic| {
+            const number: u8 = @backingInt(basic);
+            // The bright colours start 60 codes after the others.
+            const offset = if (number < 8) number else number - 8 + 60;
+            try out.print(";{d}", .{base + offset});
+        },
+        .indexed => |index| try out.print(";{d};5;{d}", .{ base + 8, index }),
+        .rgb => |rgb| try out.print(";{d};2;{d};{d};{d}", .{ base + 8, rgb.r, rgb.g, rgb.b }),
+    }
+}
+
+/// The Windows console holds one set of attributes, so only one part applies.
+fn setConsoleStyle(
+    /// A terminal in the `windows_api` mode.
+    terminal: Io.Terminal,
+    /// The style.
+    style: Style,
+) StyleError!void {
+    switch (style.foreground) {
+        // `std.Io.Terminal.Color` has the same names.
+        .basic => |basic| switch (basic) {
+            inline else => |tag| return terminal.setColor(@field(Io.Terminal.Color, @tagName(tag))),
+        },
+        .default, .indexed, .rgb => {},
+    }
+    if (style.bold) return terminal.setColor(.bold);
+    if (style.dim) return terminal.setColor(.dim);
+}
+
+/// Writes `text` as a link to `uri`, with the OSC 8 escape code.
+///
+/// A terminal without escape codes gets the text only, as does one with the old
+/// Windows console. A terminal that does not know OSC 8 also shows only the text.
+///
+/// ```zig
+/// try stdx.Io.Terminal.writeHyperlink(terminal, "https://ziglang.org/", "Zig");
+/// ```
+///
+/// Errors:
+/// - `error.InvalidUri`: `uri` is empty, or has a byte that is not printable
+///   ASCII. Such a byte could end the escape code. Encode it first, as in `%20`.
+/// - `error.WriteFailed`: the writer failed.
+pub fn writeHyperlink(
+    /// Gets the link.
+    terminal: Io.Terminal,
+    /// Where the link goes. A space is permitted.
+    uri: []const u8,
+    /// What the user sees. The function writes its escape codes as they are.
+    text: []const u8,
+) HyperlinkError!void {
+    if (uri.len == 0) return error.InvalidUri;
+    for (uri) |byte| {
+        if (!std.ascii.isPrint(byte)) return error.InvalidUri;
+    }
+
+    switch (terminal.mode) {
+        .no_color, .windows_api => try terminal.writer.writeAll(text),
+        .escape_codes => try terminal.writer.print(
+            "\x1b]8;;{s}\x1b\\{s}\x1b]8;;\x1b\\",
+            .{ uri, text },
+        ),
+    }
+}
+
+/// Asks the terminal to put `text` on the clipboard, with the OSC 52 escape code.
+/// It also works through SSH. Flush the writer to send it.
+///
+/// The terminal does not reply. Some terminals ignore the request, or ask the user
+/// first. Thus success does not tell you that the clipboard changed.
+///
+/// ```zig
+/// try stdx.Io.Terminal.copyToClipboard(terminal, token);
+/// ```
+///
+/// Errors:
+/// - `error.NotSupported`: the mode of `terminal` is not `escape_codes`. A pipe
+///   has this mode, and so does a terminal when `NO_COLOR` is set.
+/// - `error.TooLong`: `text` is longer than `clipboard_size_max`.
+/// - `error.WriteFailed`: the writer failed.
+pub fn copyToClipboard(
+    /// Gets the request.
+    terminal: Io.Terminal,
+    /// Any bytes. An empty slice empties the clipboard in most terminals.
+    text: []const u8,
+) ClipboardError!void {
+    switch (terminal.mode) {
+        .no_color, .windows_api => return error.NotSupported,
+        .escape_codes => {},
+    }
+    if (text.len > clipboard_size_max) return error.TooLong;
+
+    try terminal.writer.writeAll("\x1b]52;c;");
+    try std.base64.standard.Encoder.encodeWriter(terminal.writer, text);
+    try terminal.writer.writeByte(0x07);
+}
+
+/// Gets the size of the terminal window of `file`. The size changes when the user
+/// changes the window, so call it again before each use.
+///
+/// ```zig
+/// const size = try stdx.Io.Terminal.windowSize(io, .stdout());
+/// const columns = if (size) |known| known.columns else 80;
+/// ```
+///
+/// Returns `null` when `file` is not a terminal, or the system gives no size.
+///
+/// Errors:
+/// - `error.Canceled`: the task was canceled.
+pub fn windowSize(
+    /// Does the request.
+    io: Io,
+    /// Usually stdout or stderr.
+    file: Io.File,
+) Io.Cancelable!?Size {
+    return switch (builtin.os.tag) {
+        .windows => windowsSize(io, file),
+        .wasi => null,
+        // lint:allow switch_else: each other system is a POSIX system.
+        else => posixSize(io, file),
+    };
+}
+
+fn posixSize(io: Io, file: Io.File) Io.Cancelable!?Size {
+    var winsize: std.posix.winsize = .{ .row = 0, .col = 0, .xpixel = 0, .ypixel = 0 };
+    const result = (try io.operate(.{ .device_io_control = .{
+        .file = file,
+        .code = std.posix.T.IOCGWINSZ,
+        .arg = &winsize,
+    } })).device_io_control;
+    // A serial line can report a size of zero.
+    if (result < 0 or winsize.row == 0 or winsize.col == 0) return null;
+
+    return .{ .rows = winsize.row, .columns = winsize.col };
+}
+
+fn windowsSize(io: Io, file: Io.File) Io.Cancelable!?Size {
+    var request = std.os.windows.CONSOLE.USER_IO.GET_SCREEN_BUFFER_INFO;
+    switch (try request.operate(io, file)) {
+        .SUCCESS => {},
+        // lint:allow switch_else: each other status means that there is no size.
+        else => return null,
+    }
+    const window = request.Data.dwWindowSize;
+    if (window.X <= 0 or window.Y <= 0) return null;
+
+    return .{ .rows = @intCast(window.Y), .columns = @intCast(window.X) };
+}

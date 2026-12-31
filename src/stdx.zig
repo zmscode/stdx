@@ -6,6 +6,7 @@ pub const config = @import("config/config.zig");
 pub const debug = @import("debug/debug.zig");
 pub const flags = @import("flags/flags.zig");
 pub const fmt = @import("fmt/fmt.zig");
+pub const Io = @import("Io/io.zig");
 pub const log = @import("log/log.zig");
 pub const math = @import("math/math.zig");
 pub const shell = @import("shell/shell.zig");
@@ -24,6 +25,8 @@ test {
     _ = @import("debug/tests/debug_test.zig");
     _ = @import("flags/tests/flags_test.zig");
     _ = @import("fmt/tests/fmt_test.zig");
+    _ = @import("Io/tests/bounded_writer_test.zig");
+    _ = @import("Io/tests/terminal_test.zig");
     _ = @import("log/tests/log_test.zig");
     _ = @import("log/tests/throttle_test.zig");
     _ = @import("math/tests/math_test.zig");
