@@ -325,3 +325,58 @@ test "vectors and Quaternion" {
     try testing.expect(math.length(quarter.conjugate().rotate(y) - x) < 1e-12);
     try testing.expect(math.length(Q.identity.rotate(x) - x) < 1e-12);
 }
+
+test "Geometry edges follow the y direction" {
+    const screen = math.Geometry(f32, .{});
+    const world = math.Geometry(f32, .{ .y_direction = .up });
+    const a = screen.rect(1, 2, 10, 20);
+    const b = world.rect(1, 2, 10, 20);
+
+    try testing.expectEqual(2, a.top());
+    try testing.expectEqual(22, a.bottom());
+    try testing.expectEqual(22, b.top());
+    try testing.expectEqual(2, b.bottom());
+    try testing.expectEqual(screen.Point{ .x = 1, .y = 2 }, a.topLeft());
+    try testing.expectEqual(screen.Point{ .x = 11, .y = 22 }, a.bottomRight());
+    try testing.expectEqual(world.Point{ .x = 1, .y = 22 }, b.topLeft());
+    try testing.expect(screen.Rect != world.Rect);
+}
+
+test "Geometry edges option decides if a border is inside" {
+    const open = math.Geometry(i32, .{});
+    const closed = math.Geometry(i32, .{ .edges = .closed });
+
+    try testing.expect(open.rect(0, 0, 10, 10).contains(.{ .x = 0, .y = 9 }));
+    try testing.expect(!open.rect(0, 0, 10, 10).contains(.{ .x = 10, .y = 5 }));
+    try testing.expect(closed.rect(0, 0, 10, 10).contains(.{ .x = 10, .y = 10 }));
+
+    try testing.expectEqual(null, open.rect(0, 0, 10, 10).intersection(open.rect(10, 0, 5, 5)));
+    try testing.expect(closed.rect(0, 0, 10, 10).intersects(closed.rect(10, 0, 5, 5)));
+    try testing.expect(!closed.rect(0, 0, 10, 10).intersects(closed.rect(11, 0, 5, 5)));
+}
+
+test "Geometry intersection, union, inset and center" {
+    const ui = math.Geometry(i32, .{});
+    const a = ui.rect(0, 0, 10, 10);
+    const b = ui.rect(5, 6, 10, 10);
+
+    try testing.expectEqual(ui.rect(5, 6, 5, 4), a.intersection(b).?);
+    try testing.expectEqual(ui.rect(0, 0, 15, 16), a.unionWith(b));
+    try testing.expectEqual(a, a.unionWith(ui.rect(50, 50, 0, 0)));
+    try testing.expectEqual(a, ui.rect(50, 50, 0, 0).unionWith(a));
+    try testing.expectEqual(ui.rect(2, 2, 6, 6), a.inset(2));
+    try testing.expectEqual(ui.rect(-1, -1, 12, 12), a.inset(-1));
+    try testing.expectEqual(ui.rect(5, 5, 0, 0), a.inset(20));
+    try testing.expectEqual(ui.rect(3, -1, 10, 10), a.offset(3, -1));
+    try testing.expectEqual(ui.Point{ .x = 2, .y = 2 }, ui.rect(0, 0, 5, 5).center());
+    try testing.expectEqual(a, ui.Rect.fromCenter(a.center(), a.size));
+    try testing.expectEqual(100, a.size.area());
+}
+
+test "Geometry negative_size and tolerance options" {
+    const ui = math.Geometry(f64, .{ .negative_size = .normalize, .tolerance = 0.01 });
+
+    try testing.expectEqual(ui.rect(2, 3, 8, 7), ui.rect(10, 10, -8, -7));
+    try testing.expect(ui.rect(0, 0, 1, 1).eql(ui.rect(0.005, 0, 1, 0.995)));
+    try testing.expect(!ui.rect(0, 0, 1, 1).eql(ui.rect(0.02, 0, 1, 1)));
+}

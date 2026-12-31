@@ -78,6 +78,26 @@ const point = transform.apply(.{ 1, 2, 3, 1 });
 
 `Quaternion(T)` is a rotation in 3D.
 
+## Geometry
+
+`Geometry(T, options)` gives `Point`, `Size` and `Rect` types. The options are
+part of the type, so two setups cannot mix by accident.
+
+```zig
+const ui = stdx.math.Geometry(f32, .{});
+const world = stdx.math.Geometry(f32, .{ .y_direction = .up });
+
+const button = ui.rect(10, 10, 80, 24);
+const hit = button.contains(.{ .x = 12, .y = 20 });
+```
+
+| Option | Values (the first is the default) | What it changes |
+| --- | --- | --- |
+| `y_direction` | `.down`, `.up` | Which edge is `top` |
+| `edges` | `.half_open`, `.closed` | If a far border is inside, and if rectangles that touch intersect |
+| `negative_size` | `.assert`, `.normalize` | What `Rect.init` does with a negative width or height |
+| `tolerance` | `0`, a small float | The difference that `eql` accepts |
+
 ## SIMD (`stdx.simd`)
 
 Apple M6, `ReleaseFast`, 65,536 items, median of 2,000 runs.

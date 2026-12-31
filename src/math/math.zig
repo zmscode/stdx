@@ -8,6 +8,7 @@ const Complex = std.math.Complex(f64);
 
 const stats = @import("stats.zig");
 const linear = @import("linear.zig");
+const geometry = @import("geometry.zig");
 
 pub const Summary = stats.Summary;
 pub const Histogram = stats.Histogram;
@@ -20,6 +21,9 @@ pub const TopK = stats.TopK;
 pub const HyperLogLog = stats.HyperLogLog;
 pub const CountMin = stats.CountMin;
 pub const LinearFit = stats.LinearFit;
+
+pub const Geometry = geometry.Geometry;
+pub const GeometryOptions = geometry.Options;
 
 pub const Matrix = linear.Matrix;
 pub const Quaternion = linear.Quaternion;
