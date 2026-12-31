@@ -101,12 +101,13 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   docs pages show an overview of `stdx.uuid`.
 - The doc comments and examples of `stdx.time`, and its overview, follow the
   style guide.
+- The doc comments and examples of `stdx.log`, and its overview, follow the
+  style guide.
 - `zig build test` also tests the `unrun-tests` tool.
 
 #### Removed
 
-- The notes files of `stdx.log`, `stdx.mem`, `stdx.shell`, `stdx.sort` and
-  `stdx.testing`.
+- The notes files of `stdx.mem`, `stdx.shell`, `stdx.sort` and `stdx.testing`.
 - `stdx.config.Config` has no `assignment_separator`. Set it in
   `stdx.flags.Options`.
 - `stdx.fmt.eql` and `stdx.fmt.findScalar`. Use `std.mem`.

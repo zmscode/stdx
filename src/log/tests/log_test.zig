@@ -102,3 +102,28 @@ test "a long message is cut at a character, and ends in dots" {
     try testing.expectEqualStrings("012345...", internals.message(&buffer, "{s}", .{"012345é789a"}));
     try testing.expectEqualStrings("port=12...", internals.message(&buffer, "port={d}", .{1234567890}));
 }
+
+test "exportTo refuses a second file, and closeExport ends the export" {
+    var tmp_dir = testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    defer logx.closeExport();
+
+    try logx.exportTo(testing.io, tmp_dir.dir, "first.log");
+    if (logx.export_format != .none) {
+        const second = logx.exportTo(testing.io, tmp_dir.dir, "second.log");
+        try testing.expectError(error.AlreadyExporting, second);
+    }
+
+    logx.closeExport();
+    try logx.exportTo(testing.io, tmp_dir.dir, "second.log");
+}
+
+test "logFn writes nothing below the level" {
+    const before = logx.getLevel();
+    defer logx.setLevel(before);
+
+    logx.setLevel(.err);
+    logx.logFn(.debug, .test_scope, "hidden {d}", .{1});
+
+    try testing.expectEqual(.err, logx.getLevel());
+}

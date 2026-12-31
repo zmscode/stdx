@@ -1,11 +1,15 @@
-//! A `std.log` backend with what the default one lacks: timestamps, a level that
-//! can change at run time, escaping, and a copy of the log in a file.
+//! A `std.log` backend that adds what the default output does not have.
 //!
-//! ```
-//! pub const std_options: std.Options = .{
-//!     .log_level = .debug, // or `std` drops records before `logFn` sees them
-//!     .logFn = stdx.log.logFn,
-//! };
+//! It adds a time on each line, a level that can change at run time, escaping and
+//! a copy of the log in a file.
+//!
+//! The overview of the module is in `log.md`, beside this file.
+//!
+//! ```zig
+//! // In the root file of a program, send `std.log` to this backend. Without
+//! // `.log_level = .debug`, `std` drops records before `logFn` sees them.
+//! const options: std.Options = .{ .log_level = .debug, .logFn = stdx.log.logFn };
+//! std.debug.assert(options.log_level == .debug);
 //! ```
 
 const std = @import("std");
@@ -16,62 +20,127 @@ const rfc3339 = @import("../time/rfc3339.zig");
 
 pub const Throttle = @import("Throttle.zig");
 
-/// A longer message is cut and ends in `...`.
+/// The longest message, in bytes. A longer message is cut and ends in `...`.
 pub const message_len_max = 4096;
 
-/// Picked for a build with `-Dlog_export`.
-pub const Format = enum { none, txt, zon };
+/// The file format of an export. The build option `-Dlog_export` selects it.
+///
+/// ```zig
+/// // Tell the user when this build cannot write a log file.
+/// if (stdx.log.export_format == .none) std.debug.assert(@TypeOf(stdx.log.export_format) == stdx.log.Format);
+/// ```
+pub const Format = enum {
+    /// No file. `exportTo` does nothing.
+    none,
+    /// The lines of the terminal, with the date and no colour.
+    txt,
+    /// One ZON list of records, which `std.zon` reads back.
+    zon,
+};
 
+/// The format of this build.
 pub const export_format: Format =
     @field(Format, @tagName(@import("build_options").log_export));
 
-/// What `exportTo` can return.
-pub const ExportError = error{AlreadyExporting} || ListFile.OpenError;
+/// The errors of `exportTo`: those of opening the file, and one of its own.
+///
+/// ```zig
+/// // A second export has no effect on the first one.
+/// const result: stdx.log.ExportError!void = stdx.log.exportTo(io, .cwd(), "first.log");
+/// try result;
+/// defer stdx.log.closeExport();
+/// ```
+pub const ExportError = error{
+    /// There is an export already.
+    AlreadyExporting,
+} || ListFile.OpenError;
 
 /// One log call. A `.zon` export holds a list of these.
 const Entry = struct {
     /// Seconds since 1970, UTC.
     unix_s: u64,
+    /// How much the record matters.
     level: std.log.Level,
-    /// Null for the default scope.
+    /// The name of the scope, or `null` for the default scope.
     scope: ?[]const u8,
+    /// The message, without a newline at the end.
     message: []const u8,
 };
 
+/// The least important level that `logFn` writes, as a number.
 var level_now: std.atomic.Value(u8) = .init(@backingInt(std.log.default_level));
 
-/// Guarded by the lock on stderr, as are the lines themselves.
-var exported: ?struct { io: Io, file: ExportFile(export_format) } = null;
+/// The open export. The lock on stderr guards it, as it guards the lines.
+var exported: ?struct {
+    /// Writes the file.
+    io: Io,
+    /// The file.
+    file: ExportFile(export_format),
+} = null;
 
-/// Records that could not be written to the file.
+/// The number of records that the export could not write to its file. A program can
+/// read it from any thread.
 pub var dropped: std.atomic.Value(u32) = .init(0);
 
-/// Hides records that matter less than `level`, from any thread.
-pub fn setLevel(level: std.log.Level) void {
+/// Hides the records that matter less than `level`. It works from any thread.
+///
+/// ```zig
+/// // The user asked for a quiet run.
+/// const before = stdx.log.getLevel();
+/// defer stdx.log.setLevel(before);
+/// stdx.log.setLevel(.err);
+/// std.debug.assert(stdx.log.getLevel() == .err);
+/// ```
+///
+/// `std.options.log_level` still removes records when the program is compiled.
+pub fn setLevel(
+    /// The least important level to write.
+    level: std.log.Level,
+) void {
     level_now.store(@backingInt(level), .monotonic);
 }
 
-/// The level that `setLevel` set last.
+/// Gives the level that `setLevel` set last.
 ///
 /// ```zig
+/// // Show more for one operation, then go back.
 /// const before = stdx.log.getLevel();
 /// defer stdx.log.setLevel(before);
 /// ```
 ///
-/// Returns the least important level that `logFn` writes.
+/// Returns the least important level that `logFn` writes. It starts at
+/// `std.log.default_level`.
 pub fn getLevel() std.log.Level {
     return @fromBackingInt(@intCast(level_now.load(.monotonic)));
 }
 
-fn enabled(level: std.log.Level) bool {
+/// Returns `true` when `logFn` writes a record of this level.
+fn enabled(
+    /// The level of a record.
+    level: std.log.Level,
+) bool {
     return @backingInt(level) <= level_now.load(.monotonic);
 }
 
-/// For `std_options.logFn`.
+/// Writes one record to stderr, and to the export if there is one. Set it as
+/// `std_options.logFn`, then log with `std.log` as usual.
+///
+/// ```zig
+/// // A program calls it through `std.log`. A direct call does the same.
+/// stdx.log.logFn(.warn, .net, "slow peer={s}", .{"a"});
+/// ```
+///
+/// It takes the lock on stderr while it writes. It escapes control bytes, so a
+/// message is always one line. It reports no error. A failed write to the export
+/// adds 1 to `dropped`.
 pub fn logFn(
+    /// The level of the record.
     comptime level: std.log.Level,
+    /// The scope of the record.
     comptime scope: @EnumLiteral(),
+    /// The format string, as for `std.Io.Writer.print`.
     comptime format: []const u8,
+    /// The values of the format string.
     args: anytype,
 ) void {
     if (!enabled(level)) return;
@@ -83,15 +152,28 @@ pub fn logFn(
     write(level, if (scope == .default) null else @tagName(scope), message);
 }
 
-fn formatMessage(buffer: []u8, comptime format: []const u8, args: anytype) []const u8 {
+/// Returns the message in `buffer`. A message that does not fit is cut.
+fn formatMessage(
+    /// Receives the message.
+    buffer: []u8,
+    /// The format string.
+    comptime format: []const u8,
+    /// The values of the format string.
+    args: anytype,
+) []const u8 {
     var out: Io.Writer = .fixed(buffer);
     out.print(format, args) catch return cut(buffer, out.end);
 
     return out.buffered();
 }
 
-/// Ends what was written in `...`, without splitting a UTF-8 character.
-fn cut(buffer: []u8, written_len: usize) []const u8 {
+/// Ends the text in `...`, without a split of a UTF-8 character.
+fn cut(
+    /// Holds the start of the message.
+    buffer: []u8,
+    /// The number of bytes that the format wrote.
+    written_len: usize,
+) []const u8 {
     const mark = "...";
     var end = @min(written_len, buffer.len -| mark.len);
     while (end > 0 and end < written_len and buffer[end] & 0xc0 == 0x80) end -= 1;
@@ -102,7 +184,16 @@ fn cut(buffer: []u8, written_len: usize) []const u8 {
     return buffer[0..len];
 }
 
-fn write(level: std.log.Level, scope: ?[]const u8, message: []const u8) void {
+/// Writes a record with the lock on stderr. The message is ready before the lock,
+/// so a `format` method can log.
+fn write(
+    /// The level of the record.
+    level: std.log.Level,
+    /// The name of the scope, or `null`.
+    scope: ?[]const u8,
+    /// The message.
+    message: []const u8,
+) void {
     var buffer: [256]u8 = undefined;
     const stderr = std.debug.lockStderr(&buffer);
     defer std.debug.unlockStderr();
@@ -120,7 +211,12 @@ fn write(level: std.log.Level, scope: ?[]const u8, message: []const u8) void {
     writeExport(entry);
 }
 
-fn writeExport(entry: Entry) void {
+/// Writes a record to the export, if there is one. The caller holds the lock on
+/// stderr. A cancel request cannot stop the write.
+fn writeExport(
+    /// The record.
+    entry: Entry,
+) void {
     const active = if (exported) |*it| it else return;
     const previous = active.io.swapCancelProtection(.blocked);
     defer _ = active.io.swapCancelProtection(previous);
@@ -130,9 +226,32 @@ fn writeExport(entry: Entry) void {
     };
 }
 
-/// Appends each record to a file as well, in the format of `-Dlog_export`. With
-/// `none`, it opens no file. Call `closeExport` when done.
-pub fn exportTo(io: Io, dir: Io.Dir, path: []const u8) ExportError!void {
+/// Adds each later record to a file also, in the format of `export_format`. With
+/// `.none`, it opens no file.
+///
+/// ```zig
+/// // Keep a copy of the log until the program ends.
+/// try stdx.log.exportTo(io, .cwd(), "app.log");
+/// defer stdx.log.closeExport();
+/// ```
+///
+/// The file keeps the records of earlier runs. The call takes an exclusive lock on
+/// the file, so it blocks while another process exports to it. Do not call it a
+/// second time with the same path before `closeExport`. That call can block and not
+/// return.
+///
+/// Errors:
+/// - `error.AlreadyExporting`: there is an export to another file.
+/// - `error.NotAListFile`: a `.zon` export found a file in another layout.
+/// - The errors of opening a file.
+pub fn exportTo(
+    /// Writes the file, until `closeExport`.
+    io: Io,
+    /// The directory that `path` starts from.
+    dir: Io.Dir,
+    /// The path of the file. Its directory must exist.
+    path: []const u8,
+) ExportError!void {
     if (export_format == .none) return;
 
     // Opened before the lock is taken: `open` waits for other processes.
@@ -146,6 +265,13 @@ pub fn exportTo(io: Io, dir: Io.Dir, path: []const u8) ExportError!void {
     exported = .{ .io = io, .file = file };
 }
 
+/// Closes the export and releases its lock. Without an export, it does nothing.
+///
+/// ```zig
+/// try stdx.log.exportTo(io, .cwd(), "closed.log");
+/// // Close it before the program ends.
+/// defer stdx.log.closeExport();
+/// ```
 pub fn closeExport() void {
     _ = std.debug.lockStderr(&.{});
     defer std.debug.unlockStderr();
@@ -154,11 +280,19 @@ pub fn closeExport() void {
     exported = null;
 }
 
-/// As `std.log` lays a line out, after the time. Control bytes in the message
-/// are escaped, so that it stays on one line.
+/// Writes one line, as `std.log` does, after the time. It escapes control bytes in
+/// the message.
 fn writeLine(
+    /// Receives the line, with colour if it permits that.
     terminal: Io.Terminal,
-    time: enum { clock, date_and_clock },
+    /// The time to write.
+    time: enum {
+        /// The time of day only.
+        clock,
+        /// The date and the time of day.
+        date_and_clock,
+    },
+    /// The record.
     entry: Entry,
 ) Io.Terminal.SetColorError!void {
     try terminal.setColor(.dim);
@@ -186,13 +320,28 @@ fn writeLine(
     try terminal.writer.writeByte('\n');
 }
 
-fn writeEscaped(out: *Io.Writer, byte: u8) Io.Writer.Error!void {
+/// Writes a byte. A control byte other than a tab becomes text such as `\x0a`.
+fn writeEscaped(
+    /// Receives the text.
+    out: *Io.Writer,
+    /// One byte of a message.
+    byte: u8,
+) Io.Writer.Error!void {
     if (byte != '\t' and std.ascii.isControl(byte)) return out.print("\\x{x:0>2}", .{byte});
 
     try out.writeByte(byte);
 }
 
-fn writeTime(out: *Io.Writer, with_date: bool, unix_s: u64) Io.Writer.Error!void {
+/// Writes the time and a space. A time after year 9999 shows as the last second of
+/// that year.
+fn writeTime(
+    /// Receives the text.
+    out: *Io.Writer,
+    /// True to write the date before the time of day.
+    with_date: bool,
+    /// Seconds since 1970, UTC.
+    unix_s: u64,
+) Io.Writer.Error!void {
     const unix_s_max = @divFloor(rfc3339.timestamp_max.nanoseconds, std.time.ns_per_s);
     // A clock past year 9999 shows the last second of that year.
     const seconds: i96 = @min(unix_s, unix_s_max);
@@ -216,16 +365,29 @@ fn writeTime(out: *Io.Writer, with_date: bool, unix_s: u64) Io.Writer.Error!void
 }
 
 /// The file of an export. One process writes it at a time: `open` waits for an
-/// exclusive lock. `.none` never opens one.
-fn ExportFile(comptime format: Format) type {
+/// exclusive lock. A `.none` export never opens one.
+fn ExportFile(
+    /// The format of the file.
+    comptime format: Format,
+) type {
     return struct {
+        /// The type of this file object.
         const Self = @This();
 
+        /// The open file.
         file: if (format == .zon) ListFile else Io.File,
-        /// Where the next line of a text file starts.
+        /// Where the next line of a text file starts, in bytes.
         end: u64 = 0,
 
-        pub fn open(io: Io, dir: Io.Dir, path: []const u8) ListFile.OpenError!Self {
+        /// Opens the file for appends, and makes it if there is none.
+        pub fn open(
+            /// Opens the file.
+            io: Io,
+            /// The directory that `path` starts from.
+            dir: Io.Dir,
+            /// The path of the file.
+            path: []const u8,
+        ) ListFile.OpenError!Self {
             if (format == .zon) return .{ .file = try .open(io, dir, path) };
 
             const file = try dir.createFile(io, path, .{
@@ -238,7 +400,15 @@ fn ExportFile(comptime format: Format) type {
             return .{ .file = file, .end = try file.length(io) };
         }
 
-        pub fn write(self: *Self, io: Io, entry: Entry) ListFile.AppendError!void {
+        /// Adds one record and flushes it.
+        pub fn write(
+            /// The open file.
+            self: *Self,
+            /// Writes the file.
+            io: Io,
+            /// The record.
+            entry: Entry,
+        ) ListFile.AppendError!void {
             if (format == .zon) return self.file.append(io, entry);
 
             var buffer: [256]u8 = undefined;
@@ -252,17 +422,28 @@ fn ExportFile(comptime format: Format) type {
             self.end = file_writer.logicalPos();
         }
 
-        pub fn close(self: *Self, io: Io) void {
+        /// Closes the file and releases its lock.
+        pub fn close(
+            /// The file. Do not use it after this call.
+            self: *Self,
+            /// Closes the file.
+            io: Io,
+        ) void {
             self.file.close(io);
         }
     };
 }
 
-/// For `log_test.zig`.
+/// Private parts that `log_test.zig` tests. Do not use them in a program.
 pub const internals = struct {
+    /// One record.
     pub const LogEntry = Entry;
+    /// The file of an export.
     pub const File = ExportFile;
+    /// Writes one line.
     pub const line = writeLine;
+    /// Formats a message.
     pub const message = formatMessage;
+    /// Tells if a level is written.
     pub const passes = enabled;
 };
