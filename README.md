@@ -13,6 +13,8 @@ API can change.
 | `stdx.flags` | Command line flags and commands from a type, with `--help` | [flags.md](src/flags/flags.md) |
 | `stdx.fmt` | Small string helpers | [fmt.md](src/fmt/fmt.md) |
 | `stdx.log` | A `std.log` backend with time, a run time level, escaping and a file copy | [log.md](src/log/log.md) |
+| `stdx.math` | Statistics, calculations, small matrices and quaternions | [math.md](src/math/math.md) |
+| `stdx.simd` | Sum, dot product and byte search with SIMD | [math.md](src/math/math.md) |
 | `stdx.Uuid` | UUID versions 4 and 7, and the text of any version | [Uuid.zig](src/uuid/Uuid.zig) |
 | `stdx.zon` | Read, write and edit `.zon` files, keeping comments | [zon.md](src/zon/zon.md) |
 
