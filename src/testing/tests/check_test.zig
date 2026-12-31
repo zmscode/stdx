@@ -1,6 +1,6 @@
 const std = @import("std");
-const check_file = @import("check.zig");
-const testingx = @import("testing.zig");
+const check_file = @import("../check.zig");
+const testingx = @import("../testing.zig");
 
 const testing = std.testing;
 const Smith = testing.Smith;

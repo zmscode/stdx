@@ -1,5 +1,5 @@
 const std = @import("std");
-const zon = @import("zon.zig");
+const zon = @import("../zon.zig");
 
 const testing = std.testing;
 const Document = zon.Document;

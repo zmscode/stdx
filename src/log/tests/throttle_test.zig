@@ -1,5 +1,5 @@
 const std = @import("std");
-const Throttle = @import("Throttle.zig");
+const Throttle = @import("../Throttle.zig");
 
 const testing = std.testing;
 const Io = std.Io;

@@ -1,5 +1,5 @@
 const std = @import("std");
-const Uuid = @import("Uuid.zig");
+const Uuid = @import("../Uuid.zig");
 
 // The types already rule out wrong lengths and field widths. The tests cover
 // what they cannot: the values, the order and the text that is refused.

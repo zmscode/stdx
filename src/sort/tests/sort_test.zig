@@ -1,5 +1,5 @@
 const std = @import("std");
-const sort = @import("sort.zig");
+const sort = @import("../sort.zig");
 
 const testing = std.testing;
 const nth = sort.nth;

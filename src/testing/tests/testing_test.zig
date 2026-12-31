@@ -1,5 +1,5 @@
 const std = @import("std");
-const testingx = @import("testing.zig");
+const testingx = @import("../testing.zig");
 
 const testing = std.testing;
 const expectFile = testingx.expectFile;

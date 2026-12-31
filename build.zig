@@ -113,7 +113,7 @@ fn addMutate(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
     const tests = b.step("test-mutate", "Test the parts of the mutate tool");
     const run_tests = b.addRunArtifact(b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tools/mutate/tests.zig"),
+            .root_source_file = b.path("tools/mutate/mutate.zig"),
             .target = b.graph.host,
             // `tests/memory_test.zig` asks the C library for the process id.
             .link_libc = true,

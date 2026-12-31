@@ -1,5 +1,5 @@
 const std = @import("std");
-const shell = @import("shell.zig");
+const shell = @import("../shell.zig");
 
 const testing = std.testing;
 const Io = std.Io;

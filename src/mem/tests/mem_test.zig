@@ -1,5 +1,5 @@
 const std = @import("std");
-const mem = @import("mem.zig");
+const mem = @import("../mem.zig");
 
 const testing = std.testing;
 const findLastNonZero = mem.findLastNonZero;

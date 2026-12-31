@@ -50,7 +50,7 @@ SOFTWARE.
 | File here | Adapted from | Changes |
 | --- | --- | --- |
 | `src/testing/check.zig` | `src/check.zig` | No runner hooks, stderr stays visible, `shrink` is public |
-| `src/testing/check_test.zig` | `src/check.zig` (tests) | A separate file, and new tests |
+| `src/testing/tests/check_test.zig` | `src/check.zig` (tests) | A separate file, and new tests |
 
 ```text
 MIT License

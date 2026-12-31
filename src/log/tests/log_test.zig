@@ -1,5 +1,5 @@
 const std = @import("std");
-const logx = @import("log.zig");
+const logx = @import("../log.zig");
 
 const testing = std.testing;
 const Io = std.Io;

@@ -1,5 +1,5 @@
 const std = @import("std");
-const simd = @import("simd.zig");
+const simd = @import("../simd.zig");
 const testing = std.testing;
 
 /// Long enough for some full blocks and a tail on each target.

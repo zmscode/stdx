@@ -1,5 +1,5 @@
 const std = @import("std");
-const fmt = @import("fmt.zig");
+const fmt = @import("../fmt.zig");
 
 const testing = std.testing;
 const parseDecimal = fmt.parseDecimal;

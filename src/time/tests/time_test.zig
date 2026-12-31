@@ -1,5 +1,5 @@
 const std = @import("std");
-const timex = @import("civil.zig");
+const timex = @import("../civil.zig");
 
 const testing = std.testing;
 const Io = std.Io;
