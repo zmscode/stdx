@@ -11,5 +11,6 @@
         "tools",
         "README.md",
         "LICENSE",
+        "THIRD_PARTY.md",
     },
 }

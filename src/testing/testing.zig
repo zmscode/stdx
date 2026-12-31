@@ -1,0 +1,44 @@
+//! Test helpers that `std.testing` does not have. See testing.md.
+//!
+//! Call these from a test only: they use `std.testing.allocator`.
+
+const std = @import("std");
+const Io = std.Io;
+const zon = @import("../zon/zon.zig");
+
+/// A larger snapshot file is `error.StreamTooLong`.
+pub const snapshot_size_max = 16 * 1024 * 1024;
+
+pub const SnapshotError = error{TestExpectedEqual} || Io.Dir.ReadFileAllocError || zon.WriteError;
+
+const snapshot_update = @import("build_options").snapshot_update;
+
+/// Compares `actual` with the text of a file. With `-Dsnapshot_update`, it writes
+/// the file, and makes its directories, and the test passes.
+///
+/// A file that does not exist is `error.FileNotFound`. A difference is
+/// `error.TestExpectedEqual`, and both texts are printed.
+///
+/// ```
+/// try stdx.testing.expectFile(std.testing.io, .cwd(), "src/snapshots/help.txt", text);
+/// ```
+pub fn expectFile(io: Io, dir: Io.Dir, path: []const u8, actual: []const u8) SnapshotError!void {
+    if (snapshot_update) return zon.writeBytes(io, dir, path, actual);
+
+    const expected = readSnapshot(io, dir, path) catch |err| {
+        // lint:allow debug_print: a test helper has no other place for a hint
+        if (err == error.FileNotFound) std.debug.print(
+            "no snapshot '{s}': run the test with -Dsnapshot_update\n",
+            .{path},
+        );
+
+        return err;
+    };
+    defer std.testing.allocator.free(expected);
+
+    try std.testing.expectEqualStrings(expected, actual);
+}
+
+fn readSnapshot(io: Io, dir: Io.Dir, path: []const u8) Io.Dir.ReadFileAllocError![]u8 {
+    return dir.readFileAlloc(io, path, std.testing.allocator, .limited(snapshot_size_max));
+}

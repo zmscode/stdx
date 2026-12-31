@@ -12,6 +12,7 @@ const Ast = std.zig.Ast;
 const Node = Ast.Node.Index;
 
 const zon = @import("zon.zig");
+const fmt = @import("../fmt/fmt.zig");
 
 const Document = @This();
 
@@ -193,7 +194,7 @@ fn child(document: *const Document, node: Node, segment: []const u8) ?Node {
     const container = document.containerOf(&buffer, node) orelse return null;
 
     if (container.kind == .list) {
-        const index = std.fmt.parseInt(usize, segment, 10) catch return null;
+        const index = fmt.parseDecimal(usize, segment) catch return null;
 
         return if (index < container.items.len) container.items[index] else null;
     }

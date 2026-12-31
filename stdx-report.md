@@ -1,121 +1,176 @@
-# What a Zig `stdx` should include
+# What to take from baskingspot/stdx and zig-patterns
 
-_Researched 30 December 2026 against Zig 0.17.1 (the version installed on this machine)._
+_Reviewed 1 January 2027 with Zig 0.17.1. Items 1 to 6, `sort.nth`, `shell.quote`, `findWord`
+and `findLastNonZero` are now in `stdx`._
 
-## Recommendation
+Sources:
 
-Build a **small, std-shaped** library: the things you keep rewriting that `std` does not have. No runtime, no frameworks, no file formats that deserve their own project.
+- [baskingspot/stdx](https://github.com/baskingspot/stdx), commit `73c3634`, MIT.
+- `~/Projects/zig-patterns`, the local pattern pages. Paths like `16-recipes/06-time.md` are under its `content/`.
 
-A module gets in only if it passes all four:
+The test code of baskingspot/stdx compiles on this Mac (`zig test --test-no-exec`).
+I did not run its tests. The bugs below come from reading the code.
 
-1. `std` in the pinned Zig version does not already do it.
-2. At least two of your own projects need it.
-3. It depends on `std` alone.
-4. You are willing to port it at every Zig release until 1.0.
+## Summary
 
-## What already exists
+Take very little. Most of baskingspot/stdx repeats `std`, is for Linux only, or has no user here.
+Take ideas and small files, not modules. "Two real users" is more important than the tables below.
 
-| Project                                                                                        | What it is                                                                                                     | Take from it                                                                                            |
-| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| [TigerBeetle `src/stdx`](https://github.com/tigerbeetle/tigerbeetle/tree/main/src/stdx)        | Internal library of a production database. Its stated scope: "things which could have been in std, but aren't" | Typed CLI flags, snapshot testing, fuzz helpers, fixed-capacity containers, simulated time, seeded PRNG |
-| [baskingspot/stdx](https://github.com/baskingspot/stdx)                                        | Broad, `std`-only, targets 0.17                                                                                | Closest model. Modules that extend a `std` namespace reuse its name (`mem`, `fmt`, `net`)               |
-| [c4milo/stdx](https://github.com/c4milo/stdx)                                                  | Codecs written from RFCs: compression, JSON, TOML, XML, regex. No heap, no I/O. Targets 0.16                   | The "no allocation, no I/O in the core" rule                                                            |
-| [kobolds-io/stdx](https://github.com/kobolds-io/stdx)                                          | Channels, queues, event emitter, load balancer                                                                 | Mostly a warning: this drifts towards an application framework                                          |
-| [karlseguin/zul](https://github.com/karlseguin/zul)                                            | Ergonomic wrappers, UUID, DateTime, HTTP client, scheduler, thread pool                                        | Small self-contained files you can copy out one at a time                                               |
-| [kstd](https://codeberg.org/krolaw/kstd), [zig_alt_std](https://github.com/jwhear/zig_alt_std) | Personal "std should have this" collections                                                                    | CSV, allocation-free permutation, edit distance                                                         |
+| Order | What                                              | Source                  | How                           |
+| ----- | ------------------------------------------------- | ----------------------- | ----------------------------- |
+| 1     | Sync before replace in `zon.writeBytes`           | zig-patterns            | Fix our code                  |
+| 2     | `fmt.parseDecimal`, and remove the `fmt` wrappers | baskingspot, simplified | Write our own                 |
+| 3     | `testing.expectFile` (snapshot test)              | zig-patterns            | Write our own                 |
+| 4     | `time`: RFC 3339 text and a civil `Date`          | baskingspot             | Copy one file, then change it |
+| 5     | A log rate limiter                                | baskingspot             | Copy one file, then change it |
+| 6     | `mem.lines`                                       | our `mem.md`            | Write our own                 |
 
-There is no standard `stdx` to adopt. The public ones have little uptake (baskingspot 4 GitHub stars, c4milo 5, kobolds 17), and TigerBeetle's is internal to its database.
+## Do now
 
-## Do not rebuild: `std` 0.17.1 has it
+### 1. Sync in `zon.writeBytes`
 
-| You might reach for                    | Already in `std`                                                                     |
-| -------------------------------------- | ------------------------------------------------------------------------------------ |
-| Bounded array                          | `ArrayList.initBuffer` with `appendBounded` and friends                              |
-| Ring buffer / double-ended queue       | `std.Deque` (with `*Bounded` pushes). Only a lock-free or typed SPSC ring is missing |
-| String cut / prefix strip              | `std.mem.cut`, `cutPrefix`, `cutSuffix`                                              |
-| Channels, wait groups, semaphores      | `std.Io.Queue`, `Io.Group`, `Io.Semaphore`, `Io.Mutex`                               |
-| Thread pool / event loop               | `std.Io` (`Threaded`, `Evented`)                                                     |
-| Object pool                            | `std.heap.MemoryPool`                                                                |
-| Ordered tree, heaps, static string map | `Treap`, `PriorityQueue`, `PriorityDequeue`, `StaticStringMap`                       |
-| Terminal color detection               | `std.Io.Terminal`                                                                    |
+[zon.zig](src/zon/zon.zig) writes a temporary file and renames it. It does not sync the file first.
+After a power failure, the new file can be empty or incomplete.
+`16-recipes/21-atomic-file-write.md` tells you to sync first.
 
-Some libraries above still carry their own versions; TigerBeetle, for example, has its own `cut` and bounded array.
-
-## What to include
-
-"Missing" below means I found no public declaration for it in the installed `std` (a name search, not a full audit).
-
-### Tier 1: first release
-
-| Module        | Contents                                                                                 | Why                                                                    | Prior art                                         |
-| ------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------- |
-| `flags`       | Parse argv into a struct or tagged union; generated errors and help                      | `std` only gives an argument iterator. Nearly every program needs this | TigerBeetle `flags.zig`                           |
-| `testing`     | Snapshot tests, seeded fuzz helpers, a controllable clock                                | Highest payoff per line; makes every later module easier to test       | TigerBeetle `snaptest.zig`, `fuzz.zig`, `TimeSim` |
-| `containers`  | Fixed-capacity bit set, LRU, slot map with generation handles, intrusive queue and stack | Common, allocation-free, and missing                                   | TigerBeetle, baskingspot, ghostty `datastruct`    |
-| `time`        | RFC 3339 parse and format, civil date from timestamp                                     | `std` has `Io.Timestamp` and `Duration` but no date-time type          | zul, baskingspot                                  |
-| `Uuid`        | v4 and v7, parse and format                                                              | Small, stable spec, constantly needed                                  | zul, baskingspot                                  |
-| `fmt` / `mem` | Strict integer parsing, byte sizes (`64KiB`), no-padding and zeroed checks               | The glue that gets copy-pasted                                         | TigerBeetle `stdx.zig`                            |
-
-### Tier 2: add when a project asks
-
-- **`retry`**: backoff with jitter, deadlines, rate limiter.
-- **`intern`** and **`prefix_map`**: string interning and radix-tree lookup.
-- **`sort`**: radix sort, k-th element selection.
-- **`stats`**: histogram, benchmark harness, Zipfian generator.
-- **`net`**: CIDR prefixes and `host:port` splitting on top of `std.Io.net`.
-- **`log`**: structured (logfmt or JSON) output behind the `std.log` hook.
-- **`csv`**: the one file format small enough to belong.
-
-### Leave to dedicated libraries
-
-| Need                                            | Use                                                                                   |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Time zones, DST, leap seconds                   | [zeit](https://github.com/rockorager/zeit)                                            |
-| Full CLI framework                              | [zig-clap](https://github.com/Hejsil/zig-clap)                                        |
-| Async runtime, event loop                       | [zio](https://github.com/lalinsky/zio), [libxev](https://github.com/mitchellh/libxev) |
-| Regex                                           | [mvzr](https://github.com/mnemnion/mvzr) for simple patterns                          |
-| TOML, XML, brotli, zstd compression             | c4milo/stdx or a focused package (`std` only _decompresses_ zstd)                     |
-| HTTP client conveniences, database drivers, GUI | Separate projects                                                                     |
-
-All five linked repositories were pushed to between October and December 2026. I did not check that any of them builds on 0.17.1.
-
-## Design rules
-
-- **Mirror `std` naming and layout**, so `stdx.mem` reads as an extension of `std.mem`.
-- **Never re-export or wrap `std`** just to rename things. Wrappers break at each release and add nothing.
-- **Pass `Allocator` and `Io` in explicitly.** Prefer caller-owned buffers. No globals, no hidden threads or clocks.
-- **One file per module, few cross-imports**, so a single file can be copied into another project.
-- **Delete aggressively.** When `std` gains a feature, remove yours in the same release that moves to that Zig version.
-- **Pin one Zig release.** Support 0.17.x now; treat 0.18 (in development) as a porting branch.
-- **Tests sit beside the code**, with fuzz tests for every parser and a reference model for every container.
-
-## Suggested layout
-
-```text
-stdx/
-  build.zig
-  build.zig.zon        # minimum_zig_version = "0.17.1", no dependencies
-  src/
-    stdx.zig           # public namespace only
-    flags.zig
-    testing/           # snapshot.zig, fuzz.zig, clock.zig
-    containers/        # bit_set.zig, lru.zig, slot_map.zig, intrusive.zig
-    time.zig
-    Uuid.zig
-    fmt.zig
-    mem.zig
+```zig
+try atomic.file.writeStreamingAll(io, bytes);
+try atomic.file.sync(io);
+try atomic.replace(io);
 ```
 
-## Build order
+Add the sync error to `WriteError`.
 
-1. `testing` (snapshot and fuzz helpers).
-2. `flags`, tested with those snapshots.
-3. `containers`, one at a time.
-4. `Uuid`, `time`, `fmt`, `mem`.
-5. Stop. Use it in two real projects before starting Tier 2.
+### 2. Strict integer parsing
 
-## Caveats
+`std.fmt.parseInt` accepts `+5` and `1_000`.
+[flags.zig:427](src/flags/flags.zig) and [Document.zig:196](src/zon/Document.zig) use it.
 
-- This is based on READMEs, file trees, root files and a search of the local `std`. I did not build or review the quality of any third-party library.
-- If you copy code, TigerBeetle is Apache-2.0 and baskingspot and zul are MIT; keep their notices.
-- Tier choices are my judgment. Rule 2 (two real users) should override the tables.
+```zig
+pub const ParseDecimalError = error{ InvalidCharacter, Overflow };
+
+pub fn parseDecimal(comptime T: type, text: []const u8) ParseDecimalError!T;
+```
+
+Changes to their `fmt.atoi`:
+
+- Name it `parseDecimal`. `atoi` is a C name.
+- Write a plain digit loop. Do not copy the SWAR code (bytes processed in groups) or the unchecked mode.
+- Keep each function under 60 lines. Their `atoiWith` has 92.
+- Use the `std` error names, because the meaning is the same.
+- Add a fuzz test that compares it with `std.fmt.parseInt`.
+
+This changes behaviour: `--port=1_000` becomes an error. Put that in the changelog.
+
+In the same change, remove `eql` and `findScalar` from [fmt.zig](src/fmt/fmt.zig).
+They only rename `std`, which [style.md](docs/style.md) does not permit.
+In [fmt.md](src/fmt/fmt.md), the `parseInt` sketch returns `?bool`. Replace it with the signature above.
+
+### 3. Snapshot tests
+
+This comes from `06-testing/05-snapshots.md`, not from baskingspot.
+
+```zig
+pub fn expectFile(io: Io, dir: Io.Dir, path: []const u8, actual: []const u8) SnapshotError!void;
+```
+
+It compares `actual` with the file. A build option, `-Dsnapshot_update`, writes the file again.
+`std.testing` has `expectEqualStrings`, but no update mode.
+It makes the tests for `flags --help`, `zon` and `log` shorter.
+
+### 4. Time
+
+Copy `src/time/rfc3339.zig` (134 lines) into `src/time/`. It also handles dates before 1970.
+Then write `Date.init` and `Time.init` from [time.md](src/time/time.md). They have no equivalent.
+
+Changes:
+
+- Rename `write` to `writeRfc3339`.
+- Put `Date` in `Date.zig`, and make it public.
+- Credit Howard Hinnant for the `civil_from_days` algorithm in a comment.
+- Do not copy their clocks or `Timestamp` types. `std.Io` has these, and theirs do not take `Io`.
+
+[log.zig:179](src/log/log.zig) can then use it.
+
+Later, add their `Duration.parse`, and return `std.Io.Duration`.
+
+### 5. Log rate limiter
+
+`src/time/RateLimit.zig` (85 lines) permits one line in each interval. It counts the lines that it holds back.
+
+Changes:
+
+- Name it for its job, for example `log.Throttle`.
+- Keep the interval as `Io.Duration`.
+- Reject an interval below 1 ms. Now it turns the limit off without a message.
+- Do not `@intCast` a negative time. Their `admit` panics on it.
+
+This is not a token bucket. For request limits, see `07-algorithms/11-rate-limiting.md`.
+
+### 6. `mem.lines`
+
+This is already first in [mem.md](src/mem/mem.md). Files in `gui`, `rakali` and `phozphor` split on `\n` by hand.
+Some of them can need only `splitScalar`. Check them first.
+
+## Take when a project needs it
+
+| Item                                     | From                                  | Changes and risks                                              |
+| ---------------------------------------- | ------------------------------------- | -------------------------------------------------------------- |
+| `Backoff` (retry delay with jitter)      | `16-recipes/15-retry-with-backoff.md` | Pass in the random source                                      |
+| `withTimeout(io, limit, function, args)` | same page                             | Decide who frees a result that arrives after the timeout       |
+| `SlotMap(T)` with generation handles     | `01-types/06-handles.md`              | Write it from the page. Their `slot.zig` has no generations    |
+| `Lru`                                    | `07-algorithms/10-caching.md`         | Their `lru.zig` needs about 2400 more lines from two files     |
+| `sort.nth` and `sort.select`             | baskingspot                           | Self-contained. Add `test nth`. A bad index panics             |
+| `shell.quote` for POSIX                  | baskingspot                           | **Bug:** `=ls` stays unquoted, and zsh expands it to `/bin/ls` |
+| `csv` reader and writer                  | baskingspot or `16-recipes/18-csv.md` | Theirs has no BOM or formula guard, and takes a whole slice    |
+| `Prefix4`, `HostPort`, address tests     | baskingspot `net`                     | See the two bugs below                                         |
+| `utf8.validUpTo` and streaming state     | baskingspot                           | Their table comes from a blog post with no licence             |
+| `findWord`, `findLastNonZero`            | baskingspot `mem`                     | Theirs asserts that the input is not empty                     |
+| `json.writeString`                       | baskingspot                           | For a JSON log format                                          |
+| `once.SyncLazy`                          | baskingspot                           | An initializer that calls itself deadlocks                     |
+| `btree`, `bloom`, `cuckoo`, `count_min`  | baskingspot                           | `btree` costs the most to maintain                             |
+
+Bugs to fix if you take `net`:
+
+- `isLinkLocalMulticast` checks two bytes. It accepts `224.0.1.1`, which is outside `224.0.0.0/24`.
+- `Prefix4.init` accepts more than 32 bits. Only `parse` checks the limit.
+
+For their log, do not copy code. It works on Linux only. Later, write key and value fields and a JSON export for ours.
+
+## Skip
+
+| Modules                                                                                        | Reason                                             |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `Uuid`                                                                                         | Ours is better. Theirs reads the clock inside `v7` |
+| `log`, `slot_ring`, `pages`                                                                    | Linux only                                         |
+| `bit_set`, `set`, `swiss`, `multi_array`, `buffer`, `priority_queue`, `bounded_array_hash_map` | `std` has the same containers                      |
+| `heap`, `static_map`, `prefix_map`, `sentinel`, `intern`, `enums`                              | `std` plus a few lines does the work               |
+| `sync`, `stdio`, `term`, `posix`, `random`                                                     | `std.Io` does this                                 |
+| `wire`, `BoundedWriter`                                                                        | `Io.Reader` and `Io.Writer` do most of it          |
+| `base64`                                                                                       | `std` has it. Theirs is only faster                |
+| `jsonc`, `dotenv`, `logfmt`, `bech32`                                                          | Large or narrow, and we have ZON                   |
+| `base32`, `ct`, `timers`, `ultraloglog`, `hash`                                                | Special uses. Look again if one appears            |
+
+## Changes to make to all copied code
+
+- Put each module in its own directory, with a `.md` file and a `_test.zig` file.
+- Give each public function a named error set and a test with its name.
+- Keep functions under 60 lines. Put a limit on each loop that input controls.
+- Put units and bounds last: `capacity_max`.
+- Write comments in Simplified Technical English.
+- Add `THIRD_PARTY.md` with "Copyright (c) 2026 Matt Robenolt" and the MIT text.
+  Some of their files have more licences. Read their `THIRD_PARTY.md` first.
+
+## Where our code and zig-patterns disagree
+
+| Subject               | Ours                                   | zig-patterns                                         | Suggestion                                |
+| --------------------- | -------------------------------------- | ---------------------------------------------------- | ----------------------------------------- |
+| Asserts               | `stdx.debug` checks in all build modes | `03-errors/04-assertions.md` uses `std.debug.assert` | Keep ours. Write the reason on the page   |
+| Bound names           | `size_max`                             | `max_len` in `04-api/01-naming.md`                   | Keep ours. Change the page                |
+| Exit in a library     | `flags.parse` exits                    | `16-recipes/02-command-line.md`: only `main` exits   | Keep it. `parseSlice` does not exit       |
+| Flag syntax           | `--port=80`                            | `--port 80`                                          | Keep ours                                 |
+| Examples              | Some are in comments                   | `05-projects/08-documentation.md` wants tests        | Change our code to `test name` blocks     |
+| Hidden clock in `log` | Reads the real clock                   | style.md: pass `Io`                                  | `std.log` forces it. Record the exception |
+
+Also check `16-recipes/09-tcp-server.md:133`.
+It says that a socket read has no timeout. `Io.operateTimeout` accepts `net_read`. I did not test it.

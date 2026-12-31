@@ -22,7 +22,7 @@ try stdx.zon.write(gpa, io, .cwd(), "out/app.zon", parsed.value);
 ```
 
 - A parse error gives `error.ParseZon`, and `errors` gets `app.zon:3:13: error: ..`.
-- `write` makes the directories, replaces the file in one step and keeps its permissions. It drops the comments of the old file.
+- `write` makes the directories, syncs the new data, replaces the file in one step and keeps its permissions. It drops the comments of the old file.
 
 ## Editing
 

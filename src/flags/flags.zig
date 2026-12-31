@@ -6,6 +6,7 @@
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
+const fmt = @import("../fmt/fmt.zig");
 
 pub const Options = struct {
     /// The name in the help text. `parse` uses the name of the executable.
@@ -424,7 +425,7 @@ fn convert(comptime T: type, text: [:0]const u8) !T {
     if (comptime hasParse(T)) return T.parse(text);
 
     return switch (@typeInfo(T)) {
-        .int => std.fmt.parseInt(T, text, 10),
+        .int => fmt.parseDecimal(T, text),
         .float => std.fmt.parseFloat(T, text),
         .@"enum" => std.meta.stringToEnum(T, text) orelse error.UnknownName,
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.

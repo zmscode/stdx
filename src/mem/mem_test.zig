@@ -1,0 +1,104 @@
+const std = @import("std");
+const mem = @import("mem.zig");
+
+const testing = std.testing;
+
+fn expectLines(input: []const u8, expected: []const []const u8) !void {
+    var iterator = mem.lines(input);
+
+    for (expected, 1..) |text, number| {
+        const line = iterator.next().?;
+        try testing.expectEqualStrings(text, line.text);
+        try testing.expectEqual(number, line.number);
+    }
+
+    try testing.expectEqual(null, iterator.next());
+}
+
+test "line ends" {
+    try expectLines("", &.{});
+    try expectLines("a", &.{"a"});
+    try expectLines("a\n", &.{"a"});
+    try expectLines("a\n\n", &.{ "a", "" });
+    try expectLines("\r\n", &.{""});
+    try expectLines("a\r\nb", &.{ "a", "b" });
+    try expectLines("a\r", &.{"a\r"});
+    try expectLines("a\r\r\n", &.{"a\r"});
+}
+
+test "peek does not step, and rest is the input that is left" {
+    var iterator = mem.lines("one\ntwo");
+
+    try testing.expectEqualStrings("one", iterator.peek().?.text);
+    try testing.expectEqualStrings("one\ntwo", iterator.rest());
+    try testing.expectEqualStrings("one", iterator.next().?.text);
+    try testing.expectEqualStrings("two", iterator.rest());
+    try testing.expectEqual(4, iterator.next().?.offset);
+    try testing.expectEqualStrings("", iterator.rest());
+    try testing.expectEqual(null, iterator.peek());
+}
+
+test "fuzz: as a split at each newline" {
+    try testing.fuzz({}, fuzzLines, .{});
+}
+
+fn fuzzLines(_: void, smith: *testing.Smith) !void {
+    var buffer: [64]u8 = undefined;
+    const input = buffer[0..smith.slice(&buffer)];
+    var iterator = mem.lines(input);
+    var parts = std.mem.splitScalar(u8, input, '\n');
+    var offset: usize = 0;
+
+    while (parts.next()) |part| {
+        const is_last = parts.peek() == null;
+        if (is_last and part.len == 0) break;
+
+        const text = if (is_last) part else std.mem.cutSuffix(u8, part, "\r") orelse part;
+        const line = iterator.next().?;
+        try testing.expectEqualStrings(text, line.text);
+        try testing.expectEqual(offset, line.offset);
+        offset += part.len + 1;
+    }
+
+    try testing.expectEqual(null, iterator.next());
+}
+
+fn isName(byte: u8) bool {
+    return std.ascii.isAlphanumeric(byte) or byte == '_';
+}
+
+test "findWord at both ends, and inside longer words" {
+    try testing.expectEqual(0, mem.findWord("source", "source", isName));
+    try testing.expectEqual(2, mem.findWord("x source", "source", isName));
+    try testing.expectEqual(null, mem.findWord("source_env", "source", isName));
+    try testing.expectEqual(null, mem.findWord("source_env", "env", isName));
+    try testing.expectEqual(null, mem.findWord("ab", "abc", isName));
+    try testing.expectEqual(null, mem.findWord("", "a", isName));
+    try testing.expectEqual(null, mem.findWord("a b", "", isName));
+}
+
+test "findLastNonZero at each position of blocks and remainders" {
+    var buffer: [200]u8 = @splat(0);
+
+    for (0..buffer.len + 1) |len| {
+        try testing.expectEqual(null, mem.findLastNonZero(buffer[0..len]));
+
+        for (0..len) |index| {
+            buffer[index] = 0x80;
+            defer buffer[index] = 0;
+
+            try testing.expectEqual(index, mem.findLastNonZero(buffer[0..len]));
+        }
+    }
+}
+
+test "fuzz: findLastNonZero as std.mem.findLastNone" {
+    try testing.fuzz({}, fuzzFindLastNonZero, .{});
+}
+
+fn fuzzFindLastNonZero(_: void, smith: *testing.Smith) !void {
+    var buffer: [256]u8 = undefined;
+    const bytes = buffer[0..smith.slice(&buffer)];
+
+    try testing.expectEqual(std.mem.findLastNone(u8, bytes, &.{0}), mem.findLastNonZero(bytes));
+}

@@ -39,7 +39,7 @@ pub const ReadError = ParseError || Io.Dir.ReadFileAllocError;
 
 /// What replacing a file can return.
 pub const WriteError = Io.Dir.StatFileError || Io.Dir.CreateFileAtomicError ||
-    Io.File.Writer.Error || Io.File.Atomic.ReplaceError;
+    Io.File.Writer.Error || Io.File.SyncError || Io.File.Atomic.ReplaceError;
 
 /// A value and the memory that it points into.
 pub fn Parsed(comptime T: type) type {
@@ -158,6 +158,8 @@ pub fn writeBytes(io: Io, dir: Io.Dir, path: []const u8, bytes: []const u8) Writ
     defer atomic.deinit(io);
 
     try atomic.file.writeStreamingAll(io, bytes);
+    // Without this, a power failure can leave the new file empty or incomplete.
+    try atomic.file.sync(io);
     try atomic.replace(io);
 }
 

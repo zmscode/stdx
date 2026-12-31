@@ -12,7 +12,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const Token = std.zig.Token;
-const zon = @import("zon");
+const zon = @import("stdx").zon;
 
 const Level = enum { allow, warn, reject, log };
 

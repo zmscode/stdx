@@ -1,55 +1,28 @@
-# ideas:
+# stdx.fmt
 
-- concise string functions (reducing boilerplate with "u8")
+Text parsing that is more strict than `std.fmt`.
 
-    ```zig
-    // e.g.
+## `parseDecimal`
 
-    stdx.mem.eql(first, second);
-    // v.s.
-    std.mem.eql(u8, first, second);
-    ```
+```zig
+const port = try stdx.fmt.parseDecimal(u16, "8080");
+```
 
-- `parseBool` that allows multiple forms of text/number
-  boolean options to parse
+| Text | `std.fmt.parseInt` | `parseDecimal` |
+| --- | --- | --- |
+| `1000` | 1000 | 1000 |
+| `-5` for a signed type | -5 | -5 |
+| `+5` | 5 | `error.InvalidCharacter` |
+| `1_000` | 1000 | `error.InvalidCharacter` |
+| `-0` for an unsigned type | 0 | `error.InvalidCharacter` |
 
-    ```zig
-    // e.g.
+It accepts leading zeros. The error names are those of `std.fmt.parseInt`.
 
-    pub fn parseBool(raw: []const u8) ?bool {
-        return static_map.String(bool, .{
-    	    .{ "true", true },
-    	    .{ "TRUE", true },
-    	    .{ "True", true },
-    	    .{ "t", true },
-    	    .{ "T", true },
-    	    .{ "1", true },
-    	    .{ "false", false },
-    	    .{ "FALSE", false },
-    	    .{ "False", false },
-    	    .{ "f", false },
-    	    .{ "F", false },
-    	    .{ "0", false },
-        }).get(raw);
-    }
-    ```
+`stdx.flags` and the list indexes of `stdx.zon.Document` use it.
 
-- `parseInt` that allows multiple forms of text/number
-  options to parse
+## Ideas
 
-    ```zig
-    // e.g.
-
-    // https://github.com/baskingspot/stdx/blob/main/src/fmt/atoi.zig
-
-    pub Options = struct {
-    	overflow: Overflow = .checked,
-        leading_zeros: LeadingZeros = .allow,
-        plus_sign: PlusSign = .allow,
-        negative_zero: NegativeZero = .allow,
-    };
-
-    pub fn parseInt(raw: []const u8, options: Options) ?bool {
-    	// ...
-    }
-    ```
+- `parseBool` that accepts more spellings (`true`, `True`, `t`, `1`, and the same for false).
+- Options for leading zeros, `+` and `-0`, as in
+  [atoi.zig](https://github.com/baskingspot/stdx/blob/main/src/fmt/atoi.zig).
+  Add them when a project needs them.

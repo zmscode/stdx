@@ -10,6 +10,8 @@ pub fn build(b: *std.Build) void {
 
     const options = b.addOptions();
     options.addOption(LogExport, "log_export", log_export);
+    const snapshot_update = b.option(bool, "snapshot_update", "Write snapshot files") orelse false;
+    options.addOption(bool, "snapshot_update", snapshot_update);
 
     const module = b.addModule("stdx", .{
         .root_source_file = b.path("src/stdx.zig"),
@@ -22,11 +24,11 @@ pub fn build(b: *std.Build) void {
 
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&tests.step);
-    test_step.dependOn(addLint(b));
+    test_step.dependOn(addLint(b, options));
 }
 
 /// Adds the `lint` step and returns the step that tests the linter.
-fn addLint(b: *std.Build) *std.Build.Step {
+fn addLint(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
     // The linter runs on the machine that builds, whatever the target is.
     const lint_module = b.createModule(.{
         .root_source_file = b.path("tools/lint.zig"),
@@ -34,10 +36,12 @@ fn addLint(b: *std.Build) *std.Build.Step {
         .optimize = .safe,
     });
 
-    lint_module.addImport("zon", b.createModule(.{
-        .root_source_file = b.path("src/zon/zon.zig"),
+    const stdx_module = b.createModule(.{
+        .root_source_file = b.path("src/stdx.zig"),
         .target = b.graph.host,
-    }));
+    });
+    stdx_module.addOptions("build_options", options);
+    lint_module.addImport("stdx", stdx_module);
 
     const lint_exe = b.addExecutable(.{
         .name = "lint",

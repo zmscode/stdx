@@ -11,6 +11,10 @@
 const std = @import("std");
 const Io = std.Io;
 const ListFile = @import("../zon/zon.zig").ListFile;
+const Time = @import("../time/time.zig").Time;
+const rfc3339 = @import("../time/rfc3339.zig");
+
+pub const Throttle = @import("Throttle.zig");
 
 /// A longer message is cut and ends in `...`.
 pub const message_len_max = 4096;
@@ -177,20 +181,26 @@ fn writeEscaped(out: *Io.Writer, byte: u8) Io.Writer.Error!void {
 }
 
 fn writeTime(out: *Io.Writer, with_date: bool, unix_s: u64) Io.Writer.Error!void {
-    const epoch: std.time.epoch.EpochSeconds = .{ .secs = unix_s };
+    const unix_s_max = @divFloor(rfc3339.timestamp_max.nanoseconds, std.time.ns_per_s);
+    // A clock past year 9999 shows the last second of that year.
+    const seconds: i96 = @min(unix_s, unix_s_max);
 
     if (with_date) {
-        const year_day = epoch.getEpochDay().calculateYearDay();
-        const month_day = year_day.calculateMonthDay();
-        try out.print("{d}-{d:0>2}-{d:0>2}T", .{
-            year_day.year, month_day.month.numeric(), month_day.day_index + 1,
-        });
+        const timestamp: Io.Timestamp = .fromNanoseconds(seconds * std.time.ns_per_s);
+        rfc3339.writeRfc3339(out, timestamp, .seconds) catch |err| switch (err) {
+            error.WriteFailed => return error.WriteFailed,
+            // `seconds` is in range.
+            error.TimestampOutOfRange => unreachable,
+        };
+
+        return out.writeByte(' ');
     }
 
-    const clock = epoch.getDaySeconds();
-    try out.print("{d:0>2}:{d:0>2}:{d:0>2}Z ", .{
-        clock.getHoursIntoDay(), clock.getMinutesIntoHour(), clock.getSecondsIntoMinute(),
-    });
+    const day_ns: u64 = @intCast(@mod(seconds, std.time.s_per_day) * std.time.ns_per_s);
+    // A remainder of a day is less than a day.
+    const time = Time.fromDayNanosecond(day_ns) catch unreachable;
+
+    try out.print("{f}Z ", .{time});
 }
 
 /// The file of an export. One process writes it at a time: `open` waits for an

@@ -33,6 +33,20 @@ pub fn main(init: std.process.Init) !void {
 
 Levels, scopes and compile time filtering are those of `std.log`. Colour follows the same detection as the default, with `NO_COLOR` and `CLICOLOR_FORCE`.
 
+## Lines that repeat
+
+`stdx.log.Throttle` permits one line in each interval, and counts the others.
+
+```zig
+var throttle: stdx.log.Throttle = .default; // one second
+
+if (throttle.admit(.now(io, .awake))) |held_back| {
+    std.log.warn("accept failed, {d} more held back", .{held_back});
+}
+```
+
+It is not safe for use from more than one thread. It is not a token bucket.
+
 ## The file
 
 Build with `-Dlog_export=txt` or `zon`. The default is `none`, where `exportTo` does nothing. A project that depends on `stdx` passes the option on:
