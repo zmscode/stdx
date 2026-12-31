@@ -1,49 +1,107 @@
 # Changelog
 
-The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). No version
+is released yet, so all changes are under "Unreleased", by the date of their commit.
 
 ## [Unreleased]
 
-### Added
+### 2027-01-01
 
-- `stdx.debug`, `stdx.flags`, `stdx.fmt`, `stdx.log`, `stdx.Uuid` and `stdx.zon`.
-- `stdx.mem.lines`, `stdx.testing.expectFile`, `stdx.time` and `stdx.log.Throttle`.
-- `stdx.fmt.parseDecimal`.
-- `stdx.mem.findWord`, `stdx.mem.findLastNonZero`, `stdx.sort` and `stdx.shell`.
-- `stdx.math` and `stdx.simd`.
-- The `log_export` and `snapshot_update` build options.
-- `zig build lint`.
-- `zig build docs`, which builds the API pages, serves them at
-  <http://127.0.0.1:47180> and opens them. It has the options `--port` and
-  `--no-open-browser`, and its own theme and fonts.
-- In the docs pages: a sidebar that lists each module with its summary,
-  functions and types, Back and Forward buttons, the full name as the heading,
-  and coloured code examples.
+#### Added
+
+- `stdx.math`:
+    - Statistics: `Summary`, `Histogram`, `MovingAverage`, `RateCounter`,
+      `SlidingExtreme`, `Reservoir`, `TopK`, `HyperLogLog`, `CountMin` and
+      `LinearFit`.
+    - Linear algebra: `Matrix`, `Quaternion`, `dot`, `cross`, `length` and
+      `normalize`.
+    - Calculations, which include `mulDiv`, `Fenwick`, `CompensatedSum`, `Fixed`,
+      `powMod`, `isPrime`, Morton codes, `bisect`, `newton`, `integrate` and `fft`.
+    - `Geometry`: `Point`, `Size` and `Rect` types. Comptime options set the y
+      direction, edge inclusion, negative sizes and float tolerance.
+- `stdx.simd`: `sum`, `dot` and `findAny`.
+- `stdx.mem`: `lines`, `findWord` and `findLastNonZero`.
+- `stdx.sort`: `nth` and `select`, to find the n-th smallest item.
+- `stdx.shell.quote`, which quotes any bytes as one word for a shell.
+- `stdx.testing`: `expectFile` for snapshot tests, and `check` and `Gen` for
+  tests on random inputs.
+- `stdx.time`: civil `Date` and `Time`, and `writeRfc3339`.
+- `stdx.log.Throttle`, a limit for lines that repeat.
+- `stdx.fmt.parseDecimal`, a strict integer parser.
+- `stdx.config`: the `Config` type and `writeDefault`, which makes a
+  `config.zon` with each setting commented out.
+- `stdx.zon.writeTemplate`.
+- The `snapshot_update` build option.
+- `zig build mutate`, for mutation tests. It gives random inputs to fuzz tests.
+- `zig build test-mutate`.
+- `--init` for `lint` and `mutate`, which writes a settings file.
+- `tools.addLint` and `tools.addMutate`, for a project that depends on `stdx`.
+- `THIRD_PARTY.md`, which lists the adapted code.
+- `AGENTS.md`, the notes for agents.
+- A server for `zig build docs`. It builds the API pages, serves them at
+  <http://127.0.0.1:47180> and opens them. It has its own theme and fonts
+  (Martian Grotesk and Martian Mono), and the options `--port` and
+  `--no-open-browser`.
+- In the docs pages: a sidebar that lists each module with its summary, types
+  and functions, Back and Forward buttons, the full name as the heading, and
+  coloured code examples.
 - `tools.addDocs`, for a project that depends on `stdx`.
 - A usage example in the doc comment of each public function of `stdx.math`.
-- `stdx.config` and `stdx.zon.writeTemplate`.
-- `stdx.testing.check` and `stdx.testing.Gen`.
-- `stdx.fmt.parseBool`, with an `ignore_case` option.
+- `stdx.fmt.parseBool`, which accepts the spellings of `strconv.ParseBool` in Go,
+  with an `ignore_case` option.
 - `stdx.fmt.parseFloat`, a strict float parser, and `stdx.fmt.parseDuration`.
 - `std.Io.Duration` flags in `stdx.flags`, such as `--timeout=1m30s`.
 - `stdx.mem.ByteSize`, `stdx.fmt.parseByteSize`, and byte size flags in
   `stdx.flags`, such as `--memory=1.5GiB`.
 
-### Changed
+#### Changed
 
-- `zig build test` also tests the docs server.
 - `stdx.flags` refuses `+` and `_` in an integer value.
 - `stdx.zon.Document` refuses `+` and `_` in a list index.
+- Each tool has its own directory in `tools/`.
+- `lint` and `mutate` have built-in default settings, so a `.zon` file is optional.
+- The design notes of `stdx.math` are now comments in its source files.
+- `stdx-report.md` is now in `docs/`.
+- The style guide is updated.
+- `zig build test` also tests the docs server.
+- The tests of each module are in its `tests/` directory.
+- The design notes of `stdx.fmt` are now comments in its source file.
 - `stdx.flags` accepts each boolean spelling of `stdx.fmt.parseBool`, such as
   `--verbose=1`.
-- `stdx.fmt.parseBool` also accepts `T`, `TRUE`, `F` and `FALSE`.
 - `stdx.flags` refuses `nan`, `inf`, hexadecimal, `+` and `_` in a float value.
-- The design notes of `stdx.fmt` are now comments in its source file.
+- `stdx.math.select` returns `null` for a rank past the end. It uses
+  `stdx.sort.select`.
+- `stdx.math` and `stdx.simd` check the input of a caller in every build mode,
+  and give a message.
 
-### Removed
+#### Removed
 
 - `stdx.fmt.eql` and `stdx.fmt.findScalar`. Use `std.mem`.
+- The unfinished version parser and the root `config.zon`.
 
-### Fixed
+#### Fixed
 
 - `stdx.zon` syncs a new file before it replaces the old one.
+
+### 2026-12-31
+
+#### Added
+
+- `stdx.debug`: assertions with a message, checked in every build mode.
+- `stdx.fmt`: `eql` and `findScalar`.
+- `stdx.log`: a `std.log` backend with timestamps, a run time level, escaping
+  and a `.txt` or `.zon` file copy.
+- `stdx.Uuid`: UUID versions 4 and 7, and the text of any version.
+- `stdx.zon`: read, write and edit `.zon` files, keeping comments.
+- `stdx.flags`: a command line parser from a type, with commands, `--help` text
+  and errors that show how to correct the input.
+- `zig build lint`, the `log_export` build option and a CI workflow.
+- The start of a version parser, with a `config.zon`.
+
+#### Changed
+
+- `lint` no longer checks `tools/`.
+
+#### Removed
+
+- The placeholder in `src/cli/args.zig`, which `stdx.flags` replaces.

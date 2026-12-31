@@ -11,13 +11,24 @@ beside it. Use `jj` commands for status, diffs and commits.
 - `jj commit` does not move the `main` bookmark. To move it, use
   `jj bookmark set main -r @-`.
 
+## Changelog
+
+[CHANGELOG.md](CHANGELOG.md) records each change that a user of `stdx` or a
+contributor can see.
+
+- Add the entry in the same task as the change, under "Not committed yet".
+- When you commit, move the entries of that commit to the section for its date,
+  and commit `CHANGELOG.md` with it.
+- Other work can change the code at the same time. Before you say that the
+  changelog is complete, compare it with `jj log` and `jj diff --stat`.
+
 ## Inspiration
 
 - [baskingspot/stdx](https://github.com/baskingspot/stdx)
 - `zig-patterns`, a local directory at `~/Projects/zig-patterns`. The pages are
   in `content/`.
 
-[stdx-report.md](stdx-report.md) records what we took from them, and why.
+[stdx-report.md](docs/stdx-report.md) records what we took from them, and why.
 
 ## Code
 
