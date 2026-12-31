@@ -107,6 +107,12 @@ pub fn Geometry(
             y: T,
 
             /// Returns the point moved by `dx` and `dy`.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const p: ui.Point = .{ .x = 1, .y = 1 };
+            /// const result = p.offset(2, -1); // ui.Point{ .x = 3, .y = 0 }
+            /// ```
             pub fn offset(
                 /// The start.
                 point: Point,
@@ -119,6 +125,12 @@ pub fn Geometry(
             }
 
             /// Returns `true` if the two points are the same, within `tolerance`.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const p: ui.Point = .{ .x = 1, .y = 2 };
+            /// const result = p.eql(p); // true
+            /// ```
             pub fn eql(
                 /// The first point.
                 a: Point,
@@ -141,6 +153,12 @@ pub fn Geometry(
             height: T,
 
             /// Returns `width * height`.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const size: ui.Size = .{ .width = 4, .height = 5 };
+            /// const result = size.area(); // 20
+            /// ```
             pub fn area(
                 /// The size.
                 size: Size,
@@ -149,6 +167,12 @@ pub fn Geometry(
             }
 
             /// Returns `true` if the width or the height is 0.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const size: ui.Size = .{ .width = 0, .height = 5 };
+            /// const result = size.isEmpty(); // true
+            /// ```
             pub fn isEmpty(
                 /// The size.
                 size: Size,
@@ -157,6 +181,12 @@ pub fn Geometry(
             }
 
             /// Returns `true` if the two sizes are the same, within `tolerance`.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const size: ui.Size = .{ .width = 1, .height = 1 };
+            /// const result = size.eql(size); // true
+            /// ```
             pub fn eql(
                 /// The first size.
                 a: Size,
@@ -182,6 +212,12 @@ pub fn Geometry(
 
             /// Makes a rectangle. Returns it. `negative_size` decides what a negative width or
             /// height does: it stops the program, or the rectangle extends the other way.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const r: ui.Rect = .init(1, 2, 3, 4);
+            /// const result = r.right(); // 4
+            /// ```
             pub fn init(
                 /// The `x` of the origin.
                 x: T,
@@ -206,6 +242,12 @@ pub fn Geometry(
             }
 
             /// Returns the rectangle between two opposite corners.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const r: ui.Rect = .fromCorners(.{ .x = 5, .y = 5 }, .{ .x = 1, .y = 2 });
+            /// const result = r; // ui.rect(1, 2, 4, 3)
+            /// ```
             pub fn fromCorners(
                 /// One corner.
                 a: Point,
@@ -219,6 +261,12 @@ pub fn Geometry(
             }
 
             /// Returns the rectangle of a given size around a point.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const r: ui.Rect = .fromCenter(.{ .x = 5, .y = 5 }, .{ .width = 4, .height = 2 });
+            /// const result = r; // ui.rect(3, 4, 4, 2)
+            /// ```
             pub fn fromCenter(
                 /// The center.
                 middle: Point,
@@ -232,6 +280,11 @@ pub fn Geometry(
             }
 
             /// Returns the smallest `x`.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(1, 2, 3, 4).left(); // 1
+            /// ```
             pub fn left(
                 /// The rectangle.
                 r: Rect,
@@ -240,6 +293,11 @@ pub fn Geometry(
             }
 
             /// Returns the largest `x`.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(1, 2, 3, 4).right(); // 4
+            /// ```
             pub fn right(
                 /// The rectangle.
                 r: Rect,
@@ -248,6 +306,11 @@ pub fn Geometry(
             }
 
             /// Returns the `y` of the edge that is higher on the screen.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(1, 2, 3, 4).top(); // 2
+            /// ```
             pub fn top(
                 /// The rectangle.
                 r: Rect,
@@ -259,6 +322,11 @@ pub fn Geometry(
             }
 
             /// Returns the `y` of the edge that is lower on the screen.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(1, 2, 3, 4).bottom(); // 6
+            /// ```
             pub fn bottom(
                 /// The rectangle.
                 r: Rect,
@@ -270,6 +338,11 @@ pub fn Geometry(
             }
 
             /// Returns the top left corner, as it shows on the screen.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(1, 2, 3, 4).topLeft(); // ui.Point{ .x = 1, .y = 2 }
+            /// ```
             pub fn topLeft(
                 /// The rectangle.
                 r: Rect,
@@ -278,6 +351,11 @@ pub fn Geometry(
             }
 
             /// Returns the bottom right corner, as it shows on the screen.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(1, 2, 3, 4).bottomRight(); // ui.Point{ .x = 4, .y = 6 }
+            /// ```
             pub fn bottomRight(
                 /// The rectangle.
                 r: Rect,
@@ -286,6 +364,11 @@ pub fn Geometry(
             }
 
             /// Returns the center. For whole numbers, an odd size rounds toward the origin.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(0, 0, 5, 5).center(); // ui.Point{ .x = 2, .y = 2 }
+            /// ```
             pub fn center(
                 /// The rectangle.
                 r: Rect,
@@ -294,6 +377,11 @@ pub fn Geometry(
             }
 
             /// Returns the rectangle moved by `dx` and `dy`. The size does not change.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(0, 0, 2, 2).offset(5, 0); // ui.rect(5, 0, 2, 2)
+            /// ```
             pub fn offset(
                 /// The rectangle.
                 r: Rect,
@@ -308,6 +396,11 @@ pub fn Geometry(
             /// Moves each edge in by `amount`, around the same center.
             ///
             /// Returns the new rectangle. A size does not go below 0.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(0, 0, 10, 10).inset(2); // ui.rect(2, 2, 6, 6)
+            /// ```
             pub fn inset(
                 /// The rectangle.
                 r: Rect,
@@ -322,6 +415,13 @@ pub fn Geometry(
 
             /// Returns `true` if the point is in the rectangle. `edges` decides if the far
             /// borders count.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const r = ui.rect(0, 0, 10, 10);
+            /// _ = r.contains(.{ .x = 0, .y = 0 }); // true
+            /// _ = r.contains(.{ .x = 10, .y = 0 }); // false
+            /// ```
             pub fn contains(
                 /// The rectangle.
                 r: Rect,
@@ -333,6 +433,12 @@ pub fn Geometry(
             }
 
             /// Returns the area that both rectangles have, or `null` when they have none.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const both = ui.rect(0, 0, 4, 4).intersection(ui.rect(2, 2, 4, 4));
+            /// const result = both.?; // ui.rect(2, 2, 2, 2)
+            /// ```
             pub fn intersection(
                 /// The first rectangle.
                 a: Rect,
@@ -353,6 +459,11 @@ pub fn Geometry(
             }
 
             /// Returns `true` if `intersection` is not `null`.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(0, 0, 2, 2).intersects(ui.rect(2, 0, 2, 2)); // false
+            /// ```
             pub fn intersects(
                 /// The first rectangle.
                 a: Rect,
@@ -364,6 +475,12 @@ pub fn Geometry(
 
             /// Returns the smallest rectangle that has both. With `.half_open` edges, an empty
             /// rectangle adds nothing.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const all = ui.rect(0, 0, 1, 1).unionWith(ui.rect(3, 3, 1, 1));
+            /// const result = all; // ui.rect(0, 0, 4, 4)
+            /// ```
             pub fn unionWith(
                 /// The first rectangle.
                 a: Rect,
@@ -383,6 +500,11 @@ pub fn Geometry(
             }
 
             /// Returns `true` if the two rectangles are the same, within `tolerance`.
+            ///
+            /// ```zig
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const result = ui.rect(1, 1, 1, 1).eql(ui.rect(1, 1, 1, 1)); // true
+            /// ```
             pub fn eql(
                 /// The first rectangle.
                 a: Rect,
@@ -398,6 +520,11 @@ pub fn Geometry(
         };
 
         /// Short for `Rect.init`. Returns the rectangle.
+        ///
+        /// ```zig
+        /// const ui = stdx.math.Geometry(i32, .{});
+        /// const result = ui.rect(0, 0, 3, 4).size.area(); // 12
+        /// ```
         pub fn rect(
             /// The `x` of the origin.
             x: T,

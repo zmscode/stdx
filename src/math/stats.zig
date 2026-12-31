@@ -44,6 +44,13 @@ pub const Summary = struct {
     squares: f64 = 0,
 
     /// Adds one value. Returns nothing.
+    ///
+    /// ```zig
+    /// var summary: stdx.math.Summary = .{};
+    /// summary.add(2);
+    /// summary.add(6);
+    /// const result = summary.mean; // 4
+    /// ```
     pub fn add(
         /// The summary to change.
         summary: *Summary,
@@ -63,6 +70,15 @@ pub const Summary = struct {
 
     /// Adds all the values of another summary, for example from a different thread.
     /// Returns nothing.
+    ///
+    /// ```zig
+    /// var all: stdx.math.Summary = .{};
+    /// var part: stdx.math.Summary = .{};
+    /// part.add(1);
+    /// part.add(3);
+    /// all.merge(part);
+    /// const result = all.count; // 2
+    /// ```
     pub fn merge(
         /// The summary to change.
         summary: *Summary,
@@ -85,6 +101,14 @@ pub const Summary = struct {
     /// Calculates the sample variance: how far the values are from the mean.
     ///
     /// Returns the variance, or `null` for fewer than 2 values.
+    ///
+    /// ```zig
+    /// var summary: stdx.math.Summary = .{};
+    /// _ = summary.variance(); // null
+    /// summary.add(1);
+    /// summary.add(3);
+    /// _ = summary.variance().?; // 2
+    /// ```
     pub fn variance(
         /// The summary to read.
         summary: Summary,
@@ -98,6 +122,12 @@ pub const Summary = struct {
     /// has the same unit as the values.
     ///
     /// Returns the deviation, or `null` for fewer than 2 values.
+    ///
+    /// ```zig
+    /// var summary: stdx.math.Summary = .{};
+    /// for ([_]f64{ 2, 4, 6 }) |value| summary.add(value);
+    /// const result = summary.deviation().?; // 2
+    /// ```
     pub fn deviation(
         /// The summary to read.
         summary: Summary,
@@ -142,6 +172,12 @@ pub fn Histogram(
         max: u64 = 0,
 
         /// Adds one value. Returns nothing.
+        ///
+        /// ```zig
+        /// var histogram: stdx.math.Histogram(5) = .{};
+        /// histogram.add(7);
+        /// const result = histogram.count; // 1
+        /// ```
         pub fn add(
             /// The histogram to change.
             histogram: *Self,
@@ -156,6 +192,14 @@ pub fn Histogram(
         }
 
         /// Adds all the values of another histogram. Returns nothing.
+        ///
+        /// ```zig
+        /// var all: stdx.math.Histogram(5) = .{};
+        /// var part: stdx.math.Histogram(5) = .{};
+        /// part.add(9);
+        /// all.merge(&part);
+        /// const result = all.max; // 9
+        /// ```
         pub fn merge(
             /// The histogram to change.
             histogram: *Self,
@@ -172,6 +216,13 @@ pub fn Histogram(
         /// Finds the value that `percent` of the values do not exceed.
         ///
         /// Returns that value, or `null` when there are no values.
+        ///
+        /// ```zig
+        /// var histogram: stdx.math.Histogram(7) = .{};
+        /// _ = histogram.percentile(99); // null
+        /// for (1..101) |value| histogram.add(value);
+        /// _ = histogram.percentile(99).?; // 99
+        /// ```
         pub fn percentile(
             /// The histogram to read.
             histogram: *const Self,
@@ -194,6 +245,13 @@ pub fn Histogram(
         }
 
         /// Returns the exact mean, or `null` when there are no values.
+        ///
+        /// ```zig
+        /// var histogram: stdx.math.Histogram(5) = .{};
+        /// histogram.add(1);
+        /// histogram.add(2);
+        /// const result = histogram.mean().?; // 1.5
+        /// ```
         pub fn mean(
             /// The histogram to read.
             histogram: *const Self,
@@ -241,6 +299,13 @@ pub const MovingAverage = struct {
     value: ?f64 = null,
 
     /// Adds one sample. Returns nothing.
+    ///
+    /// ```zig
+    /// var average: stdx.math.MovingAverage = .{ .weight = 0.5 };
+    /// average.add(4);
+    /// average.add(8);
+    /// const result = average.value.?; // 6
+    /// ```
     pub fn add(
         /// The average to change.
         average: *MovingAverage,
@@ -282,6 +347,13 @@ pub fn RateCounter(
         newest: u64 = 0,
 
         /// Counts events at a given time. Returns nothing.
+        ///
+        /// ```zig
+        /// var counter: stdx.math.RateCounter(4) = .{ .slot_ns = 100 };
+        /// counter.add(0, 2);
+        /// counter.add(150, 3);
+        /// const result = counter.total(150); // 5
+        /// ```
         pub fn add(
             /// The counter to change.
             counter: *Self,
@@ -296,6 +368,13 @@ pub fn RateCounter(
 
         /// Returns the number of events in the window that ends at `now_ns`. It also
         /// removes the old periods.
+        ///
+        /// ```zig
+        /// var counter: stdx.math.RateCounter(2) = .{ .slot_ns = 100 };
+        /// counter.add(0, 9);
+        /// _ = counter.total(100); // 9
+        /// _ = counter.total(200); // 0
+        /// ```
         pub fn total(
             /// The counter to read and update.
             counter: *Self,
@@ -312,6 +391,12 @@ pub fn RateCounter(
 
         /// Returns the events each second in the window. The newest period is not
         /// complete, so the result can be a little low.
+        ///
+        /// ```zig
+        /// var counter: stdx.math.RateCounter(2) = .{ .slot_ns = std.time.ns_per_s };
+        /// counter.add(0, 6);
+        /// const result = counter.perSecond(0); // 3
+        /// ```
         pub fn perSecond(
             /// The counter to read and update.
             counter: *Self,
@@ -385,6 +470,13 @@ pub fn SlidingExtreme(
         added: u64 = 0,
 
         /// Adds the next value. Returns nothing.
+        ///
+        /// ```zig
+        /// var least: stdx.math.SlidingExtreme(u8, 3, .smallest) = .{};
+        /// least.add(5);
+        /// least.add(2);
+        /// const result = least.get().?; // 2
+        /// ```
         pub fn add(
             /// The window to change.
             sliding: *Self,
@@ -406,6 +498,13 @@ pub fn SlidingExtreme(
 
         /// Returns the smallest or largest value in the window, or `null` before the
         /// first value.
+        ///
+        /// ```zig
+        /// var least: stdx.math.SlidingExtreme(u8, 3, .smallest) = .{};
+        /// _ = least.get(); // null
+        /// least.add(4);
+        /// _ = least.get().?; // 4
+        /// ```
         pub fn get(
             /// The window to read.
             sliding: *const Self,
@@ -456,6 +555,13 @@ pub fn Reservoir(
         seen: u64 = 0,
 
         /// Offers one item of the stream to the sample. Returns nothing.
+        ///
+        /// ```zig
+        /// var prng: std.Random.DefaultPrng = .init(1);
+        /// var sample: stdx.math.Reservoir(u8, 2) = .{};
+        /// sample.add(prng.random(), 7);
+        /// const result = sample.items()[0]; // 7
+        /// ```
         pub fn add(
             /// The sample to change.
             reservoir: *Self,
@@ -476,6 +582,11 @@ pub fn Reservoir(
 
         /// Returns the items of the sample. The slice points into `reservoir` and
         /// changes with the next `add`.
+        ///
+        /// ```zig
+        /// const sample: stdx.math.Reservoir(u8, 2) = .{};
+        /// const result = sample.items().len; // 0
+        /// ```
         pub fn items(
             /// The sample to read.
             reservoir: *const Self,
@@ -528,6 +639,13 @@ pub fn TopK(
         len: usize = 0,
 
         /// Counts one item. The time is linear in `capacity`. Returns nothing.
+        ///
+        /// ```zig
+        /// var top: stdx.math.TopK(u8, 2) = .{};
+        /// top.add('a');
+        /// top.add('a');
+        /// const result = top.sorted()[0].count; // 2
+        /// ```
         pub fn add(
             /// The table to change.
             top: *Self,
@@ -555,6 +673,12 @@ pub fn TopK(
         /// Sorts the table by count, largest first.
         ///
         /// Returns the entries. The slice points into `top` and changes with the next `add`.
+        ///
+        /// ```zig
+        /// var top: stdx.math.TopK(u8, 4) = .{};
+        /// for ("abbccc") |byte| top.add(byte);
+        /// const result = top.sorted()[0].key; // 'c'
+        /// ```
         pub fn sorted(
             /// The table. The method changes its order.
             top: *Self,
@@ -598,6 +722,12 @@ pub fn HyperLogLog(
 
         /// Adds one item. An item that occurs again does not change the result.
         /// Returns nothing.
+        ///
+        /// ```zig
+        /// var log: stdx.math.HyperLogLog(8) = .{};
+        /// log.add("a");
+        /// const result = log.estimate() > 0; // true
+        /// ```
         pub fn add(
             /// The estimator to change.
             log: *Self,
@@ -608,6 +738,12 @@ pub fn HyperLogLog(
         }
 
         /// Adds one item from its hash. Returns nothing.
+        ///
+        /// ```zig
+        /// var log: stdx.math.HyperLogLog(8) = .{};
+        /// log.addHash(std.hash.Wyhash.hash(0, "a"));
+        /// const result = log.estimate() > 0; // true
+        /// ```
         pub fn addHash(
             /// The estimator to change.
             log: *Self,
@@ -621,6 +757,14 @@ pub fn HyperLogLog(
         }
 
         /// Adds all the items of another estimator. Returns nothing.
+        ///
+        /// ```zig
+        /// var all: stdx.math.HyperLogLog(8) = .{};
+        /// var part: stdx.math.HyperLogLog(8) = .{};
+        /// part.add("a");
+        /// all.merge(&part);
+        /// const result = all.estimate(); // part.estimate()
+        /// ```
         pub fn merge(
             /// The estimator to change.
             log: *Self,
@@ -631,6 +775,11 @@ pub fn HyperLogLog(
         }
 
         /// Returns the estimated number of different items.
+        ///
+        /// ```zig
+        /// const log: stdx.math.HyperLogLog(8) = .{};
+        /// const result = log.estimate(); // 0
+        /// ```
         pub fn estimate(
             /// The estimator to read.
             log: *const Self,
@@ -677,6 +826,12 @@ pub fn CountMin(
         rows: [depth][width]u64 = @splat(@splat(0)),
 
         /// Counts an item. A counter stops at the largest `u64`. Returns nothing.
+        ///
+        /// ```zig
+        /// var sketch: stdx.math.CountMin(64, 2) = .{};
+        /// sketch.add("x", 2);
+        /// const result = sketch.count("x"); // 2
+        /// ```
         pub fn add(
             /// The sketch to change.
             sketch: *Self,
@@ -692,6 +847,11 @@ pub fn CountMin(
         }
 
         /// Returns how often the item occurred. It can be too high, but not too low.
+        ///
+        /// ```zig
+        /// const sketch: stdx.math.CountMin(64, 2) = .{};
+        /// const result = sketch.count("never"); // 0
+        /// ```
         pub fn count(
             /// The sketch to read.
             sketch: *const Self,
@@ -707,6 +867,14 @@ pub fn CountMin(
         }
 
         /// Adds all the counts of another sketch. Returns nothing.
+        ///
+        /// ```zig
+        /// var all: stdx.math.CountMin(64, 2) = .{};
+        /// var part: stdx.math.CountMin(64, 2) = .{};
+        /// part.add("x", 1);
+        /// all.merge(&part);
+        /// const result = all.count("x"); // 1
+        /// ```
         pub fn merge(
             /// The sketch to change.
             sketch: *Self,
@@ -742,6 +910,12 @@ pub const LinearFit = struct {
     products: f64 = 0,
 
     /// Adds one point. Returns nothing.
+    ///
+    /// ```zig
+    /// var fit: stdx.math.LinearFit = .{};
+    /// fit.add(1, 2);
+    /// const result = fit.count; // 1
+    /// ```
     pub fn add(
         /// The line to change.
         fit: *LinearFit,
@@ -761,6 +935,14 @@ pub const LinearFit = struct {
 
     /// Returns how much `y` grows when `x` grows by 1, or `null` until there are two
     /// different values of `x`.
+    ///
+    /// ```zig
+    /// var fit: stdx.math.LinearFit = .{};
+    /// fit.add(0, 1);
+    /// _ = fit.slope(); // null
+    /// fit.add(2, 7);
+    /// _ = fit.slope().?; // 3
+    /// ```
     pub fn slope(
         /// The line to read.
         fit: LinearFit,
@@ -771,6 +953,13 @@ pub const LinearFit = struct {
     }
 
     /// Returns the value of `y` where `x` is 0, or `null` when `slope` is `null`.
+    ///
+    /// ```zig
+    /// var fit: stdx.math.LinearFit = .{};
+    /// fit.add(1, 4);
+    /// fit.add(2, 7);
+    /// const result = fit.intercept().?; // 1
+    /// ```
     pub fn intercept(
         /// The line to read.
         fit: LinearFit,

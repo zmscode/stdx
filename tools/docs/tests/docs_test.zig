@@ -1,0 +1,35 @@
+const std = @import("std");
+const docs = @import("../docs.zig");
+const testing = std.testing;
+
+test "route finds the four files of Zig" {
+    try testing.expectEqualStrings("index.html", docs.route("/").?.name);
+    try testing.expectEqualStrings("main.js", docs.route("/main.js").?.name);
+    try testing.expectEqualStrings("application/wasm", docs.route("/main.wasm").?.content_type);
+    try testing.expectEqualStrings("sources.tar", docs.route("/sources.tar?x=1").?.name);
+}
+
+test "route refuses all other paths" {
+    for ([_][]const u8{ "", "/index.html", "/../build.zig", "/main.js/", "//" }) |target| {
+        try testing.expectEqual(null, docs.route(target));
+    }
+}
+
+test "route finds the files of the theme" {
+    try testing.expect(docs.route("/theme.css").?.embedded != null);
+    try testing.expect(docs.route("/fonts/mono-bold.woff2").?.embedded != null);
+    try testing.expectEqual(null, docs.route("/fonts/OFL-mono.txt"));
+}
+
+test "withTheme adds the theme at the end of the head" {
+    const page = try docs.withTheme(testing.allocator, "<head><title>a</title></head><body>");
+    defer testing.allocator.free(page);
+    const link = std.mem.find(u8, page, "/theme.css").?;
+
+    try testing.expect(link > std.mem.find(u8, page, "</title>").?);
+    try testing.expect(link < std.mem.find(u8, page, "</head>").?);
+
+    const bare = try docs.withTheme(testing.allocator, "no head");
+    defer testing.allocator.free(bare);
+    try testing.expectEqualStrings("no head", bare);
+}

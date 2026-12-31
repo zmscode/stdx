@@ -104,7 +104,8 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
 
 ### Examples
 
-1. Give each public type a short example in a `zig` code block in its `///` comment.
+1. Give each public function and public type a short example in a `zig` code block
+   in its `///` comment.
 2. Give the root file of a module an example in its `//!` comment.
 3. Do not put an example test in a source file. The compiler does not check a code
    block, so read it again when the type changes.
@@ -113,7 +114,7 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
 
 This is the pattern:
 
-```zig
+````zig
 //! Helpers to keep an index in the range of a list.
 
 const std = @import("std");
@@ -143,7 +144,7 @@ pub fn clampIndex(
 
     return @min(index, len - 1);
 }
-```
+````
 
 ### Design notes
 
@@ -153,12 +154,8 @@ Put design decisions in the `//!` comment of the file that they apply to: why,
 what you rejected and what you measured. Some older modules still have an `.md`
 file. Move its content into the source when you document that module.
 
-To make the pages, run `zig build docs`. Then serve them, because a browser cannot
-open them from a file:
-
-```bash
-python3 -m http.server -d zig-out/docs
-```
+To read the pages, run `zig build docs`. It builds them, serves them on this
+computer and opens them.
 
 ## Writing
 

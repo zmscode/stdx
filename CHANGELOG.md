@@ -13,13 +13,21 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `stdx.math` and `stdx.simd`.
 - The `log_export` and `snapshot_update` build options.
 - `zig build lint`.
-- `zig build docs`.
+- `zig build docs`, which builds the API pages, serves them at
+  <http://127.0.0.1:47180> and opens them. It has the options `--port` and
+  `--no-open-browser`, and its own theme and fonts.
+- In the docs pages: a sidebar that lists each module with its summary,
+  functions and types, Back and Forward buttons, the full name as the heading,
+  and coloured code examples.
+- `tools.addDocs`, for a project that depends on `stdx`.
+- A usage example in the doc comment of each public function of `stdx.math`.
 - `stdx.config` and `stdx.zon.writeTemplate`.
 - `stdx.testing.check` and `stdx.testing.Gen`.
 - `stdx.fmt.parseBool`.
 
 ### Changed
 
+- `zig build test` also tests the docs server.
 - `stdx.flags` refuses `+` and `_` in an integer value.
 - `stdx.zon.Document` refuses `+` and `_` in a list index.
 - `stdx.flags` accepts each boolean spelling of `stdx.fmt.parseBool`, such as

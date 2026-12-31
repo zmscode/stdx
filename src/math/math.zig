@@ -91,6 +91,11 @@ pub const DivisionError = error{
 /// Errors:
 /// - `error.DivisionByZero`: `denominator` is 0.
 /// - `error.Overflow`: the result does not fit in `T`.
+///
+/// ```zig
+/// _ = try stdx.math.mulDiv(u64, 100, 1, 3, .down); // 33
+/// _ = try stdx.math.mulDiv(u64, 100, 1, 3, .up); // 34
+/// ```
 pub fn mulDiv(
     /// An unsigned whole number type.
     comptime T: type,
@@ -122,6 +127,11 @@ pub fn mulDiv(
 /// (quickselect). The usual time is linear, and it is never quadratic.
 ///
 /// Returns that value. It also changes the order of `items`.
+///
+/// ```zig
+/// var latencies = [_]u32{ 30, 10, 50, 20, 40 };
+/// const result = stdx.math.select(u32, &latencies, 2); // 30 // the median
+/// ```
 pub fn select(
     /// A type that `<` can compare.
     comptime T: type,
@@ -183,6 +193,12 @@ fn partition(comptime T: type, items: []T, pivot: T) struct { start: usize, end:
 ///
 /// Errors:
 /// - `error.Overflow`: a sum of whole numbers does not fit in `T`.
+///
+/// ```zig
+/// var sums: [4]u32 = undefined;
+/// try stdx.math.prefixSums(u32, &.{ 5, 1, 4 }, &sums);
+/// const result = sums[3] - sums[1]; // 5
+/// ```
 pub fn prefixSums(
     /// A whole number or float type.
     comptime T: type,
@@ -227,6 +243,12 @@ pub fn Fenwick(
         /// Makes a tree in which all values are 0.
         ///
         /// Returns the tree. It points into `buffer`, so `buffer` must stay valid.
+        ///
+        /// ```zig
+        /// var buffer: [3]i64 = undefined;
+        /// const tree: stdx.math.Fenwick(i64) = .init(&buffer);
+        /// const result = tree.prefix(3); // 0
+        /// ```
         pub fn init(
             /// Memory of the caller, one item for each value.
             buffer: []T,
@@ -237,6 +259,14 @@ pub fn Fenwick(
         }
 
         /// Adds `delta` to one value. Returns nothing.
+        ///
+        /// ```zig
+        /// var buffer: [3]i64 = undefined;
+        /// const tree: stdx.math.Fenwick(i64) = .init(&buffer);
+        /// tree.add(1, 7);
+        /// tree.add(1, -2);
+        /// const result = tree.range(1, 2); // 5
+        /// ```
         pub fn add(
             /// The tree. The method writes to its buffer.
             fenwick: Self,
@@ -252,6 +282,14 @@ pub fn Fenwick(
         }
 
         /// Returns the sum of the values before `end`.
+        ///
+        /// ```zig
+        /// var buffer: [3]u32 = undefined;
+        /// const tree: stdx.math.Fenwick(u32) = .init(&buffer);
+        /// tree.add(0, 4);
+        /// tree.add(2, 1);
+        /// const result = tree.prefix(2); // 4
+        /// ```
         pub fn prefix(
             /// The tree.
             fenwick: Self,
@@ -268,6 +306,14 @@ pub fn Fenwick(
         }
 
         /// Returns the sum of the values from `start` up to, but not including, `end`.
+        ///
+        /// ```zig
+        /// var buffer: [3]u32 = undefined;
+        /// const tree: stdx.math.Fenwick(u32) = .init(&buffer);
+        /// tree.add(1, 3);
+        /// tree.add(2, 4);
+        /// const result = tree.range(1, 3); // 7
+        /// ```
         pub fn range(
             /// The tree.
             fenwick: Self,
@@ -287,6 +333,11 @@ pub fn Fenwick(
 /// It uses the high bits of the hash, so the hash must have random high bits.
 ///
 /// Returns a number from 0 to `len - 1`, or 0 when `len` is 0.
+///
+/// ```zig
+/// const hash = std.hash.Wyhash.hash(0, "user-42");
+/// const result = stdx.math.reduce(hash, 16) < 16; // true
+/// ```
 pub fn reduce(
     /// A hash value, as from `std.hash.Wyhash`.
     hash: u64,
@@ -319,6 +370,12 @@ pub fn CompensatedSum(
         lost: T = 0,
 
         /// Adds one value. Returns nothing.
+        ///
+        /// ```zig
+        /// var sum: stdx.math.CompensatedSum(f32) = .{};
+        /// sum.add(0.5);
+        /// const result = sum.total(); // 0.5
+        /// ```
         pub fn add(
             /// The sum to change.
             compensated: *Self,
@@ -334,6 +391,13 @@ pub fn CompensatedSum(
         }
 
         /// Returns the sum, with the lost digits added back.
+        ///
+        /// ```zig
+        /// var sum: stdx.math.CompensatedSum(f64) = .{};
+        /// sum.add(2);
+        /// sum.add(3);
+        /// const result = sum.total(); // 5
+        /// ```
         pub fn total(
             /// The sum to read.
             compensated: Self,
@@ -347,6 +411,10 @@ pub fn CompensatedSum(
 ///
 /// Returns 0 at `start` and 1 at `end`. Outside the range, the result is below 0
 /// or above 1.
+///
+/// ```zig
+/// const result = stdx.math.inverseLerp(f32, 0, 8, 2); // 0.25
+/// ```
 pub fn inverseLerp(
     /// A float type.
     comptime T: type,
@@ -366,6 +434,11 @@ pub fn inverseLerp(
 ///
 /// Returns the number in the range `to` that is at the same place as `x` in
 /// `from`. It does not limit the result to the range.
+///
+/// ```zig
+/// // A sensor value from 0 to 1023 as volts from 0 to 5.
+/// const result = stdx.math.remap(f64, 511.5, .{ 0, 1023 }, .{ 0, 5 }); // about 2.5
+/// ```
 pub fn remap(
     /// A float type.
     comptime T: type,
@@ -382,6 +455,11 @@ pub fn remap(
 /// Gives a smooth change from 0 to 1, for example for an animation.
 ///
 /// Returns 0 up to `start`, 1 from `end`, and a smooth curve between them.
+///
+/// ```zig
+/// _ = stdx.math.smoothstep(f32, 0, 10, 5); // 0.5
+/// _ = stdx.math.smoothstep(f32, 0, 10, 99); // 1
+/// ```
 pub fn smoothstep(
     /// A float type.
     comptime T: type,
@@ -431,6 +509,12 @@ pub fn Fixed(
         ///
         /// Errors:
         /// - `error.Overflow`: `value` is too large for the type.
+        ///
+        /// ```zig
+        /// const Q = stdx.math.Fixed(i16, 8);
+        /// _ = (try Q.fromInt(3)).raw; // 3 * 256
+        /// _ = Q.fromInt(200) catch {}; // error.Overflow
+        /// ```
         pub fn fromInt(
             /// The whole number.
             value: Int,
@@ -444,6 +528,11 @@ pub fn Fixed(
         ///
         /// Errors:
         /// - `error.Overflow`: `value` is out of range, or NaN.
+        ///
+        /// ```zig
+        /// const Q = stdx.math.Fixed(i16, 8);
+        /// const result = (try Q.fromFloat(1.5)).raw; // 384
+        /// ```
         pub fn fromFloat(
             /// The float.
             value: f64,
@@ -457,6 +546,12 @@ pub fn Fixed(
         }
 
         /// Returns the value as a float. A large `Int` can lose digits.
+        ///
+        /// ```zig
+        /// const Q = stdx.math.Fixed(i16, 8);
+        /// const half: Q = .{ .raw = 128 };
+        /// const result = half.toFloat(); // 0.5
+        /// ```
         pub fn toFloat(
             /// The number to convert.
             fixed: Self,
@@ -468,6 +563,13 @@ pub fn Fixed(
         ///
         /// Errors:
         /// - `error.Overflow`: the result does not fit in the type.
+        ///
+        /// ```zig
+        /// const Q = stdx.math.Fixed(i32, 8);
+        /// const left: Q = try .fromFloat(1.5);
+        /// const right: Q = try .fromFloat(2);
+        /// const result = (try left.add(right)).toFloat(); // 3.5
+        /// ```
         pub fn add(
             /// The first number.
             a: Self,
@@ -481,6 +583,13 @@ pub fn Fixed(
         ///
         /// Errors:
         /// - `error.Overflow`: the result does not fit in the type.
+        ///
+        /// ```zig
+        /// const Q = stdx.math.Fixed(i32, 8);
+        /// const left: Q = try .fromFloat(5);
+        /// const right: Q = try .fromFloat(2);
+        /// const result = (try left.sub(right)).toFloat(); // 3
+        /// ```
         pub fn sub(
             /// The first number.
             a: Self,
@@ -494,6 +603,13 @@ pub fn Fixed(
         ///
         /// Errors:
         /// - `error.Overflow`: the result does not fit in the type.
+        ///
+        /// ```zig
+        /// const Q = stdx.math.Fixed(i32, 8);
+        /// const left: Q = try .fromFloat(1.5);
+        /// const right: Q = try .fromFloat(4);
+        /// const result = (try left.mul(right)).toFloat(); // 6
+        /// ```
         pub fn mul(
             /// The first number.
             a: Self,
@@ -508,6 +624,13 @@ pub fn Fixed(
         /// Errors:
         /// - `error.DivisionByZero`: `b` is 0.
         /// - `error.Overflow`: the result does not fit in the type.
+        ///
+        /// ```zig
+        /// const Q = stdx.math.Fixed(i32, 8);
+        /// const three: Q = try .fromInt(3);
+        /// const two: Q = try .fromInt(2);
+        /// const result = (try three.div(two)).toFloat(); // 1.5
+        /// ```
         pub fn div(
             /// The number to divide.
             a: Self,
@@ -526,6 +649,10 @@ pub fn Fixed(
 }
 
 /// Returns `base` to the power of `exponent`, modulo `modulus`. It cannot overflow.
+///
+/// ```zig
+/// const result = stdx.math.powMod(4, 13, 497); // 445
+/// ```
 pub fn powMod(
     /// The number to multiply.
     base: u64,
@@ -555,6 +682,11 @@ fn mulMod(a: u64, b: u64, modulus: u64) u64 {
 ///
 /// Returns `x`, or `null` when there is none, because the two numbers have a common
 /// factor.
+///
+/// ```zig
+/// _ = stdx.math.inverseMod(3, 7).?; // 5 // 3 * 5 = 15 = 1 (mod 7)
+/// _ = stdx.math.inverseMod(2, 4); // null
+/// ```
 pub fn inverseMod(
     /// The number to invert.
     value: u64,
@@ -584,6 +716,11 @@ pub fn inverseMod(
 /// (Miller-Rabin with fixed bases).
 ///
 /// Returns `true` for a prime number, and `false` for 0, 1 and all other numbers.
+///
+/// ```zig
+/// _ = stdx.math.isPrime(97); // true
+/// _ = stdx.math.isPrime(91); // false
+/// ```
 pub fn isPrime(
     /// The number to test.
     value: u64,
@@ -619,6 +756,10 @@ fn isStrongProbablePrime(value: u64, base: u64, odd: u64, twos: u6) bool {
 /// are near are often near in the sorted order.
 ///
 /// Returns the code. `x` has the lowest bit.
+///
+/// ```zig
+/// const result = stdx.math.mortonEncode2(0b10, 0b01); // 0b0110
+/// ```
 pub fn mortonEncode2(
     /// The first coordinate.
     x: u32,
@@ -629,6 +770,10 @@ pub fn mortonEncode2(
 }
 
 /// Reverses `mortonEncode2`. Returns `x` and `y`, in that order.
+///
+/// ```zig
+/// const result = stdx.math.mortonDecode2(0b0110); // [2]u32{ 2, 1 }
+/// ```
 pub fn mortonDecode2(
     /// A code from `mortonEncode2`.
     code: u64,
@@ -637,6 +782,10 @@ pub fn mortonDecode2(
 }
 
 /// Mixes the bits of three coordinates into one number. Returns the code.
+///
+/// ```zig
+/// const result = stdx.math.mortonEncode3(1, 1, 1); // 0b111
+/// ```
 pub fn mortonEncode3(
     /// The first coordinate.
     x: u21,
@@ -649,6 +798,10 @@ pub fn mortonEncode3(
 }
 
 /// Reverses `mortonEncode3`. Returns `x`, `y` and `z`, in that order.
+///
+/// ```zig
+/// const result = stdx.math.mortonDecode3(0b101); // [3]u21{ 1, 0, 1 }
+/// ```
 pub fn mortonDecode3(
     /// A code from `mortonEncode3`.
     code: u63,
@@ -705,6 +858,15 @@ fn gather3(code: u63) u21 {
 ///
 /// Errors:
 /// - `error.NoSignChange`: the function has the same sign at `low` and `high`.
+///
+/// ```zig
+/// const f = struct {
+///     fn square(target: f64, x: f64) f64 {
+///         return x * x - target;
+///     }
+/// }.square;
+/// const result = try stdx.math.bisect(@as(f64, 9), f, 0, 10, 1e-12); // about 3
+/// ```
 pub fn bisect(
     /// A value that goes to each call of `function`.
     context: anytype,
@@ -742,6 +904,18 @@ pub fn bisect(
 ///
 /// Errors:
 /// - `error.NoConvergence`: no result after 100 steps, or a step is not finite.
+///
+/// ```zig
+/// const f = struct {
+///     fn value(target: f64, x: f64) f64 {
+///         return x * x - target;
+///     }
+///     fn slope(_: f64, x: f64) f64 {
+///         return 2 * x;
+///     }
+/// };
+/// const result = try stdx.math.newton(@as(f64, 9), f.value, f.slope, 1, 1e-12); // about 3
+/// ```
 pub fn newton(
     /// A value that goes to each call.
     context: anytype,
@@ -768,6 +942,11 @@ pub fn newton(
 /// Calculates the area below samples that have equal spaces (the trapezoid rule).
 ///
 /// Returns the area, or 0 for fewer than 2 samples.
+///
+/// ```zig
+/// // Power in watts each second gives energy in joules.
+/// const result = stdx.math.integrateSamples(&.{ 10, 10, 10, 10 }, 1); // 30
+/// ```
 pub fn integrateSamples(
     /// The values, in order.
     samples: []const f64,
@@ -785,6 +964,15 @@ pub fn integrateSamples(
 /// Calculates the area below a function (the rule of Simpson).
 ///
 /// Returns the area. More intervals give a smaller error.
+///
+/// ```zig
+/// const f = struct {
+///     fn line(_: void, x: f64) f64 {
+///         return 2 * x;
+///     }
+/// }.line;
+/// const result = stdx.math.integrate({}, f, 0, 3, 10); // about 9
+/// ```
 pub fn integrate(
     /// A value that goes to each call.
     context: anytype,
@@ -816,6 +1004,15 @@ pub fn integrate(
 ///
 /// Errors:
 /// - `error.InvalidLength`: the length is 0 or not a power of two.
+///
+/// ```zig
+/// const Complex = std.math.Complex(f64);
+/// var signal: [4]Complex = @splat(.init(1, 0));
+/// try stdx.math.fft(&signal);
+/// // A constant signal has only the frequency 0.
+/// _ = signal[0].re; // 4
+/// _ = signal[1].re; // 0
+/// ```
 pub fn fft(
     /// The samples. The function changes them.
     samples: []Complex,
@@ -850,6 +1047,14 @@ pub fn fft(
 ///
 /// Errors:
 /// - `error.InvalidLength`: the length is 0 or not a power of two.
+///
+/// ```zig
+/// const Complex = std.math.Complex(f64);
+/// var data = [_]Complex{ .init(4, 0), .init(0, 0) };
+/// try stdx.math.inverseFft(&data);
+/// _ = data[0].re; // 2
+/// _ = data[1].re; // 2
+/// ```
 pub fn inverseFft(
     /// The frequencies. The function changes them.
     samples: []Complex,

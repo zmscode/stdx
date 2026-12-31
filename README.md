@@ -49,15 +49,17 @@ zig build test
 zig build lint
 ```
 
-To make the API pages in `zig-out/docs`, then read them at
-<http://localhost:8000>:
+To make the API pages, serve them at <http://127.0.0.1:47180> and open them in
+your browser:
 
 ```bash
 zig build docs
 ```
 
+The server stops on Ctrl-C. To change the port or keep the browser closed:
+
 ```bash
-python3 -m http.server -d zig-out/docs
+zig build docs -- --port=8000 --no-open-browser
 ```
 
 The code follows the [style guide](docs/style.md). The lint rules are in

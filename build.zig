@@ -31,11 +31,12 @@ pub fn build(b: *std.Build) void {
 
     test_step.dependOn(addMutate(b, options));
 
-    addDocs(b, module);
+    test_step.dependOn(addDocs(b, options, module));
 }
 
-/// Adds the `docs` step, which makes the API pages from the doc comments.
-fn addDocs(b: *std.Build, module: *std.Build.Module) void {
+/// Adds the `docs` step, which makes the API pages from the doc comments and
+/// serves them. Returns the step that tests the server.
+fn addDocs(b: *std.Build, options: *std.Build.Step.Options, module: *std.Build.Module) *std.Build.Step {
     const object = b.addObject(.{ .name = "stdx", .root_module = module });
     const install = b.addInstallDirectory(.{
         .source_dir = object.getEmittedDocs(),
@@ -43,7 +44,40 @@ fn addDocs(b: *std.Build, module: *std.Build.Module) void {
         .install_subdir = "docs",
     });
 
-    b.step("docs", "Build the API pages in zig-out/docs").dependOn(&install.step);
+    const server_module = b.createModule(.{
+        .root_source_file = b.path("tools/docs/docs.zig"),
+        .target = b.graph.host,
+        .optimize = .safe,
+    });
+    server_module.addImport("stdx", hostStdx(b, options));
+
+    const server = b.addRunArtifact(b.addExecutable(.{ .name = "docs", .root_module = server_module }));
+    server.addPrefixedDirectoryArg("--dir=", object.getEmittedDocs());
+    server.addPassthruArgs();
+    // The server runs until Ctrl-C, so its output cannot wait for the end.
+    server.stdio = .inherit;
+    server.step.dependOn(&install.step);
+
+    b.step("docs", "Build the API pages, serve them and open them").dependOn(&server.step);
+
+    const tests_module = b.createModule(.{
+        .root_source_file = b.path("tools/docs/docs.zig"),
+        .target = b.graph.host,
+    });
+    tests_module.addImport("stdx", hostStdx(b, options));
+
+    return &b.addRunArtifact(b.addTest(.{ .root_module = tests_module })).step;
+}
+
+/// The `stdx` module for a tool. The tool runs on the machine that builds.
+fn hostStdx(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Module {
+    const stdx_module = b.createModule(.{
+        .root_source_file = b.path("src/stdx.zig"),
+        .target = b.graph.host,
+    });
+    stdx_module.addOptions("build_options", options);
+
+    return stdx_module;
 }
 
 /// Adds the `lint` step and returns the step that tests the linter.
@@ -55,12 +89,7 @@ fn addLint(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
         .optimize = .safe,
     });
 
-    const stdx_module = b.createModule(.{
-        .root_source_file = b.path("src/stdx.zig"),
-        .target = b.graph.host,
-    });
-    stdx_module.addOptions("build_options", options);
-    lint_module.addImport("stdx", stdx_module);
+    lint_module.addImport("stdx", hostStdx(b, options));
 
     const lint_exe = b.addExecutable(.{
         .name = "lint",

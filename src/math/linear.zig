@@ -72,6 +72,11 @@ pub fn Matrix(
         pub const zero: Self = .{ .data = @splat(@splat(0)) };
 
         /// Makes a matrix from arrays, row by row. Returns the matrix.
+        ///
+        /// ```zig
+        /// const m: stdx.math.Matrix(f32, 1, 2) = .fromRows(.{.{ 7, 8 }});
+        /// const result = m.data[0]; // @Vector(2, f32){ 7, 8 }
+        /// ```
         pub fn fromRows(
             /// The values. The first index is the row.
             values: [rows][columns]T,
@@ -84,6 +89,11 @@ pub fn Matrix(
 
         /// Returns the identity matrix, which does not change a vector. Only for a square
         /// matrix.
+        ///
+        /// ```zig
+        /// const one: stdx.math.Matrix(f32, 2, 2) = .identity();
+        /// const result = one.apply(.{ 5, 6 }); // @Vector(2, f32){ 5, 6 }
+        /// ```
         pub fn identity() Self {
             comptime assert(rows == columns);
 
@@ -94,6 +104,12 @@ pub fn Matrix(
         }
 
         /// Adds two matrices, value by value. Returns the new matrix.
+        ///
+        /// ```zig
+        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
+        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
+        /// const result = a.add(a).data[0]; // @Vector(2, f64){ 2, 4 }
+        /// ```
         pub fn add(
             /// The first matrix.
             a: Self,
@@ -107,6 +123,12 @@ pub fn Matrix(
         }
 
         /// Subtracts `b` from `a`, value by value. Returns the new matrix.
+        ///
+        /// ```zig
+        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
+        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
+        /// const result = a.sub(a); // Mat2.zero
+        /// ```
         pub fn sub(
             /// The first matrix.
             a: Self,
@@ -120,6 +142,12 @@ pub fn Matrix(
         }
 
         /// Multiplies each value by one number. Returns the new matrix.
+        ///
+        /// ```zig
+        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
+        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
+        /// const result = a.scale(10).data[0]; // @Vector(2, f64){ 10, 20 }
+        /// ```
         pub fn scale(
             /// The matrix.
             matrix: Self,
@@ -135,6 +163,12 @@ pub fn Matrix(
         /// Multiplies two matrices (the matrix product).
         ///
         /// Returns a matrix with the rows of `matrix` and the columns of `other`.
+        ///
+        /// ```zig
+        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
+        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
+        /// const result = a.mul(a).data[0]; // @Vector(2, f64){ 7, 10 }
+        /// ```
         pub fn mul(
             /// The left matrix.
             matrix: Self,
@@ -157,6 +191,12 @@ pub fn Matrix(
         /// Multiplies the matrix and a column vector, for example to move a point.
         ///
         /// Returns the new vector.
+        ///
+        /// ```zig
+        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
+        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
+        /// const result = a.apply(.{ 1, 2 }); // @Vector(2, f64){ 5, 11 }
+        /// ```
         pub fn apply(
             /// The matrix.
             matrix: Self,
@@ -170,6 +210,12 @@ pub fn Matrix(
         }
 
         /// Returns the matrix in which rows and columns are swapped.
+        ///
+        /// ```zig
+        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
+        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
+        /// const result = a.transpose().data[0]; // @Vector(2, f64){ 1, 3 }
+        /// ```
         pub fn transpose(
             /// The matrix.
             matrix: Self,
@@ -191,6 +237,12 @@ pub fn Matrix(
         /// volume. Only for a square matrix.
         ///
         /// Returns the determinant. 0 means that the matrix has no inverse.
+        ///
+        /// ```zig
+        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
+        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
+        /// const result = a.determinant(); // -2
+        /// ```
         pub fn determinant(
             /// The matrix.
             matrix: Self,
@@ -220,6 +272,13 @@ pub fn Matrix(
         ///
         /// Returns the inverse, or `null` when a pivot is exactly zero. A matrix that is
         /// almost singular gives a result with large errors.
+        ///
+        /// ```zig
+        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
+        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
+        /// const back = a.inverse().?.apply(a.apply(.{ 1, 1 }));
+        /// const result = back[0]; // about 1
+        /// ```
         pub fn inverse(
             /// The matrix.
             matrix: Self,
@@ -268,6 +327,11 @@ pub fn Matrix(
 }
 
 /// Returns the dot product: the sum of the products of the items.
+///
+/// ```zig
+/// const a: @Vector(3, f32) = .{ 1, 2, 3 };
+/// const result = stdx.math.dot(a, a); // 14
+/// ```
 pub fn dot(
     /// A `@Vector` of numbers.
     a: anytype,
@@ -278,6 +342,11 @@ pub fn dot(
 }
 
 /// Returns the vector at a right angle to `a` and `b` (the cross product).
+///
+/// ```zig
+/// const z = stdx.math.cross(f32, .{ 1, 0, 0 }, .{ 0, 1, 0 });
+/// const result = z; // @Vector(3, f32){ 0, 0, 1 }
+/// ```
 pub fn cross(
     /// The type of an item.
     comptime T: type,
@@ -294,6 +363,10 @@ pub fn cross(
 }
 
 /// Returns the length of a vector.
+///
+/// ```zig
+/// const result = stdx.math.length(@Vector(2, f32){ 3, 4 }); // 5
+/// ```
 pub fn length(
     /// A `@Vector` of floats.
     vector: anytype,
@@ -303,6 +376,11 @@ pub fn length(
 
 /// Returns the vector with length 1 and the same direction, or `null` for a zero
 /// vector.
+///
+/// ```zig
+/// _ = stdx.math.normalize(@Vector(2, f32){ 0, 9 }); // .{ 0, 1 }
+/// _ = stdx.math.normalize(@Vector(2, f32){ 0, 0 }); // null
+/// ```
 pub fn normalize(
     /// A `@Vector` of floats.
     vector: anytype,
@@ -346,6 +424,11 @@ pub fn Quaternion(
         /// Makes a rotation around an axis, by the right-hand rule.
         ///
         /// Returns the quaternion.
+        ///
+        /// ```zig
+        /// const none: stdx.math.Quaternion(f32) = .fromAxisAngle(.{ 0, 1, 0 }, 0);
+        /// const result = none.w; // 1
+        /// ```
         pub fn fromAxisAngle(
             /// The axis. It must not be zero, or the program stops. Its length has no effect.
             axis: Vec3,
@@ -359,6 +442,13 @@ pub fn Quaternion(
         }
 
         /// Joins two rotations. Returns the rotation `b` and then the rotation `a`.
+        ///
+        /// ```zig
+        /// const Q = stdx.math.Quaternion(f64);
+        /// const half: Q = .fromAxisAngle(.{ 0, 0, 1 }, std.math.pi / 2.0);
+        /// const full = half.mul(half);
+        /// const result = full.rotate(.{ 1, 0, 0 })[0]; // about -1
+        /// ```
         pub fn mul(
             /// The second rotation.
             a: Self,
@@ -374,6 +464,13 @@ pub fn Quaternion(
         }
 
         /// Returns the reverse rotation.
+        ///
+        /// ```zig
+        /// const Q = stdx.math.Quaternion(f64);
+        /// const turn: Q = .fromAxisAngle(.{ 0, 0, 1 }, 1);
+        /// const back = turn.conjugate().rotate(turn.rotate(.{ 1, 0, 0 }));
+        /// const result = back[0]; // about 1
+        /// ```
         pub fn conjugate(
             /// The rotation.
             q: Self,
@@ -382,6 +479,11 @@ pub fn Quaternion(
         }
 
         /// Returns `vector` after the rotation.
+        ///
+        /// ```zig
+        /// const same = stdx.math.Quaternion(f32).identity.rotate(.{ 1, 2, 3 });
+        /// const result = same; // @Vector(3, f32){ 1, 2, 3 }
+        /// ```
         pub fn rotate(
             /// The rotation.
             q: Self,
