@@ -9,6 +9,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.log.Settings`, the `log` section of `config.zon`, with `level` and `path`.
+  `stdx.config.File` adds the text of such a section to a new file.
+- `stdx.log.Stream`, `setStream` and `getStream`, for records on stdout.
+- A flag `<section>_<field>` changes that setting in `stdx.config.override`.
 - `stdx.Io.BoundedWriter`, a writer that keeps its bytes in memory, up to a
   `stdx.mem.ByteSize` limit. Its `print`, `writeAll` and `writeByte` add all or nothing, and return
   `error.LimitExceeded` or `error.OutOfMemory`.
@@ -83,6 +87,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `stdx.config.apply` takes `io`, a directory and the settings, and can fail. It
+  applies a `stdx.log.Settings` field, which sends records to stdout. A
+  `log_level` field no longer has an effect in it.
 - `docs/ideas.md` has a `rejected` section, for the ideas that we will not do.
 - The idea to turn modules off is now a permissions idea, in the ideas of
   `toolsx`.

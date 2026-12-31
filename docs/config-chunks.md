@@ -1,6 +1,12 @@
 # Standard config chunks
 
-_A proposal for review, written 2027-01-01. No code changed for it._
+_A proposal for review, written 2027-01-01. It is now built, with these changes:_
+
+- `apply` takes `io` and a directory, and opens the file of `path` itself.
+- With `apply`, records go to stdout. `path` adds a file.
+- The other decisions are those of "My advice", at the end.
+
+_The text below is the proposal as it was. See [config.md](../src/config/config.md)._
 
 A chunk is a settings struct that `stdx` owns. A program puts it in its own
 settings type, as one section of `config.zon`. The program takes only the chunks
@@ -76,10 +82,10 @@ its own chunk in the same way.
 
 ## The log chunk
 
-| Field | Default | Effect |
-| --- | --- | --- |
-| `level` | `.info` | `apply` calls `stdx.log.setLevel` |
-| `path` | `null` | The program opens the export with it |
+| Field   | Default | Effect                               |
+| ------- | ------- | ------------------------------------ |
+| `level` | `.info` | `apply` calls `stdx.log.setLevel`    |
+| `path`  | `null`  | The program opens the export with it |
 
 `apply` has no `Io` and cannot fail, so it cannot open a file. A second call does
 that:
@@ -112,11 +118,11 @@ section leaves out gets the default of `stdx.log.Settings`. I tested this with
 Zig 0.17.1: `.{}` gives `.warn`, and `.{ .log = .{} }` gives `.info`. A new file
 always has the section.
 
-| Choice | Cost |
-| --- | --- |
-| A. Stop the build when the program changes the default of a chunk | A program cannot select its defaults |
+| Choice                                                                 | Cost                                     |
+| ---------------------------------------------------------------------- | ---------------------------------------- |
+| A. Stop the build when the program changes the default of a chunk      | A program cannot select its defaults     |
 | B. A function makes the type: `stdx.log.Settings(.{ .level = .warn })` | `stdx` cannot find the chunk by one type |
-| C. Merge the file onto the defaults of the program | It is the layering work, which is larger |
+| C. Merge the file onto the defaults of the program                     | It is the layering work, which is larger |
 
 I advise A now, and C when we do layering for each operating system.
 
@@ -141,9 +147,9 @@ moves to the chunk. `stdx` has no release yet, so I advise no special case.
 
 ## Decisions for you
 
-| Question | My advice |
-| --- | --- |
-| Start with the log chunk only? | Yes |
+| Question                        | My advice                       |
+| ------------------------------- | ------------------------------- |
+| Start with the log chunk only?  | Yes                             |
 | Is `path` in the first version? | Yes, with the error for `.none` |
-| Defaults of the program | Choice A |
-| Flags for a section | The `<section>_<field>` rule |
+| Defaults of the program         | Choice A                        |
+| Flags for a section             | The `<section>_<field>` rule    |

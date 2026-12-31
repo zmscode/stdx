@@ -12,25 +12,25 @@ The settings of a program, in a `config.zon` file that a person can edit.
 
 - [`File`](config.zig) makes the functions for your own settings type:
   `writeDefault`, `load` and `expectTemplate`.
+- A chunk is a section that `stdx` owns. Now that is `stdx.log.Settings`. `File`
+  adds its text to a new file.
 - `override` puts the flags that the user gave on top of the settings.
 - `show` writes the settings in use.
-- `apply` gives the log level to `stdx.log`.
+- `apply` gives each chunk of `stdx` to its module.
 
 ## Example
 
 ```zig
 const Settings = struct {
     port: u16 = 8080,
-    log_level: std.log.Level = .info,
+    // The section of `stdx.log`: `level` and `path`.
+    log: stdx.log.Settings = .{},
 };
 
 const App = stdx.config.File(Settings,
     \\.{
     \\    // The port to listen on.
     \\    // .port = 8080,
-    \\
-    \\    // .err, .warn, .info or .debug.
-    \\    // .log_level = .info,
     \\}
     \\
 );
@@ -38,6 +38,8 @@ const App = stdx.config.File(Settings,
 const Args = struct {
     // Optional, so that a flag changes a setting only when the user gives it.
     port: ?u16 = null,
+    // `--log-level` changes `log.level`.
+    log_level: ?std.log.Level = null,
     // Makes a new file.
     init: bool = false,
     // Shows the settings in use.
@@ -54,7 +56,8 @@ pub fn main(init: std.process.Init) !void {
 
     // 2. Then the flags.
     stdx.config.override(&parsed.value, args);
-    stdx.config.apply(parsed.value);
+    try stdx.config.apply(init.io, .cwd(), parsed.value);
+    defer stdx.log.closeExport();
 
     if (args.show) {
         var buffer: [1024]u8 = undefined;
@@ -76,11 +79,16 @@ test {
   `expectTemplate` then finds a text that does not agree with the type.
 - Each setting is a comment in that text. A later change of a default then
   reaches each user who did not change the setting.
+- A chunk is in the module that uses it. A program can make its own: a struct
+  with a `template`. `File` adds its text, and the program applies it.
 - A flag must be optional. The default of a flag would hide the value of the file.
 
 ## Limits
 
 - Each commented setting is on one line. `expectTemplate` cannot read a list
   that is on more than one line.
-- `override` reads only the top level of the settings.
-- `apply` sets the log level and nothing else.
+- `override` reads the top level and one level of sections.
+- `apply` knows only the chunks of `stdx`.
+- A program cannot change the defaults of a chunk. The build stops, because a
+  section in the file would give back the default of the chunk.
+- Only a field of the settings type can be a chunk, not a field of a section.

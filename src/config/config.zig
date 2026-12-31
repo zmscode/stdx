@@ -16,6 +16,9 @@
 //!
 //! // A flag that the user gave wins over the file.
 //! stdx.config.override(&parsed.value, args);
+//!
+//! // With a `log: stdx.log.Settings` field, this gives the section to `stdx.log`.
+//! try stdx.config.apply(io, .cwd(), parsed.value);
 //! ```
 
 const std = @import("std");
@@ -44,7 +47,7 @@ pub fn File(
     /// A struct in which each field has a default.
     comptime T: type,
     /// The text of a new file. It shows each setting with its default, one to a
-    /// line, as in `// .port = 8080,`.
+    /// line, as in `// .port = 8080,`. Leave out the chunks: `File` adds them.
     comptime text: []const u8,
 ) type {
     return struct {
@@ -52,7 +55,7 @@ pub fn File(
         pub const Value = T;
 
         /// The text that `writeDefault` puts in a new file.
-        pub const default_text = text;
+        pub const default_text = withChunks(T, text);
 
         /// Makes a file with `default_text`. It does not replace a file.
         ///
@@ -71,7 +74,7 @@ pub fn File(
             /// The name of the new file.
             path: []const u8,
         ) zon.CreateError!void {
-            try zon.writeTemplate(io, dir, path, text);
+            try zon.writeTemplate(io, dir, path, default_text);
         }
 
         /// Reads the settings. A project with no file gets the defaults.
@@ -117,9 +120,9 @@ pub fn File(
             /// Owns the memory that the check uses, and frees.
             gpa: Allocator,
         ) TemplateError!void {
-            try expectDefaults(T, gpa, text);
+            try expectDefaults(T, gpa, default_text);
 
-            const full = try uncomment(gpa, text);
+            const full = try uncomment(gpa, default_text);
             defer gpa.free(full);
             try expectDefaults(T, gpa, full);
 
@@ -128,6 +131,82 @@ pub fn File(
             try expectShown(T, "", &document);
         }
     };
+}
+
+/// A chunk is a struct with a `template`: the lines of its section in a new file.
+fn isChunk(
+    /// The type of a setting.
+    comptime Field: type,
+) bool {
+    return @typeInfo(Field) == .@"struct" and @hasDecl(Field, "template");
+}
+
+/// Returns `true` when the two values are equal. It reads slices, unlike `==`.
+fn isSame(
+    /// A comptime value.
+    comptime a: anytype,
+    /// A value of the same type.
+    comptime b: @TypeOf(a),
+) bool {
+    switch (@typeInfo(@TypeOf(a))) {
+        .@"struct" => |info| for (info.field_names) |name| {
+            if (!isSame(@field(a, name), @field(b, name))) return false;
+        },
+        .optional => {
+            if (a == null or b == null) return a == null and b == null;
+
+            return isSame(a.?, b.?);
+        },
+        .array => for (a, b) |x, y| {
+            if (!isSame(x, y)) return false;
+        },
+        .pointer => |info| {
+            if (info.size != .slice) return a == b;
+            if (a.len != b.len) return false;
+            for (a, b) |x, y| {
+                if (!isSame(x, y)) return false;
+            }
+        },
+        // lint:allow switch_else: the tags are those of `std`, and `==` does the rest.
+        else => return a == b,
+    }
+
+    return true;
+}
+
+/// Returns `text` with a section for each chunk of `T`, before the last `}`.
+/// Stops the build when `T` changes the default of a chunk.
+fn withChunks(
+    /// The settings type.
+    comptime T: type,
+    /// The text of the settings of the program.
+    comptime text: []const u8,
+) []const u8 {
+    comptime {
+        @setEvalBranchQuota(100_000);
+        const info = @typeInfo(T).@"struct";
+        var sections: []const u8 = "";
+
+        for (info.field_names, info.field_types) |name, Field| {
+            if (!isChunk(Field)) continue;
+
+            const value = @field(@as(T, .{}), name);
+            if (!isSame(value, @as(Field, .{}))) {
+                @compileError("config: '" ++ name ++ "' changes a default of " ++ @typeName(Field));
+            }
+
+            sections = sections ++ "    ." ++ name ++ " = .{\n";
+            var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, Field.template, "\n"), '\n');
+            while (lines.next()) |line| sections = sections ++ "        " ++ line ++ "\n";
+            sections = sections ++ "    },\n";
+        }
+        if (sections.len == 0) return text;
+
+        const end = std.mem.findLast(u8, text, "\n}") orelse
+            @compileError("config: end the text with '}' on its own line");
+
+        return text[0 .. end + 1] ++ sections ++ text[end + 1 ..];
+    }
 }
 
 /// Fails when `source` does not give each setting of `T` its default.
@@ -185,32 +264,54 @@ fn expectShown(
     }
 }
 
-/// Gives the settings that `stdx` can use to `stdx`. Now that is the log level.
+/// Gives each chunk of `stdx` to its module. Now that is `stdx.log.Settings`.
 ///
 /// ```zig
-/// stdx.config.apply(parsed.value);
+/// try stdx.config.apply(io, .cwd(), parsed.value);
+/// defer stdx.log.closeExport();
 /// ```
 ///
-/// The level changes only what `stdx.log.logFn` writes. A type with no
-/// `log_level` field stops the build.
+/// It finds a chunk by its type, not its name. A type with no chunk of `stdx`, or
+/// with two of one type, stops the build. For the effects, see
+/// `stdx.log.Settings.apply`.
+///
+/// Errors: see `stdx.log.Settings.ApplyError`.
 pub fn apply(
-    /// Settings with a `log_level` of type `std.log.Level`.
+    /// Does the file operations. It must live as long as the export.
+    io: Io,
+    /// The directory that the paths of the settings start from.
+    dir: Io.Dir,
+    /// The settings struct.
     settings: anytype,
-) void {
-    log.setLevel(settings.log_level);
+) log.Settings.ApplyError!void {
+    const info = @typeInfo(@TypeOf(settings)).@"struct";
+    const log_name = comptime name: {
+        var found: ?[]const u8 = null;
+        for (info.field_names, info.field_types) |name, Field| {
+            if (Field != log.Settings) continue;
+            if (found != null) @compileError("config: there are two stdx.log.Settings");
+            found = name;
+        }
+        break :name found orelse @compileError("config: there is no chunk to apply");
+    };
+
+    try @field(settings, log_name).apply(io, dir);
 }
 
 /// Puts the flags that the user gave on top of the settings.
 ///
 /// ```zig
-/// const args = stdx.flags.parse(struct { port: ?u16 = null }, init, .{});
+/// const args = stdx.flags.parse(struct { log_level: ?std.log.Level = null }, init, .{});
+/// // `--log-level=warn` changes `log.level`.
 /// stdx.config.override(&parsed.value, args);
 /// ```
 ///
-/// A flag changes the setting of the same name when its value is not null. Other
-/// flags have no effect here. A flag with the name of a setting must be optional,
-/// or the build stops: a default would hide the value of the file. Strings are
-/// not copied, so the flags must live as long as the settings.
+/// A flag changes the setting of the same name when its value is not null. A flag
+/// `<section>_<field>` changes that field of that section. Other flags have no
+/// effect here. A flag for a setting must be optional, or the build stops: a
+/// default would hide the value of the file. A name that fits two settings also
+/// stops the build. Strings are not copied, so the flags must live as long as the
+/// settings.
 pub fn override(
     /// A pointer to the settings struct.
     settings: anytype,
@@ -218,13 +319,57 @@ pub fn override(
     flags: anytype,
 ) void {
     const Flags = @TypeOf(flags);
+    const Settings = @TypeOf(settings.*);
 
     inline for (@typeInfo(Flags).@"struct".field_names) |name| {
-        if (!@hasField(@TypeOf(settings.*), name)) continue;
-        if (@typeInfo(@FieldType(Flags, name)) != .optional) {
-            @compileError("config: make the flag '" ++ name ++ "' optional");
+        const target = comptime targetOf(Settings, name);
+        if (target) |path| {
+            if (@typeInfo(@FieldType(Flags, name)) != .optional) {
+                @compileError("config: make the flag '" ++ name ++ "' optional");
+            }
+            if (@field(flags, name)) |given| {
+                if (path.section) |section| {
+                    @field(@field(settings, section), path.field) = given;
+                } else {
+                    @field(settings, path.field) = given;
+                }
+            }
         }
-        if (@field(flags, name)) |given| @field(settings, name) = given;
+    }
+}
+
+/// The setting that a flag changes.
+const Target = struct {
+    /// The section of the setting, or `null` at the top level.
+    section: ?[]const u8,
+    /// The name of the field.
+    field: []const u8,
+};
+
+/// Returns the setting of the flag `name`, or `null` when there is none. Stops
+/// the build when two settings fit.
+fn targetOf(
+    /// The settings type.
+    comptime Settings: type,
+    /// The name of a flag.
+    comptime name: []const u8,
+) ?Target {
+    comptime {
+        @setEvalBranchQuota(100_000);
+        const info = @typeInfo(Settings).@"struct";
+        var found: ?Target = if (@hasField(Settings, name)) .{ .section = null, .field = name } else null;
+
+        for (info.field_names, info.field_types) |section, Section| {
+            if (@typeInfo(Section) != .@"struct") continue;
+
+            for (@typeInfo(Section).@"struct".field_names) |field| {
+                if (!std.mem.eql(u8, name, section ++ "_" ++ field)) continue;
+                if (found != null) @compileError("config: the flag '" ++ name ++ "' fits two settings");
+                found = .{ .section = section, .field = field };
+            }
+        }
+
+        return found;
     }
 }
 

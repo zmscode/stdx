@@ -67,6 +67,84 @@ const Entry = struct {
     message: []const u8,
 };
 
+/// Where `logFn` writes each record.
+///
+/// ```zig
+/// // A tool whose output is its log.
+/// const stream: stdx.log.Stream = .stdout;
+/// stdx.log.setStream(stream);
+/// ```
+pub const Stream = enum(u8) {
+    /// Standard error, as `std.log` does. This is the start value.
+    stderr,
+    /// Standard output, where the records mix with the output of the program.
+    stdout,
+};
+
+/// The section of `config.zon` for this module. Put it in your settings type, and
+/// `stdx.config.File` adds its text to a new file.
+///
+/// ```zig
+/// const Settings = struct { log: stdx.log.Settings = .{} };
+/// ```
+///
+/// A program cannot change these defaults. `stdx.config.File` stops the build.
+pub const Settings = struct {
+    /// The least important level to write.
+    level: std.log.Level = .info,
+    /// The file that also gets each record, or `null` for no file.
+    path: ?[]const u8 = null,
+
+    /// The lines of this section in a new config file.
+    pub const template =
+        \\// The least important level to log: .err, .warn, .info or .debug.
+        \\// .level = .info,
+        \\// Records go to stdout. This file also gets them. null means no file.
+        \\// .path = null,
+        \\
+    ;
+
+    /// The errors of `apply`: those of `exportTo`, and one of its own.
+    pub const ApplyError = ExportError || error{
+        /// The settings have a `path`, and the build has `-Dlog_export=none`.
+        ExportDisabled,
+    };
+
+    /// Sets the level, sends the records to stdout and opens the file of `path`.
+    ///
+    /// ```zig
+    /// const settings: stdx.log.Settings = .{ .level = .warn };
+    /// try settings.apply(io, .cwd());
+    /// defer stdx.log.closeExport();
+    /// ```
+    ///
+    /// With a `path`, call `closeExport` before the program ends. An error
+    /// changes nothing.
+    ///
+    /// Errors:
+    /// - `error.ExportDisabled`: there is a `path`, and the build has no file format.
+    /// - `error.AlreadyExporting`: there is a `path`, and there is an export already.
+    /// - The other errors of `exportTo`.
+    pub fn apply(
+        /// The settings to use.
+        settings: Settings,
+        /// Writes the file, until `closeExport`.
+        io: Io,
+        /// The directory that `path` starts from.
+        dir: Io.Dir,
+    ) ApplyError!void {
+        if (settings.path) |path| {
+            if (export_format == .none) return error.ExportDisabled;
+            try exportTo(io, dir, path);
+        }
+        setLevel(settings.level);
+        setStream(.stdout);
+    }
+};
+
+/// The stream that `logFn` writes to.
+var stream_now: std.atomic.Value(Stream) = .init(.stderr);
+
 /// The least important level that `logFn` writes, as a number.
 var level_now: std.atomic.Value(u8) = .init(@backingInt(std.log.default_level));
 
@@ -118,6 +196,32 @@ pub fn getLevel() std.log.Level {
     return @fromBackingInt(@intCast(level_now.load(.monotonic)));
 }
 
+/// Selects the stream of each later record. It works from any thread.
+///
+/// ```zig
+/// const before = stdx.log.getStream();
+/// defer stdx.log.setStream(before);
+/// stdx.log.setStream(.stdout);
+/// ```
+pub fn setStream(
+    /// The stream to write to.
+    stream: Stream,
+) void {
+    stream_now.store(stream, .monotonic);
+}
+
+/// Gives the stream that `setStream` set last.
+///
+/// ```zig
+/// const before = stdx.log.getStream();
+/// defer stdx.log.setStream(before);
+/// ```
+///
+/// Returns the stream of `logFn`. It starts at `.stderr`.
+pub fn getStream() Stream {
+    return stream_now.load(.monotonic);
+}
+
 /// Returns `true` when `logFn` writes a record of this level.
 fn enabled(
     /// The level of a record.
@@ -126,7 +230,7 @@ fn enabled(
     return @backingInt(level) <= level_now.load(.monotonic);
 }
 
-/// Writes one record to stderr, and to the export if there is one. Set it as
+/// Writes one record to the stream of `setStream`, and to the export if there is one. Set it as
 /// `std_options.logFn`, then log with `std.log` as usual.
 ///
 /// ```zig
@@ -210,9 +314,38 @@ fn write(
         .message = message,
     };
 
-    // A failure to write to stderr has nowhere to be reported.
-    writeLine(stderr.terminal(), .clock, entry) catch {};
+    // The lock on stderr also keeps the lines of stdout whole.
+    switch (getStream()) {
+        // A failure to write to stderr has nowhere to be reported.
+        .stderr => writeLine(stderr.terminal(), .clock, entry) catch {},
+        .stdout => writeStdout(entry),
+    }
     writeExport(entry);
+}
+
+/// Writes a record to stdout. The caller holds the lock on stderr. A cancel
+/// request cannot stop the write.
+fn writeStdout(
+    /// The record.
+    entry: Entry,
+) void {
+    const io = std.Options.debug_io;
+    const previous = io.swapCancelProtection(.blocked);
+    defer _ = io.swapCancelProtection(previous);
+
+    // `lockStderr` read `NO_COLOR` and `CLICOLOR_FORCE` into this.
+    const environ: Io.Threaded.Environ.Exist =
+        if (std.Options.debug_threaded_io) |threaded| threaded.environ.exist else .{};
+    const file: Io.File = .stdout();
+    const mode = Io.Terminal.Mode.detect(io, file, environ.NO_COLOR, environ.CLICOLOR_FORCE) catch
+        .no_color;
+
+    var buffer: [256]u8 = undefined;
+    // Streaming, so that a redirected file keeps what it has.
+    var out = file.writerStreaming(io, &buffer);
+    // A failure to write to stdout has nowhere to be reported.
+    writeLine(.{ .writer = &out.interface, .mode = mode }, .clock, entry) catch {};
+    out.interface.flush() catch {};
 }
 
 /// Writes a record to the export, if there is one. The caller holds the lock on

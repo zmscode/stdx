@@ -5,7 +5,8 @@ const log = @import("../../log/log.zig");
 
 const testing = std.testing;
 
-const LogSettings = struct { log_level: std.log.Level = .info };
+const Sectioned = struct { port: u16 = 80, log: log.Settings = .{} };
+const SectionedApp = config.File(Sectioned, ".{\n    // .port = 80,\n}\n");
 
 const Settings = struct {
     port: u16 = 80,
@@ -77,21 +78,69 @@ test "override changes only the settings that have a flag" {
     try testing.expectEqualStrings("file", settings.name);
 }
 
-test "apply sets the level of stdx.log" {
-    const before = log.getLevel();
-    defer log.setLevel(before);
+test "File adds a section for a chunk" {
+    try SectionedApp.expectTemplate(testing.allocator);
+    try testing.expect(std.mem.indexOf(u8, SectionedApp.default_text, "    .log = .{\n") != null);
+    // A text with no chunk does not change.
+    try testing.expectEqualStrings(text, App.default_text);
+}
 
-    config.apply(LogSettings{ .log_level = .err });
+test "a flag named for a section changes its field" {
+    var settings: Sectioned = .{};
+    const flags: struct { log_level: ?std.log.Level = null, log_path: ?[]const u8 = null } =
+        .{ .log_level = .warn };
+
+    config.override(&settings, flags);
+
+    try testing.expectEqual(.warn, settings.log.level);
+    try testing.expectEqual(null, settings.log.path);
+}
+
+test "apply sets the level and the stream of stdx.log" {
+    const level = log.getLevel();
+    defer log.setLevel(level);
+    const stream = log.getStream();
+    defer log.setStream(stream);
+
+    try config.apply(testing.io, .cwd(), Sectioned{ .log = .{ .level = .err } });
 
     try testing.expectEqual(.err, log.getLevel());
+    try testing.expectEqual(.stdout, log.getStream());
+}
+
+test "apply opens the file of the path, or tells why it cannot" {
+    const level = log.getLevel();
+    defer log.setLevel(level);
+    const stream = log.getStream();
+    defer log.setStream(stream);
+    var tmp_dir = testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    defer log.closeExport();
+
+    const settings: Sectioned = .{ .log = .{ .level = .debug, .path = "app.log" } };
+    const result = config.apply(testing.io, tmp_dir.dir, settings);
+
+    if (log.export_format == .none) {
+        try testing.expectError(error.ExportDisabled, result);
+        // An error changes nothing.
+        try testing.expectEqual(level, log.getLevel());
+        try testing.expectEqual(stream, log.getStream());
+    } else {
+        try result;
+        try tmp_dir.dir.access(testing.io, "app.log", .{});
+        try testing.expectError(error.AlreadyExporting, config.apply(testing.io, tmp_dir.dir, settings));
+    }
 }
 
 test "show writes text that reads back as the same settings" {
     var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
 
-    try config.show(&out.writer, LogSettings{});
-    try testing.expectEqualStrings(".{\n    .log_level = .info,\n}\n", out.written());
+    try config.show(&out.writer, Sectioned{});
+    try testing.expectEqualStrings(
+        ".{\n    .port = 80,\n    .log = .{\n        .level = .info,\n        .path = null,\n    },\n}\n",
+        out.written(),
+    );
 
     out.clearRetainingCapacity();
     const settings: Settings = .{ .port = 65, .server = .{ .retries = 5 } };
