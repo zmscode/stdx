@@ -20,9 +20,6 @@
 
 ### module struture
 
-- [ ] (?) a `types.zig` for each module containing the module specific types
-- [ ] (?) a `errors.zig` for each module containing the module specific errors
-- [ ] (?) a `constants.zig` for each module containing the module specific constants
 - [ ] (?) enable/disable whole `stdx` modules from a `config.zon` - might need to interact with `build.zig` ... (not sure?)
 
 ### docs
@@ -197,3 +194,12 @@
 - [x] hyperlink functionality
     - from: `stdx.Io.Terminal`
     - done: 2027-01-01 09:15 +1100, commit `baafe684`
+
+## rejected
+
+- a `types.zig` for each module containing the module specific types
+    - from: module structure
+- a `errors.zig` for each module containing the module specific errors
+    - from: module structure
+- a `constants.zig` for each module containing the module specific constants
+    - from: module structure

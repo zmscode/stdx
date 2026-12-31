@@ -82,6 +82,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `docs/ideas.md` has a `rejected` section, for the ideas that we will not do.
 - The overview of `stdx.math` groups its names, so the docs pages of `toolsx` show
   them as cards.
 - `AGENTS.md` tells agents to commit after each change, and to move `main`.
