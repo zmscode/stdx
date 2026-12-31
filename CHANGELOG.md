@@ -35,6 +35,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.config`: the `Config` type and `writeDefault`, which makes a
   `config.zon` with each setting commented out.
 - `stdx.zon.writeTemplate`.
+- `stdx.config.File`, which makes, loads and checks the config file of your own
+  settings type, and `stdx.config.override`, `show` and `apply`.
+- `stdx.log.getLevel`.
 - The `snapshot_update` build option.
 - `zig build mutate`, for mutation tests. It gives random inputs to fuzz tests.
 - `zig build test-mutate`.

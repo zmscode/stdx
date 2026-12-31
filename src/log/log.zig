@@ -51,6 +51,18 @@ pub fn setLevel(level: std.log.Level) void {
     level_now.store(@backingInt(level), .monotonic);
 }
 
+/// The level that `setLevel` set last.
+///
+/// ```zig
+/// const before = stdx.log.getLevel();
+/// defer stdx.log.setLevel(before);
+/// ```
+///
+/// Returns the least important level that `logFn` writes.
+pub fn getLevel() std.log.Level {
+    return @fromBackingInt(@intCast(level_now.load(.monotonic)));
+}
+
 fn enabled(level: std.log.Level) bool {
     return @backingInt(level) <= level_now.load(.monotonic);
 }
