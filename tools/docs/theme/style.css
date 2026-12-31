@@ -324,6 +324,17 @@
 	display: none;
 }
 
+:root #hdrName.private::after {
+	content: "private";
+	margin-left: 0.8em;
+	padding: 0.1em 0.6em;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	font-size: 0.4em;
+	vertical-align: middle;
+	opacity: 0.75;
+}
+
 /* The source of a page, which opens on a click. */
 :root #sectSource h2 {
 	cursor: pointer;

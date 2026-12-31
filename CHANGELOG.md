@@ -58,6 +58,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `stdx.math.isPrime` uses the Baillie-PSW test, which is about 25 times as fast
+  for a large prime. Its results are the same.
 - The usage examples of `stdx.math` show realistic tasks, with comments.
 - The docs pages show the causes of the errors of a function under "Errors", and
   the parameters directly below the signature. The title is `stdx.docs`.
@@ -89,6 +91,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- The path at the top of a docs page no longer repeats the module name.
+- The docs pages give the title of a private function a "private" label.
 - `stdx.zon` syncs a new file before it replaces the old one.
 - The pages of the private functions of `stdx.math` have their documentation.
 

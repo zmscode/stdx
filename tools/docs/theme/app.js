@@ -341,6 +341,26 @@ function markdown(text, module) {
 	return blocks;
 }
 
+// The path at the top has one part for each file, so the root file of a module
+// gives the module two times: `stdx.math.math`. This hides the second one.
+function shortenPath(list) {
+	let previous;
+	for (const item of list.children) {
+		const name = publicName(item.querySelector("a").getAttribute("href").slice(1));
+		item.hidden = name === previous;
+		previous = name;
+	}
+}
+
+// A link in the source code also opens a private function. Its signature has no
+// `pub`, so this gives its title a "private" label.
+function markPrivate(signature) {
+	const text = signature.textContent.trim();
+	const hidden = signature.classList.contains("hidden");
+	const isPrivate = !hidden && text !== "" && !text.startsWith("pub ");
+	document.getElementById("hdrName").classList.toggle("private", isPrivate);
+}
+
 function themePicker() {
 	const picker = el(
 		"select",
@@ -417,6 +437,20 @@ document.getElementById("tldDocs").before(el("div", { id: "overview" }));
 addEventListener("hashchange", showOverview);
 const heading = document.querySelector("#hdrName > span");
 // Zig writes the heading again after each change of page.
+const signature = document.getElementById("fnProto");
+new MutationObserver(() => markPrivate(signature)).observe(signature, {
+	childList: true,
+	subtree: true,
+	attributes: true,
+	attributeFilter: ["class"],
+});
+const path = document.getElementById("listNav");
+new MutationObserver(() => shortenPath(path)).observe(path, {
+	childList: true,
+	subtree: true,
+	attributes: true,
+	attributeFilter: ["href"],
+});
 new MutationObserver(() => nameHeading(heading)).observe(heading, {
 	childList: true,
 	characterData: true,
@@ -439,4 +473,5 @@ Promise.all([modules(), shown]).then(([found]) => {
 	markActive(list);
 	showOverview();
 	nameHeading(document.querySelector("#hdrName > span"));
+	shortenPath(document.getElementById("listNav"));
 });

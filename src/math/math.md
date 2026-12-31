@@ -74,6 +74,11 @@ type would replace `a + b` with a method call.
 The options of `Geometry` are comptime, not a context that each call receives.
 Two setups then give two types, and they cannot mix.
 
+`isPrime` uses the Baillie-PSW test with Montgomery multiplication. For a large
+prime it took 0.44 µs. Miller-Rabin with 12 fixed bases took 11 µs, and with 7
+bases and Montgomery multiplication it took 1.2 µs. That is one measurement, on
+an Apple computer with `-O fast`.
+
 ## Limits
 
 - For `clamp`, `lerp`, `sqrt` and sorting, use `std`.

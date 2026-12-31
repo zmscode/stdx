@@ -111,6 +111,10 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
 3. For an error set from `std`, you cannot comment each name. List the errors that
    a caller may handle.
 
+A private function has a page too, because a link in the source code opens it.
+Give it the same comments, but no code block: nothing can compile it from outside
+the file. Use a value in the text instead.
+
 ### Examples
 
 1. Give each public function and public type a short example in a `zig` code block

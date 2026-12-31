@@ -236,6 +236,16 @@ test "powMod, inverseMod and isPrime" {
     }
     try testing.expect(math.isPrime(18_446_744_073_709_551_557)); // the largest u64 prime
     try testing.expect(!math.isPrime(3_215_031_751)); // passes the bases 2, 3, 5 and 7
+
+    // Each passes a part of the Baillie-PSW test: the base 2 round, then the Lucas
+    // test. The last one is the square of the largest `u32` prime.
+    const liars = [_]u64{
+        2047,       3277,                       4033,                      8321,
+        989,        3239,                       5777,                      10877,
+        75_077,     1_194_649,                  3_825_123_056_546_413_051, 341_550_071_728_321,
+        12_327_121, 18_446_744_030_759_878_681,
+    };
+    for (liars) |value| try testing.expect(!math.isPrime(value));
 }
 
 test "Morton codes" {

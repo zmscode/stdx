@@ -19,6 +19,7 @@ const Complex = std.math.Complex(f64);
 
 const stats = @import("stats.zig");
 const linear = @import("linear.zig");
+const prime = @import("prime.zig");
 const geometry = @import("geometry.zig");
 
 pub const Summary = stats.Summary;
@@ -83,6 +84,8 @@ pub const DivisionError = error{
     /// The divisor is 0.
     DivisionByZero,
 };
+
+pub const isPrime = prime.isPrime;
 
 /// Calculates `value * numerator / denominator` for unsigned numbers. The product
 /// in the middle cannot overflow.
@@ -792,65 +795,6 @@ pub fn inverseMod(
     if (remainder[0] != 1) return null;
 
     return @intCast(@mod(factor[0], modulus));
-}
-
-/// Tests if a number is a prime number. The result is exact for each `u64`
-/// (Miller-Rabin with fixed bases).
-///
-/// Returns `true` for a prime number, and `false` for 0, 1 and all other numbers.
-///
-/// ```zig
-/// // Find the first prime that is at least 1000, for a hash table size.
-/// var size: u64 = 1000;
-/// while (!stdx.math.isPrime(size)) size += 1;
-/// std.debug.assert(size == 1009);
-/// ```
-pub fn isPrime(
-    /// The number to test.
-    value: u64,
-) bool {
-    const bases = [_]u64{ 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37 };
-    if (value < 2) return false;
-    for (bases) |base| {
-        if (value % base == 0) return value == base;
-    }
-
-    const twos: u6 = @intCast(@ctz(value - 1));
-    const odd = (value - 1) >> twos;
-    for (bases) |base| {
-        if (!isStrongProbablePrime(value, base, odd, twos)) return false;
-    }
-
-    return true;
-}
-
-/// Does one round of the Miller-Rabin prime test, for `isPrime`. It first writes
-/// `value - 1` as `odd * 2^twos`.
-///
-/// A prime passes for each base. Most other numbers fail, but some pass for some
-/// bases: 221 is 13 * 17, yet it passes for base 174. It fails for base 137. This
-/// is why `isPrime` tries more than one base.
-///
-/// Returns `true` when `value` can be a prime, and `false` when it is certainly not.
-fn isStrongProbablePrime(
-    /// The number to test. It is odd.
-    value: u64,
-    /// The number to test with. Each base is one independent check.
-    base: u64,
-    /// The odd part of `value - 1`.
-    odd: u64,
-    /// How many times 2 divides `value - 1`.
-    twos: u6,
-) bool {
-    var x = powMod(base, odd, value);
-    if (x == 1 or x == value - 1) return true;
-
-    for (1..twos) |_| {
-        x = mulMod(x, x, value);
-        if (x == value - 1) return true;
-    }
-
-    return false;
 }
 
 /// Mixes the bits of two numbers into one number (a Morton code). Positions that
