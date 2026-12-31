@@ -66,7 +66,7 @@ pub fn SlotMap(
 
         /// The storage, which the caller owns.
         slots: []Slot,
-        /// Slots from this index on were never used, and are not initialized.
+        /// Slots from this index on were never used, and are not initialised.
         used_len: u32,
         /// The first slot of the list of free slots, or `no_slot`.
         free_head: u32,

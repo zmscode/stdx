@@ -80,7 +80,7 @@ pub fn init(
 /// buffer, and stays valid until the next call.
 ///
 /// Errors:
-/// - `error.Canceled`: the task was canceled.
+/// - `error.Canceled`: the task was cancelled.
 /// - The read errors of `std.Io.File`, such as `error.InputOutput`.
 pub fn next(
     /// The reader.

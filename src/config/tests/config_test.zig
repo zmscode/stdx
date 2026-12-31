@@ -96,16 +96,16 @@ test "File puts the interface section at the top" {
     try testing.expect(std.mem.indexOf(u8, BothApp.default_text, ".log = ").? > port);
 }
 
-test "the color flag and apply set the colour of the program" {
-    const before = terminal.getColorMode();
-    defer terminal.setColorMode(before);
+test "the colour flag and apply set the colour of the program" {
+    const before = terminal.getColourMode();
+    defer terminal.setColourMode(before);
     var settings: struct { interface: config.Interface = .{} } = .{};
-    const flags: struct { color: ?terminal.ColorMode = null } = .{ .color = .never };
+    const flags: struct { colour: ?terminal.ColourMode = null } = .{ .colour = .never };
 
     config.override(&settings, flags);
     try config.apply(testing.io, .cwd(), settings);
 
-    try testing.expectEqual(.never, terminal.getColorMode());
+    try testing.expectEqual(.never, terminal.getColourMode());
 }
 
 test "a flag named for a section changes its field" {

@@ -7,6 +7,21 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 ### 2027-01-01
 
+#### Changed
+
+- Names use Australian English. These change, so code and `config.zon` files that
+  use the old names must change too:
+  - `ColorMode`, `setColorMode`, `getColorMode`, `BasicColor` and `Color` of
+    `stdx.Io.Terminal` are now `ColourMode`, `setColourMode`, `getColourMode`,
+    `BasicColour` and `Colour`.
+  - `.center` of `draw.Alignment` is now `.centre`.
+  - The setting `interface.color` and the flag `--color` are now
+    `interface.colour` and `--colour`.
+  - `stdx.math.normalize` is now `normalise`, and `.normalize` of
+    `negative_size` is now `.normalise`.
+  - `Rect.center` and `Rect.fromCenter` are now `Rect.centre` and
+    `Rect.fromCentre`.
+
 #### Added
 
 - `stdx.Io.Terminal.draw`: lines with titles, boxes, progress bars, colour

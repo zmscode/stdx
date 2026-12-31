@@ -56,7 +56,7 @@ pub fn SizeClassPool(
         }
 
         /// A block of `size` bytes, from the first class that is large enough.
-        /// The bytes are not initialized.
+        /// The bytes are not initialised.
         ///
         /// ```zig
         /// const message = try messages.create(100);

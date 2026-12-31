@@ -139,7 +139,7 @@ pub fn toEpochDay(
 /// Compares two dates.
 ///
 /// ```zig
-/// // Tell if a license has expired.
+/// // Tell if a licence has expired.
 /// const expires = try stdx.time.Date.init(2024, 4, 28);
 /// const today = try stdx.time.Date.init(2024, 5, 1);
 /// std.debug.assert(today.order(expires) == .gt);

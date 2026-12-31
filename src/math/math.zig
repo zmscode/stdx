@@ -42,7 +42,7 @@ pub const Quaternion = linear.Quaternion;
 pub const dot = linear.dot;
 pub const cross = linear.cross;
 pub const length = linear.length;
-pub const normalize = linear.normalize;
+pub const normalise = linear.normalise;
 
 /// How `mulDiv` rounds a result that is not a whole number.
 ///
@@ -56,7 +56,7 @@ pub const normalize = linear.normalize;
 /// std.debug.assert(try stdx.math.mulDiv(u64, bytes, 1, 4096, .down) == 2);
 /// ```
 pub const Rounding = enum {
-    /// Toward zero.
+    /// Towards zero.
     down,
     /// Away from zero.
     up,
@@ -506,7 +506,7 @@ pub fn smoothstep(
 /// Makes a fixed-point number type: a whole number in which some low bits are a
 /// fraction. The same input gives the same result on each target.
 ///
-/// Returns the type. `mul` and `div` round toward zero. The build fails if `Int` is not
+/// Returns the type. `mul` and `div` round towards zero. The build fails if `Int` is not
 /// signed, or if `fraction_bits` is not less than the bits of `Int` minus 1.
 ///
 /// ```zig
@@ -1009,7 +1009,7 @@ pub fn bisect(
 ///         return 2 * x;
 ///     }
 /// };
-/// // Start with a guess of 1. Each step follows the slope toward zero.
+/// // Start with a guess of 1. Each step follows the slope towards zero.
 /// const root = try stdx.math.newton(@as(f64, 9), curve.value, curve.slope, 1, 1e-12);
 /// std.debug.assert(@abs(root - 3) < 1e-9);
 /// ```

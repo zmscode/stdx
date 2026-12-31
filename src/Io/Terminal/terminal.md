@@ -35,7 +35,7 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 
 ### Colour
 
-- [`setColorMode` and `getColorMode`](terminal.zig): `.auto`, `.always` or
+- [`setColourMode` and `getColourMode`](terminal.zig): `.auto`, `.always` or
   `.never`, for the whole program.
 - [`detectMode`](terminal.zig): the mode of a file, to make a `std.Io.Terminal`.
 
@@ -132,7 +132,7 @@ caller can give its own characters in a `Line`, a `Fill` or a `Spinner`.
 
 Each function that writes takes a `std.Io.Terminal`, which holds its mode. The
 mode of `std` follows `NO_COLOR` and `CLICOLOR_FORCE`. `detectMode` does the
-same, and also obeys `setColorMode`.
+same, and also obeys `setColourMode`.
 
 A terminal without escape codes gets plain text. `copyToClipboard` returns an
 error in its place, because the caller must know that nothing happened.

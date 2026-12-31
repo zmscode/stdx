@@ -33,7 +33,7 @@ Use it when `std.math` is not enough:
 
 ### Graphics
 
-- `Matrix`, `Quaternion`, `dot`, `cross`, `length`, `normalize`: vectors and turns.
+- `Matrix`, `Quaternion`, `dot`, `cross`, `length`, `normalise`: vectors and turns.
 - `Geometry`: points, sizes and rectangles.
 
 ## Example

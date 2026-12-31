@@ -63,7 +63,7 @@ pub const Edges = enum {
 ///
 /// ```zig
 /// // A user drags a selection up and to the left, so the width and height are negative.
-/// const ui = stdx.math.Geometry(i32, .{ .negative_size = .normalize });
+/// const ui = stdx.math.Geometry(i32, .{ .negative_size = .normalise });
 /// const selection = ui.rect(100, 80, -40, -30);
 /// // The rectangle extends the other way, and its size is positive.
 /// std.debug.assert(selection.eql(ui.rect(60, 50, 40, 30)));
@@ -72,7 +72,7 @@ pub const NegativeSize = enum {
     /// A negative size is a bug.
     assert,
     /// The rectangle extends the other way from the origin.
-    normalize,
+    normalise,
 };
 
 /// The settings of a `Geometry`.
@@ -182,10 +182,10 @@ pub fn Geometry(
         /// A width and a height. They are not negative.
         ///
         /// ```zig
-        /// // Give a window its first size, and center it on the screen.
+        /// // Give a window its first size, and centre it on the screen.
         /// const ui = stdx.math.Geometry(i32, .{});
         /// const size: ui.Size = .{ .width = 640, .height = 480 };
-        /// const window: ui.Rect = .fromCenter(.{ .x = 960, .y = 540 }, size);
+        /// const window: ui.Rect = .fromCentre(.{ .x = 960, .y = 540 }, size);
         /// std.debug.assert(window.left() == 640 and window.top() == 300);
         /// ```
         pub const Size = struct {
@@ -265,7 +265,7 @@ pub fn Geometry(
 
             /// Makes a rectangle from its origin and size, and returns it.
             ///
-            /// With `.normalize`, a negative width or height extends the rectangle the other way.
+            /// With `.normalise`, a negative width or height extends the rectangle the other way.
             ///
             /// Stops the program if `negative_size` is `.assert` and the width or the height is
             /// less than 0 or NaN.
@@ -294,7 +294,7 @@ pub fn Geometry(
 
                         return make(x, y, width, height);
                     },
-                    .normalize => return fromCorners(
+                    .normalise => return fromCorners(
                         .{ .x = x, .y = y },
                         .{ .x = x + width, .y = y + height },
                     ),
@@ -326,27 +326,27 @@ pub fn Geometry(
 
             /// Returns the rectangle of a given size around a point. A negative size does
             /// what it does in `init`: it stops the program if `negative_size` is
-            /// `.assert`, and counts as positive if it is `.normalize`.
+            /// `.assert`, and counts as positive if it is `.normalise`.
             ///
             /// ```zig
             /// // Put a dialog in the middle of a window of 800 by 600.
             /// const ui = stdx.math.Geometry(i32, .{});
             /// const window = ui.rect(0, 0, 800, 600);
-            /// // Use the center of the window as the center of the dialog.
+            /// // Use the centre of the window as the centre of the dialog.
             /// const size: ui.Size = .{ .width = 300, .height = 200 };
-            /// const dialog: ui.Rect = .fromCenter(window.center(), size);
+            /// const dialog: ui.Rect = .fromCentre(window.centre(), size);
             /// std.debug.assert(dialog.eql(ui.rect(250, 200, 300, 200)));
             /// ```
-            pub fn fromCenter(
-                /// The center.
+            pub fn fromCentre(
+                /// The centre.
                 middle: Point,
                 /// The width and height.
                 size: Size,
             ) Rect {
-                // Before the halves, so that the sign has no effect on the center.
+                // Before the halves, so that the sign has no effect on the centre.
                 const used: Size = switch (options.negative_size) {
                     .assert => size,
-                    .normalize => .{
+                    .normalise => .{
                         .width = @max(size.width, -size.width),
                         .height = @max(size.height, -size.height),
                     },
@@ -454,7 +454,7 @@ pub fn Geometry(
             /// const ui = stdx.math.Geometry(i32, .{});
             /// const window = ui.rect(100, 100, 400, 300);
             /// const size: ui.Size = .{ .width = 8, .height = 8 };
-            /// const handle: ui.Rect = .fromCenter(window.bottomRight(), size);
+            /// const handle: ui.Rect = .fromCentre(window.bottomRight(), size);
             /// std.debug.assert(handle.eql(ui.rect(496, 396, 8, 8)));
             /// ```
             pub fn bottomRight(
@@ -464,17 +464,17 @@ pub fn Geometry(
                 return .{ .x = r.right(), .y = r.bottom() };
             }
 
-            /// Returns the center. For whole numbers, an odd size rounds toward the origin.
+            /// Returns the centre. For whole numbers, an odd size rounds towards the origin.
             ///
             /// ```zig
             /// // A UI test must click in the middle of a button.
             /// const ui = stdx.math.Geometry(i32, .{});
             /// const button = ui.rect(10, 10, 81, 25);
-            /// const click = button.center();
-            /// // The sizes are odd, so the result rounds toward the origin.
+            /// const click = button.centre();
+            /// // The sizes are odd, so the result rounds towards the origin.
             /// std.debug.assert(click.x == 50 and click.y == 22);
             /// ```
-            pub fn center(
+            pub fn centre(
                 /// The rectangle.
                 r: Rect,
             ) Point {
@@ -502,7 +502,7 @@ pub fn Geometry(
                 return .{ .origin = r.origin.offset(dx, dy), .size = r.size };
             }
 
-            /// Moves each edge in by `amount`, around the same center.
+            /// Moves each edge in by `amount`, around the same centre.
             ///
             /// Returns the new rectangle. A size does not go below 0.
             ///
@@ -523,7 +523,7 @@ pub fn Geometry(
                 const width = @max(r.size.width - 2 * amount, 0);
                 const height = @max(r.size.height - 2 * amount, 0);
 
-                return fromCenter(r.center(), .{ .width = width, .height = height });
+                return fromCentre(r.centre(), .{ .width = width, .height = height });
             }
 
             /// Returns `true` if the point is in the rectangle. `edges` decides if the far
@@ -704,7 +704,7 @@ pub fn Geometry(
             };
         }
 
-        /// Divides by 2. A whole number rounds toward zero, so the half of 5 is 2.
+        /// Divides by 2. A whole number rounds towards zero, so the half of 5 is 2.
         ///
         /// Returns the half.
         fn half(

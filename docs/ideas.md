@@ -62,7 +62,7 @@
         - [ ] handle comptime ints/floats and isize/usize easily as well
         - [ ] ignore down or upcasting concerns
 - [ ] add an easy conversion between signedness (e.g. u64 -> i64)
-    - [ ] possibility for `config.zon` math rules
+    - [ ] possibility for `config.zon` maths rules
 - [ ] (?) possibly add concrete types for the following:
     - [ ] Percent
     - [ ] Probability
@@ -78,7 +78,7 @@
     - [ ] allow negative numbers
     - [ ] allow zero
     - [ ] allow infinite
-    - [ ] normalized
+    - [ ] normalised
     - [ ] allow floats
     - [ ] allowed rounding
     - [ ] ...

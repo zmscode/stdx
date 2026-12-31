@@ -56,7 +56,7 @@ test "writeRule places the title" {
 
     try draw.writeRule(out, 12, .{});
     try draw.writeRule(out, 12, .{ .title = "ab" });
-    try draw.writeRule(out, 12, .{ .title = "ab", .alignment = .center });
+    try draw.writeRule(out, 12, .{ .title = "ab", .alignment = .centre });
     try draw.writeRule(out, 12, .{ .title = "ab", .alignment = .right, .line = .ascii });
     try draw.writeRule(out, 8, .{ .title = "abcdefgh" });
     try draw.writeRule(out, 4, .{ .title = "ab" });

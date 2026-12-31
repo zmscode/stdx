@@ -14,7 +14,7 @@ The settings of a program, in a `config.zon` file that a person can edit.
   `writeDefault`, `load` and `expectTemplate`.
 - A chunk is a section that `stdx` owns: `stdx.log.Settings` and `Interface`.
   `File` adds its text to a new file.
-- `Interface` is the `interface` section, with `color`: `.auto`, `.always` or
+- `Interface` is the `interface` section, with `colour`: `.auto`, `.always` or
   `.never`. It is at the top of a new file.
 - `override` puts the flags that the user gave on top of the settings.
 - `show` writes the settings in use.
@@ -44,8 +44,8 @@ const Args = struct {
     port: ?u16 = null,
     // `--log-level` changes `log.level`.
     log_level: ?std.log.Level = null,
-    // `--color` changes `interface.color`.
-    color: ?stdx.Io.Terminal.ColorMode = null,
+    // `--colour` changes `interface.colour`.
+    colour: ?stdx.Io.Terminal.ColourMode = null,
     // Makes a new file.
     init: bool = false,
     // Shows the settings in use.

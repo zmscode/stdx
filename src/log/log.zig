@@ -341,7 +341,7 @@ fn write(
 /// Returns the terminal mode of stderr when the program selected a colour mode,
 /// or `null` to keep the one of `std`.
 fn forcedMode() ?Io.Terminal.Mode {
-    if (terminal_module.getColorMode() == .auto) return null;
+    if (terminal_module.getColourMode() == .auto) return null;
 
     const io = std.Options.debug_io;
     const previous = io.swapCancelProtection(.blocked);

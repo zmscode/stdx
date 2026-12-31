@@ -335,7 +335,7 @@ test "vectors and Quaternion" {
 
     try testing.expectEqual(Vec3{ 0, 0, 1 }, math.cross(f64, x, y));
     try testing.expectEqual(5, math.length(Vec3{ 3, 4, 0 }));
-    try testing.expectEqual(null, math.normalize(Vec3{ 0, 0, 0 }));
+    try testing.expectEqual(null, math.normalise(Vec3{ 0, 0, 0 }));
 
     const quarter: Q = .fromAxisAngle(.{ 0, 0, 2 }, std.math.pi / 2.0);
     try testing.expect(math.length(quarter.rotate(x) - y) < 1e-12);
@@ -373,7 +373,7 @@ test "Geometry edges option decides if a border is inside" {
     try testing.expect(!closed.rect(0, 0, 10, 10).intersects(closed.rect(11, 0, 5, 5)));
 }
 
-test "Geometry intersection, union, inset and center" {
+test "Geometry intersection, union, inset and centre" {
     const ui = math.Geometry(i32, .{});
     const a = ui.rect(0, 0, 10, 10);
     const b = ui.rect(5, 6, 10, 10);
@@ -386,13 +386,13 @@ test "Geometry intersection, union, inset and center" {
     try testing.expectEqual(ui.rect(-1, -1, 12, 12), a.inset(-1));
     try testing.expectEqual(ui.rect(5, 5, 0, 0), a.inset(20));
     try testing.expectEqual(ui.rect(3, -1, 10, 10), a.offset(3, -1));
-    try testing.expectEqual(ui.Point{ .x = 2, .y = 2 }, ui.rect(0, 0, 5, 5).center());
-    try testing.expectEqual(a, ui.Rect.fromCenter(a.center(), a.size));
+    try testing.expectEqual(ui.Point{ .x = 2, .y = 2 }, ui.rect(0, 0, 5, 5).centre());
+    try testing.expectEqual(a, ui.Rect.fromCentre(a.centre(), a.size));
     try testing.expectEqual(100, a.size.area());
 }
 
 test "Geometry negative_size and tolerance options" {
-    const ui = math.Geometry(f64, .{ .negative_size = .normalize, .tolerance = 0.01 });
+    const ui = math.Geometry(f64, .{ .negative_size = .normalise, .tolerance = 0.01 });
 
     try testing.expectEqual(ui.rect(2, 3, 8, 7), ui.rect(10, 10, -8, -7));
     try testing.expect(ui.rect(0, 0, 1, 1).eql(ui.rect(0.005, 0, 1, 0.995)));
@@ -940,10 +940,10 @@ test "length example" {
     try std.testing.expectEqual(5, math.length(@Vector(2, f32){ 3, 4 }));
 }
 
-test "normalize example" {
-    const up = math.normalize(@Vector(2, f32){ 0, 9 }).?;
+test "normalise example" {
+    const up = math.normalise(@Vector(2, f32){ 0, 9 }).?;
     try std.testing.expectEqual(@Vector(2, f32){ 0, 1 }, up);
-    try std.testing.expectEqual(null, math.normalize(@Vector(2, f32){ 0, 0 }));
+    try std.testing.expectEqual(null, math.normalise(@Vector(2, f32){ 0, 0 }));
 }
 
 test "Quaternion.fromAxisAngle example" {
@@ -1018,9 +1018,9 @@ test "Geometry.Rect.fromCorners example" {
     try std.testing.expectEqual(ui.rect(1, 2, 4, 3), r);
 }
 
-test "Geometry.Rect.fromCenter example" {
+test "Geometry.Rect.fromCentre example" {
     const ui = math.Geometry(i32, .{});
-    const r: ui.Rect = .fromCenter(.{ .x = 5, .y = 5 }, .{ .width = 4, .height = 2 });
+    const r: ui.Rect = .fromCentre(.{ .x = 5, .y = 5 }, .{ .width = 4, .height = 2 });
     try std.testing.expectEqual(ui.rect(3, 4, 4, 2), r);
 }
 
@@ -1054,9 +1054,9 @@ test "Geometry.Rect.bottomRight example" {
     try std.testing.expectEqual(ui.Point{ .x = 4, .y = 6 }, ui.rect(1, 2, 3, 4).bottomRight());
 }
 
-test "Geometry.Rect.center example" {
+test "Geometry.Rect.centre example" {
     const ui = math.Geometry(i32, .{});
-    try std.testing.expectEqual(ui.Point{ .x = 2, .y = 2 }, ui.rect(0, 0, 5, 5).center());
+    try std.testing.expectEqual(ui.Point{ .x = 2, .y = 2 }, ui.rect(0, 0, 5, 5).centre());
 }
 
 test "Geometry.Rect.offset example" {
@@ -1139,10 +1139,10 @@ test "merge into an empty Summary keeps a huge value finite" {
     try testing.expectEqual(0, total.variance().?);
 }
 
-test "fromCenter treats a negative size as init does" {
-    const ui = math.Geometry(i32, .{ .negative_size = .normalize });
-    const flipped: ui.Rect = .fromCenter(.{ .x = 0, .y = 0 }, .{ .width = -5, .height = -4 });
-    const plain: ui.Rect = .fromCenter(.{ .x = 0, .y = 0 }, .{ .width = 5, .height = 4 });
+test "fromCentre treats a negative size as init does" {
+    const ui = math.Geometry(i32, .{ .negative_size = .normalise });
+    const flipped: ui.Rect = .fromCentre(.{ .x = 0, .y = 0 }, .{ .width = -5, .height = -4 });
+    const plain: ui.Rect = .fromCentre(.{ .x = 0, .y = 0 }, .{ .width = 5, .height = 4 });
 
     try testing.expect(flipped.eql(plain));
 }

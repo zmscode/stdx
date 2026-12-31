@@ -47,7 +47,7 @@ var previous: if (has_signal) std.posix.Sigaction else void = undefined;
 ///
 /// Errors:
 /// - `error.AlreadyInstalled`: a watcher is there already.
-/// - `error.Canceled`: the task was canceled.
+/// - `error.Canceled`: the task was cancelled.
 pub fn install(
     /// Does the requests.
     io: Io,
@@ -94,7 +94,7 @@ pub fn uninstall(
 /// Returns `true` one time for one or more changes.
 ///
 /// Errors:
-/// - `error.Canceled`: the task was canceled.
+/// - `error.Canceled`: the task was cancelled.
 pub fn changed(
     /// The watcher.
     watcher: *ResizeWatcher,

@@ -37,15 +37,15 @@ const terminal = @import("../Io/Terminal/terminal.zig");
 /// ```
 ///
 /// A program cannot change these defaults. To force a value, call the function of
-/// its module after `apply`, such as `stdx.Io.Terminal.setColorMode`.
+/// its module after `apply`, such as `stdx.Io.Terminal.setColourMode`.
 pub const Interface = struct {
     /// If the output has colour.
-    color: terminal.ColorMode = .auto,
+    colour: terminal.ColourMode = .auto,
 
     /// The lines of this section in a new config file.
     pub const template =
         \\// Colour in the output: .auto, .always or .never.
-        \\// .color = .auto,
+        \\// .colour = .auto,
         \\
     ;
 
@@ -318,7 +318,7 @@ fn expectShown(
 ///
 /// It finds a chunk by its type, not its name. A type with no chunk of `stdx`, or
 /// with two of one type, stops the build. For the effects, see
-/// `stdx.log.Settings.apply` and `stdx.Io.Terminal.setColorMode`. An error
+/// `stdx.log.Settings.apply` and `stdx.Io.Terminal.setColourMode`. An error
 /// changes nothing.
 ///
 /// Errors: see `stdx.log.Settings.ApplyError`.
@@ -338,7 +338,7 @@ pub fn apply(
 
     // The log first, because only it can fail.
     if (log_name) |name| try @field(settings, name).apply(io, dir);
-    if (interface_name) |name| terminal.setColorMode(@field(settings, name).color);
+    if (interface_name) |name| terminal.setColourMode(@field(settings, name).colour);
 }
 
 /// Returns the name of the field of `T` with the type `Chunk`, or `null`. Stops
@@ -372,7 +372,7 @@ fn chunkName(
 /// ```
 ///
 /// A flag changes the setting of the same name when its value is not null. A flag
-/// `<section>_<field>` changes that field of that section. The flag `color` also
+/// `<section>_<field>` changes that field of that section. The flag `colour` also
 /// changes the colour of an `Interface`. Other flags have no effect here. A flag for a setting must be optional, or the build stops: a
 /// default would hide the value of the file. A name that fits two settings also
 /// stops the build. Strings are not copied, so the flags must live as long as the
@@ -428,9 +428,9 @@ fn targetOf(
             if (@typeInfo(Section) != .@"struct") continue;
 
             for (@typeInfo(Section).@"struct".field_names) |field| {
-                const is_color = Section == Interface and std.mem.eql(u8, name, "color") and
-                    std.mem.eql(u8, field, "color");
-                if (!is_color and !std.mem.eql(u8, name, section ++ "_" ++ field)) continue;
+                const is_colour = Section == Interface and std.mem.eql(u8, name, "colour") and
+                    std.mem.eql(u8, field, "colour");
+                if (!is_colour and !std.mem.eql(u8, name, section ++ "_" ++ field)) continue;
                 if (found != null) @compileError("config: the flag '" ++ name ++ "' fits two settings");
                 found = .{ .section = section, .field = field };
             }

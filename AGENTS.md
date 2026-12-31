@@ -11,6 +11,23 @@ beside it. Use `jj` commands for status, diffs and commits.
 - After each commit, move the `main` bookmark to it, because `jj commit` does
   not move it: `jj bookmark set main -r @-`.
 
+## Spelling
+
+Write Australian English everywhere: names in the code, comments, documentation,
+the changelog and commit messages. For example:
+
+- `colour`, `behaviour`, `neighbour`, not `color`, `behavior`, `neighbor`
+- `centre`, `metre`, `grey`, not `center`, `meter` (the unit), `gray`
+- `normalise`, `initialise`, `cancelled`, not `normalize`, `initialize`, `canceled`
+- `licence` (noun), `maths` (in prose), `towards`, not `license`, `math`, `toward`
+
+Public names follow this rule too, such as `ColourMode` and `Rect.fromCentre`.
+
+Keep the spelling of a name that we do not own. For example: `std.math` and
+`stdx.math`, `setColor`, `SetColorError`, `error.Canceled`, `serialize`,
+`.optimize`, `NO_COLOR`, `CLICOLOR_FORCE`, the `LICENSE` file and the text of a
+licence from another project.
+
 ## Changelog
 
 [CHANGELOG.md](CHANGELOG.md) records each change that a user of `stdx` or a

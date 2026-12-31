@@ -74,7 +74,7 @@ toolsx docs --port=8000 --no-open-browser
 
 The code follows the [style guide](docs/style.md).
 
-## License
+## Licence
 
 MIT. See [LICENSE](LICENSE). Some parts are adapted from other code: see
 [THIRD_PARTY.md](THIRD_PARTY.md).

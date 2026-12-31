@@ -34,7 +34,7 @@ pub const sequence_len_max = input_parser.sequence_len_max;
 
 /// One of the 16 colours that each colour terminal has. The user selects how each
 /// one looks.
-pub const BasicColor = enum(u8) {
+pub const BasicColour = enum(u8) {
     /// Black.
     black,
     /// Red.
@@ -51,7 +51,7 @@ pub const BasicColor = enum(u8) {
     cyan,
     /// White.
     white,
-    /// Gray.
+    /// Grey.
     bright_black,
     /// Light red.
     bright_red,
@@ -80,11 +80,11 @@ pub const Rgb = struct {
 };
 
 /// The colour of text, or of the space behind it.
-pub const Color = union(enum) {
+pub const Colour = union(enum) {
     /// The colour that the terminal uses without a style.
     default,
     /// One of 16 colours.
-    basic: BasicColor,
+    basic: BasicColour,
     /// A number in the table of 256 colours. Some old terminals do not have it.
     indexed: u8,
     /// A 24-bit colour. Some terminals do not have it.
@@ -94,9 +94,9 @@ pub const Color = union(enum) {
 /// How text looks. The default changes nothing.
 pub const Style = struct {
     /// The colour of the text.
-    foreground: Color = .default,
+    foreground: Colour = .default,
     /// The colour behind the text.
-    background: Color = .default,
+    background: Colour = .default,
     /// Heavy letters.
     bold: bool = false,
     /// Faint letters.
@@ -153,7 +153,7 @@ pub const Area = enum {
 };
 
 /// If the output of a program has colour.
-pub const ColorMode = enum(u8) {
+pub const ColourMode = enum(u8) {
     /// Colour on a terminal. `NO_COLOR` and `CLICOLOR_FORCE` change that.
     auto,
     /// Colour, also in a pipe or a file, and with `NO_COLOR`.
@@ -162,8 +162,8 @@ pub const ColorMode = enum(u8) {
     never,
 };
 
-/// What `setColorMode` set last.
-var color_mode: std.atomic.Value(ColorMode) = .init(.auto);
+/// What `setColourMode` set last.
+var colour_mode: std.atomic.Value(ColourMode) = .init(.auto);
 
 /// Selects the colour of the whole program. It works from any thread.
 ///
@@ -171,26 +171,26 @@ var color_mode: std.atomic.Value(ColorMode) = .init(.auto);
 /// panic trace, or a `std.Io.Terminal` that the program makes itself.
 ///
 /// ```zig
-/// // The user gave `--color=never`.
-/// stdx.Io.Terminal.setColorMode(.never);
+/// // The user gave `--colour=never`.
+/// stdx.Io.Terminal.setColourMode(.never);
 /// ```
-pub fn setColorMode(
+pub fn setColourMode(
     /// The new mode.
-    mode: ColorMode,
+    mode: ColourMode,
 ) void {
-    color_mode.store(mode, .monotonic);
+    colour_mode.store(mode, .monotonic);
 }
 
-/// Gives the mode that `setColorMode` set last.
+/// Gives the mode that `setColourMode` set last.
 ///
 /// ```zig
-/// const before = stdx.Io.Terminal.getColorMode();
-/// defer stdx.Io.Terminal.setColorMode(before);
+/// const before = stdx.Io.Terminal.getColourMode();
+/// defer stdx.Io.Terminal.setColourMode(before);
 /// ```
 ///
 /// Returns the mode of the program. It starts at `.auto`.
-pub fn getColorMode() ColorMode {
-    return color_mode.load(.monotonic);
+pub fn getColourMode() ColourMode {
+    return colour_mode.load(.monotonic);
 }
 
 /// Tells how to write colour to `file`, with the mode of the program. Use it to
@@ -218,7 +218,7 @@ pub fn detectMode(
     /// The file that gets the text.
     file: Io.File,
 ) Io.Cancelable!Io.Terminal.Mode {
-    const preference = getColorMode();
+    const preference = getColourMode();
     if (preference == .never) return .no_color;
 
     // The first lock on stderr reads `NO_COLOR` and `CLICOLOR_FORCE`.
@@ -298,21 +298,21 @@ fn writeStyleCode(
     if (style.italic) try out.writeAll(";3");
     if (style.underline) try out.writeAll(";4");
     if (style.strikethrough) try out.writeAll(";9");
-    try writeColorCode(out, style.foreground, 30);
-    try writeColorCode(out, style.background, 40);
+    try writeColourCode(out, style.foreground, 30);
+    try writeColourCode(out, style.background, 40);
     try out.writeByte('m');
 }
 
 /// Writes the part of an escape code that sets one colour.
-fn writeColorCode(
+fn writeColourCode(
     /// Gets the part.
     out: *Io.Writer,
     /// The colour.
-    color: Color,
+    colour: Colour,
     /// 30 for the foreground, 40 for the background.
     base: u8,
 ) Io.Writer.Error!void {
-    switch (color) {
+    switch (colour) {
         .default => {},
         .basic => |basic| {
             const number: u8 = @backingInt(basic);
@@ -665,7 +665,7 @@ fn writeControl(terminal: Io.Terminal, code: []const u8) Io.Writer.Error!void {
 /// Returns the size of the window, or `fallback`.
 ///
 /// Errors:
-/// - `error.Canceled`: the task was canceled.
+/// - `error.Canceled`: the task was cancelled.
 pub fn windowSizeOr(
     /// Does the request.
     io: Io,
@@ -688,7 +688,7 @@ pub fn windowSizeOr(
 /// Returns `null` when `file` is not a terminal, or the system gives no size.
 ///
 /// Errors:
-/// - `error.Canceled`: the task was canceled.
+/// - `error.Canceled`: the task was cancelled.
 pub fn windowSize(
     /// Does the request.
     io: Io,

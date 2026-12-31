@@ -25,16 +25,16 @@ fn expectStyled(style: terminal.Style, expected: []const u8) !void {
 }
 
 test "detectMode follows the colour mode of the program" {
-    const before = terminal.getColorMode();
-    defer terminal.setColorMode(before);
+    const before = terminal.getColourMode();
+    defer terminal.setColourMode(before);
     var tmp_dir = testing.tmpDir(.{});
     defer tmp_dir.cleanup();
     const file = try tmp_dir.dir.createFile(testing.io, "out", .{});
     defer file.close(testing.io);
 
-    terminal.setColorMode(.never);
+    terminal.setColourMode(.never);
     try testing.expectEqual(.no_color, try terminal.detectMode(testing.io, file));
-    terminal.setColorMode(.always);
+    terminal.setColourMode(.always);
     try testing.expectEqual(.escape_codes, try terminal.detectMode(testing.io, file));
 }
 

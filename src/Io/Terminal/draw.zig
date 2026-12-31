@@ -145,7 +145,7 @@ pub const Alignment = enum {
     /// At the start.
     left,
     /// In the middle. An odd spare cell goes to the right.
-    center,
+    centre,
     /// At the end.
     right,
 };
@@ -159,7 +159,7 @@ pub const Gradient = struct {
     ///
     /// ```zig
     /// const fire: draw.Gradient = .{ .stops = &.{ .{ .r = 255, .g = 0, .b = 0 }, .{ .r = 255, .g = 220, .b = 0 } } };
-    /// const color = fire.at(5, 11); // half of the way
+    /// const colour = fire.at(5, 11); // half of the way
     /// ```
     ///
     /// Returns the first stop for cell 0 and the last stop for the last cell.
@@ -399,7 +399,7 @@ fn writeEdge(terminal: Io.Terminal, width: usize, edge: Edge) Error!void {
         const spare = room - title_width;
         const before: usize = switch (edge.alignment) {
             .left => 0,
-            .center => spare / 2,
+            .centre => spare / 2,
             .right => spare,
         };
         try writeRepeated(terminal, edge.fill, before + 1, edge.style);
@@ -526,7 +526,7 @@ pub const Box = struct {
         const spare = room - @min(textWidth(text), room);
         const before: usize = switch (box.alignment) {
             .left => 0,
-            .center => spare / 2,
+            .centre => spare / 2,
             .right => spare,
         };
 
@@ -765,12 +765,12 @@ pub fn writeGradient(
     const width = textWidth(text);
     var cell: usize = 0;
     var index: usize = 0;
-    var colored = style;
+    var coloured = style;
     while (index < text.len) {
         const glyph = nextGlyph(text[index..]);
         // A combining mark has the colour of the character before it.
-        if (glyph.width > 0) colored.foreground = .{ .rgb = gradient.at(cell, width) };
-        try terminal_module.writeStyled(terminal, colored, glyph.bytes);
+        if (glyph.width > 0) coloured.foreground = .{ .rgb = gradient.at(cell, width) };
+        try terminal_module.writeStyled(terminal, coloured, glyph.bytes);
         cell += glyph.width;
         index += glyph.len;
     }

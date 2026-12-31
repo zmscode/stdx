@@ -5,7 +5,7 @@
 //!
 //! The main declarations:
 //! - `Matrix`: a matrix. You give its size at compile time.
-//! - `dot`, `cross`, `length`, `normalize`: operations on vectors.
+//! - `dot`, `cross`, `length`, `normalise`: operations on vectors.
 //! - `Quaternion`: a rotation in 3D.
 //!
 //! ```zig
@@ -46,13 +46,13 @@ pub fn Matrix(
         /// The type of one row.
         ///
         /// ```zig
-        /// // Make a gray value from a color. A 1 by 3 matrix holds one weight for each channel.
+        /// // Make a grey value from a colour. A 1 by 3 matrix holds one weight for each channel.
         /// const Weights = stdx.math.Matrix(f32, 1, 3);
         /// // A `Row` has one item for each column, so it can hold the red, green and blue values.
-        /// const color: Weights.Row = .{ 100, 200, 40 };
+        /// const colour: Weights.Row = .{ 100, 200, 40 };
         /// const weights: Weights = .fromRows(.{.{ 0.25, 0.5, 0.25 }});
-        /// const gray = weights.apply(color)[0];
-        /// std.debug.assert(gray == 135);
+        /// const grey = weights.apply(colour)[0];
+        /// std.debug.assert(grey == 135);
         /// ```
         pub const Row = @Vector(columns, T);
         /// The type of one column.
@@ -171,13 +171,13 @@ pub fn Matrix(
         /// Multiplies each value by one number. Returns the new matrix.
         ///
         /// ```zig
-        /// // Convert a table of sizes from meters to centimeters.
+        /// // Convert a table of sizes from metres to centimetres.
         /// const Sizes = stdx.math.Matrix(f64, 2, 2);
-        /// const meters: Sizes = .fromRows(.{ .{ 2, 0.5 }, .{ 1.5, 3 } });
+        /// const metres: Sizes = .fromRows(.{ .{ 2, 0.5 }, .{ 1.5, 3 } });
         /// // One call changes each value.
-        /// const centimeters = meters.scale(100);
-        /// std.debug.assert(centimeters.data[0][1] == 50);
-        /// std.debug.assert(centimeters.data[1][0] == 150);
+        /// const centimetres = metres.scale(100);
+        /// std.debug.assert(centimetres.data[0][1] == 50);
+        /// std.debug.assert(centimetres.data[1][0] == 150);
         /// ```
         pub fn scale(
             /// The matrix.
@@ -479,16 +479,16 @@ pub fn length(
 /// vector.
 ///
 /// ```zig
-/// // Move 10 units toward a target, however far away it is.
+/// // Move 10 units towards a target, however far away it is.
 /// const way: @Vector(2, f32) = .{ 30, 40 };
-/// // `normalize` keeps the direction and makes the length 1.
-/// const direction = stdx.math.normalize(way).?;
+/// // `normalise` keeps the direction and makes the length 1.
+/// const direction = stdx.math.normalise(way).?;
 /// const step = direction * @as(@Vector(2, f32), @splat(10));
 /// std.debug.assert(@abs(step[0] - 6) < 1e-5 and @abs(step[1] - 8) < 1e-5);
 /// // A zero vector has no direction.
-/// std.debug.assert(stdx.math.normalize(@Vector(2, f32){ 0, 0 }) == null);
+/// std.debug.assert(stdx.math.normalise(@Vector(2, f32){ 0, 0 }) == null);
 /// ```
-pub fn normalize(
+pub fn normalise(
     /// A `@Vector` of floats.
     vector: anytype,
 ) ?@TypeOf(vector) {
@@ -546,7 +546,7 @@ pub fn Quaternion(
             /// The angle in radians.
             radians: T,
         ) Self {
-            const found = normalize(axis);
+            const found = normalise(axis);
             debug.assert(found != null, "the axis of a rotation is zero", .{});
             const unit = found.?;
             const part = unit * @as(Vec3, @splat(@sin(radians / 2)));

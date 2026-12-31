@@ -104,7 +104,7 @@ pub fn disable(
         .windows => {
             windows_console.setOutputCodePage(raw.saved.output_code_page);
             var request = windows.CONSOLE.USER_IO.SET_MODE(raw.saved.mode);
-            // Only a canceled task fails here, and the caller cannot repair it.
+            // Only a cancelled task fails here, and the caller cannot repair it.
             _ = request.operate(io, raw.file) catch {};
         },
         .wasi => {},
