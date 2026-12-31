@@ -12,10 +12,14 @@
 //! - `LinearFit`: the line through a set of points.
 //!
 //! ```zig
-//! var summary: stdx.math.Summary = .{};
-//! summary.add(12.5);
-//! summary.add(13.5);
-//! const mean = summary.mean; // 13
+//! // Report how long requests take, one request at a time.
+//! var latency: stdx.math.Summary = .{};
+//! // Each time is in milliseconds. The summary does not keep the values.
+//! for ([_]f64{ 12, 18, 15 }) |ms| latency.add(ms);
+//! // Read the fields at any time.
+//! std.debug.assert(latency.count == 3);
+//! std.debug.assert(latency.mean == 15);
+//! std.debug.assert(latency.max == 18);
 //! ```
 //!
 //! Limits: no type allocates, and no type has a lock. Give each thread its own
@@ -44,18 +48,23 @@ pub const Summary = struct {
     /// The sum of the squares of the distances from the mean. `variance` uses it.
     squares: f64 = 0,
 
-    /// Adds one value. Returns nothing.
+    /// Adds one value. Stops the program if `value` is not finite.
     ///
     /// ```zig
-    /// var summary: stdx.math.Summary = .{};
-    /// summary.add(2);
-    /// summary.add(6);
-    /// const result = summary.mean; // 4
+    /// // Find the average size of uploaded files, without a list of the sizes.
+    /// var sizes: stdx.math.Summary = .{};
+    /// // Add each size in KiB when the upload ends.
+    /// sizes.add(40);
+    /// sizes.add(100);
+    /// sizes.add(10);
+    /// // The range and the mean are ready after each step.
+    /// std.debug.assert(sizes.min == 10 and sizes.max == 100);
+    /// std.debug.assert(sizes.mean == 50);
     /// ```
     pub fn add(
         /// The summary to change.
         summary: *Summary,
-        /// The value. It must be finite, or the program stops.
+        /// The value. It must be finite.
         value: f64,
     ) void {
         debug.assert(std.math.isFinite(value), "value is {d}, not finite", .{value});
@@ -70,15 +79,18 @@ pub const Summary = struct {
     }
 
     /// Adds all the values of another summary, for example from a different thread.
-    /// Returns nothing.
     ///
     /// ```zig
-    /// var all: stdx.math.Summary = .{};
-    /// var part: stdx.math.Summary = .{};
-    /// part.add(1);
-    /// part.add(3);
-    /// all.merge(part);
-    /// const result = all.count; // 2
+    /// // Two threads measure queries. Each thread has its own summary.
+    /// var first: stdx.math.Summary = .{};
+    /// var second: stdx.math.Summary = .{};
+    /// first.add(2);
+    /// second.add(4);
+    /// second.add(9);
+    /// // After the threads stop, merge the second summary into the first.
+    /// first.merge(second);
+    /// // The result is the same as for one summary with all the values.
+    /// std.debug.assert(first.count == 3 and first.mean == 5);
     /// ```
     pub fn merge(
         /// The summary to change.
@@ -104,11 +116,18 @@ pub const Summary = struct {
     /// Returns the variance, or `null` for fewer than 2 values.
     ///
     /// ```zig
-    /// var summary: stdx.math.Summary = .{};
-    /// _ = summary.variance(); // null
-    /// summary.add(1);
-    /// summary.add(3);
-    /// _ = summary.variance().?; // 2
+    /// // Compare how steady two disks are. A larger variance shows less steady times.
+    /// var steady: stdx.math.Summary = .{};
+    /// var erratic: stdx.math.Summary = .{};
+    /// for ([_]f64{ 9, 10, 11 }) |ms| steady.add(ms);
+    /// for ([_]f64{ 1, 10, 19 }) |ms| erratic.add(ms);
+    /// // Both means are 10, but the spreads are different.
+    /// std.debug.assert(steady.variance().? == 1);
+    /// std.debug.assert(erratic.variance().? == 81);
+    /// // One value has no spread, so the result is `null`.
+    /// var single: stdx.math.Summary = .{};
+    /// single.add(10);
+    /// std.debug.assert(single.variance() == null);
     /// ```
     pub fn variance(
         /// The summary to read.
@@ -125,9 +144,12 @@ pub const Summary = struct {
     /// Returns the deviation, or `null` for fewer than 2 values.
     ///
     /// ```zig
-    /// var summary: stdx.math.Summary = .{};
-    /// for ([_]f64{ 2, 4, 6 }) |value| summary.add(value);
-    /// const result = summary.deviation().?; // 2
+    /// // Find a time limit that is well above the usual response time.
+    /// var response: stdx.math.Summary = .{};
+    /// for ([_]f64{ 20, 30, 40 }) |ms| response.add(ms);
+    /// // The deviation is in milliseconds, so you can add it to the mean.
+    /// const limit = response.mean + 3 * response.deviation().?;
+    /// std.debug.assert(limit == 60);
     /// ```
     pub fn deviation(
         /// The summary to read.
@@ -141,7 +163,8 @@ pub const Summary = struct {
 /// percentile p99 is the value that 99 % of the values do not exceed.
 ///
 /// Returns the type. A percentile is never too low, and at most 1 part in
-/// `2^precision_bits` too high. 5 bits use about 15 KiB.
+/// `2^precision_bits` too high. 5 bits use about 15 KiB. The compiler stops if
+/// `precision_bits` is not from 1 to 16.
 ///
 /// ```zig
 /// var latency: Histogram(5) = .{};
@@ -172,12 +195,18 @@ pub fn Histogram(
         /// The largest value. 0 while `count` is 0.
         max: u64 = 0,
 
-        /// Adds one value. Returns nothing.
+        /// Adds one value.
         ///
         /// ```zig
-        /// var histogram: stdx.math.Histogram(5) = .{};
-        /// histogram.add(7);
-        /// const result = histogram.count; // 1
+        /// // Record the time of each database call, to find slow calls later.
+        /// var calls: stdx.math.Histogram(5) = .{};
+        /// // Each time is in microseconds. The memory use does not grow.
+        /// calls.add(40);
+        /// calls.add(55);
+        /// calls.add(9_000);
+        /// // The count, the sum and the range are exact.
+        /// std.debug.assert(calls.count == 3);
+        /// std.debug.assert(calls.sum == 9_095 and calls.max == 9_000);
         /// ```
         pub fn add(
             /// The histogram to change.
@@ -192,14 +221,20 @@ pub fn Histogram(
             histogram.max = @max(histogram.max, value);
         }
 
-        /// Adds all the values of another histogram. Returns nothing.
+        /// Adds all the values of another histogram.
         ///
         /// ```zig
-        /// var all: stdx.math.Histogram(5) = .{};
-        /// var part: stdx.math.Histogram(5) = .{};
-        /// part.add(9);
-        /// all.merge(&part);
-        /// const result = all.max; // 9
+        /// // Each worker thread has its own histogram, so it needs no lock.
+        /// var worker_a: stdx.math.Histogram(5) = .{};
+        /// var worker_b: stdx.math.Histogram(5) = .{};
+        /// worker_a.add(3);
+        /// worker_b.add(8);
+        /// worker_b.add(21);
+        /// // To report on all workers, merge them into an empty histogram.
+        /// var total: stdx.math.Histogram(5) = .{};
+        /// total.merge(&worker_a);
+        /// total.merge(&worker_b);
+        /// std.debug.assert(total.count == 3 and total.max == 21);
         /// ```
         pub fn merge(
             /// The histogram to change.
@@ -216,18 +251,23 @@ pub fn Histogram(
 
         /// Finds the value that `percent` of the values do not exceed.
         ///
-        /// Returns that value, or `null` when there are no values.
+        /// Returns that value, or `null` when there are no values. Stops the program if
+        /// `percent` is not from 0 to 100.
         ///
         /// ```zig
-        /// var histogram: stdx.math.Histogram(7) = .{};
-        /// _ = histogram.percentile(99); // null
-        /// for (1..101) |value| histogram.add(value);
-        /// _ = histogram.percentile(99).?; // 99
+        /// // Find the time that 99 % of requests do not exceed.
+        /// var times: stdx.math.Histogram(7) = .{};
+        /// // There is no answer before the first value.
+        /// std.debug.assert(times.percentile(99) == null);
+        /// // Add 100 times, from 1 ms to 100 ms.
+        /// for (1..101) |ms| times.add(ms);
+        /// // 99 of the 100 values are 99 or less.
+        /// std.debug.assert(times.percentile(99).? == 99);
         /// ```
         pub fn percentile(
             /// The histogram to read.
             histogram: *const Self,
-            /// From 0 to 100, such as 99. Other values stop the program.
+            /// From 0 to 100, such as 99.
             percent: f64,
         ) ?u64 {
             debug.assert(percent >= 0 and percent <= 100, "percent is {d}, not 0 to 100", .{percent});
@@ -245,13 +285,18 @@ pub fn Histogram(
             unreachable; // The buckets add up to `count`, and `rank` is not larger.
         }
 
-        /// Returns the exact mean, or `null` when there are no values.
+        /// Returns the mean, or `null` when there are no values. It comes from the exact sum,
+        /// not from the buckets.
         ///
         /// ```zig
-        /// var histogram: stdx.math.Histogram(5) = .{};
-        /// histogram.add(1);
-        /// histogram.add(2);
-        /// const result = histogram.mean().?; // 1.5
+        /// // Find the average size of the messages on a connection.
+        /// var sizes: stdx.math.Histogram(5) = .{};
+        /// // There is no mean before the first message.
+        /// std.debug.assert(sizes.mean() == null);
+        /// sizes.add(100);
+        /// sizes.add(1_001);
+        /// // The mean comes from the sum, so the buckets add no error.
+        /// std.debug.assert(sizes.mean().? == 550.5);
         /// ```
         pub fn mean(
             /// The histogram to read.
@@ -264,9 +309,15 @@ pub fn Histogram(
             return sum / asFloat(histogram.count);
         }
 
-        /// Small values have one bucket each. A larger value keeps its highest
-        /// `precision_bits + 1` bits.
-        fn bucketIndex(value: u64) usize {
+        /// Finds the bucket of a value. Small values have one bucket each. A larger value
+        /// keeps only its highest `precision_bits + 1` bits, so the buckets get wider as
+        /// the values grow.
+        ///
+        /// Returns the index of the bucket.
+        fn bucketIndex(
+            /// The value that the histogram records.
+            value: u64,
+        ) usize {
             if (value < 2 * steps) return @intCast(value);
 
             const shift = std.math.log2_int(u64, value) - precision_bits;
@@ -274,8 +325,14 @@ pub fn Histogram(
             return @as(usize, shift) * steps + @as(usize, @intCast(value >> shift));
         }
 
-        /// The largest value that goes into the bucket.
-        fn upperBound(index: usize) u64 {
+        /// The reverse of `bucketIndex`: the largest value that goes into a bucket. A
+        /// percentile reports this number.
+        ///
+        /// Returns the value.
+        fn upperBound(
+            /// The index of the bucket.
+            index: usize,
+        ) u64 {
             if (index < 2 * steps) return index;
 
             const shift: u6 = @intCast(index / steps - 1);
@@ -299,13 +356,17 @@ pub const MovingAverage = struct {
     /// The average. `null` until the first value.
     value: ?f64 = null,
 
-    /// Adds one sample. Returns nothing.
+    /// Adds one sample. Stops the program if `weight` is not above 0 and at most 1.
     ///
     /// ```zig
-    /// var average: stdx.math.MovingAverage = .{ .weight = 0.5 };
-    /// average.add(4);
-    /// average.add(8);
-    /// const result = average.value.?; // 6
+    /// // Smooth the readings of a temperature sensor.
+    /// var temperature: stdx.math.MovingAverage = .{ .weight = 0.25 };
+    /// // The first reading sets the average.
+    /// temperature.add(20);
+    /// std.debug.assert(temperature.value.? == 20);
+    /// // A later reading moves the average a quarter of the way to the reading.
+    /// temperature.add(28);
+    /// std.debug.assert(temperature.value.? == 22);
     /// ```
     pub fn add(
         /// The average to change.
@@ -323,7 +384,8 @@ pub const MovingAverage = struct {
 /// Makes a type that counts the events in the last `slot_count` periods. The
 /// caller gives the time, from a clock that does not go back.
 ///
-/// Returns the type.
+/// Returns the type. The compiler stops if `slot_count` is 0. `add`, `total` and
+/// `perSecond` divide by `slot_ns`, so a `slot_ns` of 0 is not permitted.
 ///
 /// ```zig
 /// var requests: RateCounter(10) = .{ .slot_ns = std.time.ns_per_s };
@@ -347,13 +409,18 @@ pub fn RateCounter(
         /// The number of the newest period.
         newest: u64 = 0,
 
-        /// Counts events at a given time. Returns nothing.
+        /// Counts events at a given time.
         ///
         /// ```zig
-        /// var counter: stdx.math.RateCounter(4) = .{ .slot_ns = 100 };
-        /// counter.add(0, 2);
-        /// counter.add(150, 3);
-        /// const result = counter.total(150); // 5
+        /// // Count the bytes that a server sends, in a window of 4 seconds.
+        /// var sent: stdx.math.RateCounter(4) = .{ .slot_ns = std.time.ns_per_s };
+        /// // Give the time of each event and the number of events.
+        /// sent.add(0, 500);
+        /// sent.add(1 * std.time.ns_per_s, 300);
+        /// std.debug.assert(sent.total(1 * std.time.ns_per_s) == 800);
+        /// // At second 4, the period of the first event is out of the window.
+        /// sent.add(4 * std.time.ns_per_s, 100);
+        /// std.debug.assert(sent.total(4 * std.time.ns_per_s) == 400);
         /// ```
         pub fn add(
             /// The counter to change.
@@ -371,10 +438,13 @@ pub fn RateCounter(
         /// removes the old periods.
         ///
         /// ```zig
-        /// var counter: stdx.math.RateCounter(2) = .{ .slot_ns = 100 };
-        /// counter.add(0, 9);
-        /// _ = counter.total(100); // 9
-        /// _ = counter.total(200); // 0
+        /// // Block a user who fails to log in too often in one minute.
+        /// var failures: stdx.math.RateCounter(6) = .{ .slot_ns = 10 * std.time.ns_per_s };
+        /// failures.add(0, 3);
+        /// failures.add(30 * std.time.ns_per_s, 2);
+        /// // Ask with the current time, so that old failures do not count.
+        /// std.debug.assert(failures.total(30 * std.time.ns_per_s) == 5);
+        /// std.debug.assert(failures.total(60 * std.time.ns_per_s) == 2);
         /// ```
         pub fn total(
             /// The counter to read and update.
@@ -394,9 +464,12 @@ pub fn RateCounter(
         /// complete, so the result can be a little low.
         ///
         /// ```zig
-        /// var counter: stdx.math.RateCounter(2) = .{ .slot_ns = std.time.ns_per_s };
-        /// counter.add(0, 6);
-        /// const result = counter.perSecond(0); // 3
+        /// // Show the load of a server in requests for each second.
+        /// var requests: stdx.math.RateCounter(10) = .{ .slot_ns = std.time.ns_per_s };
+        /// // 200 requests arrive in the first second.
+        /// requests.add(0, 200);
+        /// // The window is 10 seconds, so the rate is 200 / 10.
+        /// std.debug.assert(requests.perSecond(0) == 20);
         /// ```
         pub fn perSecond(
             /// The counter to read and update.
@@ -409,8 +482,16 @@ pub fn RateCounter(
             return asFloat(counter.total(now_ns)) * std.time.ns_per_s / window_ns;
         }
 
-        /// Empties the periods that the window moved past.
-        fn advance(counter: *Self, now_ns: u64) void {
+        /// Empties the periods that the window moved past, so that old events do not count
+        /// in the rate. It does nothing when the time is still in the newest period.
+        ///
+        /// Changes the counter in place.
+        fn advance(
+            /// The counter to update.
+            counter: *Self,
+            /// The time now, in nanoseconds.
+            now_ns: u64,
+        ) void {
             const now = now_ns / counter.slot_ns;
             if (now <= counter.newest) return;
 
@@ -425,7 +506,12 @@ pub fn RateCounter(
 /// Which value `SlidingExtreme` keeps.
 ///
 /// ```zig
-/// var worst: stdx.math.SlidingExtreme(u64, 100, .largest) = .{};
+/// // Track the lowest price of the last 60 trades.
+/// var low: stdx.math.SlidingExtreme(u32, 60, .smallest) = .{};
+/// low.add(105);
+/// low.add(98);
+/// low.add(110);
+/// std.debug.assert(low.get().? == 98);
 /// ```
 pub const Extreme = enum {
     /// Keep the smallest value.
@@ -437,7 +523,7 @@ pub const Extreme = enum {
 /// Makes a type that finds the smallest or largest of the last values. Each `add`
 /// takes constant time on average.
 ///
-/// Returns the type.
+/// Returns the type. The compiler stops if `window` is 0.
 ///
 /// ```zig
 /// var worst: SlidingExtreme(u32, 2, .largest) = .{};
@@ -470,13 +556,17 @@ pub fn SlidingExtreme(
         /// The number of values so far.
         added: u64 = 0,
 
-        /// Adds the next value. Returns nothing.
+        /// Adds the next value.
         ///
         /// ```zig
-        /// var least: stdx.math.SlidingExtreme(u8, 3, .smallest) = .{};
-        /// least.add(5);
-        /// least.add(2);
-        /// const result = least.get().?; // 2
+        /// // Keep the peak memory use of the last 3 samples.
+        /// var peak: stdx.math.SlidingExtreme(u32, 3, .largest) = .{};
+        /// // Add each sample in MiB.
+        /// for ([_]u32{ 900, 200, 300 }) |mib| peak.add(mib);
+        /// std.debug.assert(peak.get().? == 900);
+        /// // The next sample pushes 900 out of the window.
+        /// peak.add(250);
+        /// std.debug.assert(peak.get().? == 300);
         /// ```
         pub fn add(
             /// The window to change.
@@ -501,10 +591,15 @@ pub fn SlidingExtreme(
         /// first value.
         ///
         /// ```zig
-        /// var least: stdx.math.SlidingExtreme(u8, 3, .smallest) = .{};
-        /// _ = least.get(); // null
-        /// least.add(4);
-        /// _ = least.get().?; // 4
+        /// // Find the weakest signal of the last 5 readings.
+        /// var weakest: stdx.math.SlidingExtreme(i8, 5, .smallest) = .{};
+        /// // There is no result before the first reading.
+        /// std.debug.assert(weakest.get() == null);
+        /// weakest.add(-60);
+        /// weakest.add(-85);
+        /// weakest.add(-70);
+        /// // The window does not have to be full.
+        /// std.debug.assert(weakest.get().? == -85);
         /// ```
         pub fn get(
             /// The window to read.
@@ -515,11 +610,28 @@ pub fn SlidingExtreme(
             return sliding.entries[sliding.head].value;
         }
 
-        fn at(sliding: *Self, offset: usize) *Entry {
+        /// Finds an entry of the queue, which is a ring in a fixed array.
+        ///
+        /// Returns a pointer to the entry.
+        fn at(
+            /// The window.
+            sliding: *Self,
+            /// The place in the queue. 0 is the oldest entry that is kept.
+            offset: usize,
+        ) *Entry {
             return &sliding.entries[(sliding.head + offset) % window];
         }
 
-        fn better(a: T, b: T) bool {
+        /// Tells if a new value takes the place of an older one. It means "smaller" or
+        /// "larger", as the `kind` of the window says.
+        ///
+        /// Returns `true` when `a` wins over `b`.
+        fn better(
+            /// The first value.
+            a: T,
+            /// The second value.
+            b: T,
+        ) bool {
             return switch (kind) {
                 .smallest => a < b,
                 .largest => a > b,
@@ -531,7 +643,7 @@ pub fn SlidingExtreme(
 /// Makes a type that keeps a fair sample of a stream of unknown length. Each item
 /// of the stream has the same chance to be in the sample.
 ///
-/// Returns the type.
+/// Returns the type. The compiler stops if `capacity` is 0.
 ///
 /// ```zig
 /// var prng: std.Random.DefaultPrng = .init(1);
@@ -555,13 +667,17 @@ pub fn Reservoir(
         /// The number of items in the stream so far.
         seen: u64 = 0,
 
-        /// Offers one item of the stream to the sample. Returns nothing.
+        /// Offers one item of the stream to the sample.
         ///
         /// ```zig
+        /// // Keep 100 request identifiers for a later check, from a stream of any length.
         /// var prng: std.Random.DefaultPrng = .init(1);
-        /// var sample: stdx.math.Reservoir(u8, 2) = .{};
-        /// sample.add(prng.random(), 7);
-        /// const result = sample.items()[0]; // 7
+        /// var sample: stdx.math.Reservoir(u64, 100) = .{};
+        /// // Offer each identifier one time. The sample decides whether to keep it.
+        /// for (0..10_000) |id| sample.add(prng.random(), id);
+        /// // The sample stays at its size, and it knows the length of the stream.
+        /// std.debug.assert(sample.items().len == 100);
+        /// std.debug.assert(sample.seen == 10_000);
         /// ```
         pub fn add(
             /// The sample to change.
@@ -585,8 +701,12 @@ pub fn Reservoir(
         /// changes with the next `add`.
         ///
         /// ```zig
-        /// const sample: stdx.math.Reservoir(u8, 2) = .{};
-        /// const result = sample.items().len; // 0
+        /// // Read the sample when the stream is shorter than the sample.
+        /// var prng: std.Random.DefaultPrng = .init(1);
+        /// var sample: stdx.math.Reservoir(u8, 8) = .{};
+        /// for ("abc") |byte| sample.add(prng.random(), byte);
+        /// // The result has only the items that arrived, in their order.
+        /// std.debug.assert(std.mem.eql(u8, sample.items(), "abc"));
         /// ```
         pub fn items(
             /// The sample to read.
@@ -600,7 +720,7 @@ pub fn Reservoir(
 /// Makes a type that keeps the items that occur most often (Space-Saving). An item
 /// that occurs more than `total / capacity` times is always in the table.
 ///
-/// Returns the type.
+/// Returns the type. The compiler stops if `capacity` is 0.
 ///
 /// ```zig
 /// var top: TopK(u16, 2) = .{};
@@ -639,13 +759,17 @@ pub fn TopK(
         /// The number of used places.
         len: usize = 0,
 
-        /// Counts one item. The time is linear in `capacity`. Returns nothing.
+        /// Counts one item. The time is linear in `capacity`.
         ///
         /// ```zig
-        /// var top: stdx.math.TopK(u8, 2) = .{};
-        /// top.add('a');
-        /// top.add('a');
-        /// const result = top.sorted()[0].count; // 2
+        /// // Show each frequent error code with the limits of its true count.
+        /// var errors: stdx.math.TopK(u16, 2) = .{};
+        /// for ([_]u16{ 500, 500, 500, 404, 403 }) |code| errors.add(code);
+        /// // The table is full, so 403 takes the place of 404.
+        /// const second = errors.sorted()[1];
+        /// std.debug.assert(second.key == 403);
+        /// // The true count is from `count - excess` to `count`.
+        /// std.debug.assert(second.count == 2 and second.excess == 1);
         /// ```
         pub fn add(
             /// The table to change.
@@ -676,9 +800,13 @@ pub fn TopK(
         /// Returns the entries. The slice points into `top` and changes with the next `add`.
         ///
         /// ```zig
-        /// var top: stdx.math.TopK(u8, 4) = .{};
-        /// for ("abbccc") |byte| top.add(byte);
-        /// const result = top.sorted()[0].key; // 'c'
+        /// // Find the client that sends the most requests.
+        /// var clients: stdx.math.TopK(u32, 16) = .{};
+        /// // Add the identifier of the client for each request.
+        /// for ([_]u32{ 7, 3, 9, 3, 3, 7 }) |client| clients.add(client);
+        /// // Each add is one step of a count.
+        /// const busiest = clients.sorted()[0];
+        /// std.debug.assert(busiest.key == 3 and busiest.count == 3);
         /// ```
         pub fn sorted(
             /// The table. The method changes its order.
@@ -690,7 +818,17 @@ pub fn TopK(
             return entries;
         }
 
-        fn moreOften(_: void, a: Entry, b: Entry) bool {
+        /// The sort order of the entries: the most frequent one comes first.
+        ///
+        /// Returns `true` when `a` goes before `b`.
+        fn moreOften(
+            /// Not used. The sort function passes it.
+            _: void,
+            /// The first entry.
+            a: Entry,
+            /// The second entry.
+            b: Entry,
+        ) bool {
             return a.count > b.count;
         }
     };
@@ -699,7 +837,7 @@ pub fn TopK(
 /// Makes a type that estimates the number of different items (HyperLogLog). It
 /// uses `2^precision` bytes, and the usual error is `1.04 / sqrt(2^precision)`.
 ///
-/// Returns the type.
+/// Returns the type. The compiler stops if `precision` is not from 7 to 18.
 ///
 /// ```zig
 /// var users: HyperLogLog(12) = .{};
@@ -722,12 +860,16 @@ pub fn HyperLogLog(
         registers: [register_count]u8 = @splat(0),
 
         /// Adds one item. An item that occurs again does not change the result.
-        /// Returns nothing.
         ///
         /// ```zig
-        /// var log: stdx.math.HyperLogLog(8) = .{};
-        /// log.add("a");
-        /// const result = log.estimate() > 0; // true
+        /// // List the most used words of a text, in order.
+        /// var words: stdx.math.TopK(u8, 8) = .{};
+        /// // A number stands for each word here.
+        /// for ([_]u8{ 1, 2, 3, 2, 3, 3 }) |word| words.add(word);
+        /// // Sort the table, then read it from the start.
+        /// const ranked = words.sorted();
+        /// std.debug.assert(ranked.len == 3);
+        /// std.debug.assert(ranked[0].key == 3 and ranked[2].key == 1);
         /// ```
         pub fn add(
             /// The estimator to change.
@@ -738,12 +880,17 @@ pub fn HyperLogLog(
             log.addHash(std.hash.Wyhash.hash(0, bytes));
         }
 
-        /// Adds one item from its hash. Returns nothing.
+        /// Adds one item from its hash.
         ///
         /// ```zig
-        /// var log: stdx.math.HyperLogLog(8) = .{};
-        /// log.addHash(std.hash.Wyhash.hash(0, "a"));
-        /// const result = log.estimate() > 0; // true
+        /// // Count the different visitors of a site, without a list of them.
+        /// var visitors: stdx.math.HyperLogLog(12) = .{};
+        /// // Add the address of each visit. A second visit changes nothing.
+        /// visitors.add("10.0.0.1");
+        /// visitors.add("10.0.0.2");
+        /// visitors.add("10.0.0.1");
+        /// // The result is an estimate, so round it for a report.
+        /// std.debug.assert(@round(visitors.estimate()) == 2);
         /// ```
         pub fn addHash(
             /// The estimator to change.
@@ -757,14 +904,17 @@ pub fn HyperLogLog(
             log.registers[index] = @max(log.registers[index], rank);
         }
 
-        /// Adds all the items of another estimator. Returns nothing.
+        /// Adds all the items of another estimator.
         ///
         /// ```zig
-        /// var all: stdx.math.HyperLogLog(8) = .{};
-        /// var part: stdx.math.HyperLogLog(8) = .{};
-        /// part.add("a");
-        /// all.merge(&part);
-        /// const result = all.estimate(); // part.estimate()
+        /// // Count different pairs of user and page. Hash the two parts together.
+        /// var pairs: stdx.math.HyperLogLog(12) = .{};
+        /// var hasher: std.hash.Wyhash = .init(0);
+        /// hasher.update("user-7");
+        /// hasher.update("/home");
+        /// // Give the hash to the estimator. It does not hash the value again.
+        /// pairs.addHash(hasher.final());
+        /// std.debug.assert(@round(pairs.estimate()) == 1);
         /// ```
         pub fn merge(
             /// The estimator to change.
@@ -778,8 +928,16 @@ pub fn HyperLogLog(
         /// Returns the estimated number of different items.
         ///
         /// ```zig
-        /// const log: stdx.math.HyperLogLog(8) = .{};
-        /// const result = log.estimate(); // 0
+        /// // Count the different visitors of two days together.
+        /// var monday: stdx.math.HyperLogLog(12) = .{};
+        /// var tuesday: stdx.math.HyperLogLog(12) = .{};
+        /// monday.add("ana");
+        /// monday.add("ben");
+        /// tuesday.add("ben");
+        /// tuesday.add("eva");
+        /// // A visitor who came on both days counts one time.
+        /// monday.merge(&tuesday);
+        /// std.debug.assert(@round(monday.estimate()) == 3);
         /// ```
         pub fn estimate(
             /// The estimator to read.
@@ -805,7 +963,7 @@ pub fn HyperLogLog(
 /// Makes a type that counts how often each item occurs, approximately, in a fixed
 /// size (count-min sketch). A count is never too low.
 ///
-/// Returns the type.
+/// Returns the type. The compiler stops if `width` or `depth` is 0.
 ///
 /// ```zig
 /// var hits: CountMin(256, 4) = .{};
@@ -813,9 +971,9 @@ pub fn HyperLogLog(
 /// // true: hits.count("/home") >= 3
 /// ```
 pub fn CountMin(
-    /// The cells in each row. More cells give fewer errors.
+    /// The cells in each row. It must not be 0. More cells give fewer errors.
     comptime width: usize,
-    /// The number of rows. More rows make a large error less likely.
+    /// The number of rows. It must not be 0. More rows make a large error less likely.
     comptime depth: usize,
 ) type {
     comptime std.debug.assert(width > 0 and depth > 0);
@@ -826,12 +984,17 @@ pub fn CountMin(
         /// The counters.
         rows: [depth][width]u64 = @splat(@splat(0)),
 
-        /// Counts an item. A counter stops at the largest `u64`. Returns nothing.
+        /// Counts an item. A counter stops at the largest `u64`.
         ///
         /// ```zig
-        /// var sketch: stdx.math.CountMin(64, 2) = .{};
-        /// sketch.add("x", 2);
-        /// const result = sketch.count("x"); // 2
+        /// // Count the downloads of each file, without a map that grows.
+        /// var downloads: stdx.math.CountMin(1024, 4) = .{};
+        /// // Give the name of the item and how often it occurred.
+        /// downloads.add("setup.exe", 1);
+        /// downloads.add("setup.exe", 5);
+        /// downloads.add("notes.txt", 2);
+        /// // Other items can make a count too high, but never too low.
+        /// std.debug.assert(downloads.count("setup.exe") >= 6);
         /// ```
         pub fn add(
             /// The sketch to change.
@@ -850,8 +1013,15 @@ pub fn CountMin(
         /// Returns how often the item occurred. It can be too high, but not too low.
         ///
         /// ```zig
-        /// const sketch: stdx.math.CountMin(64, 2) = .{};
-        /// const result = sketch.count("never"); // 0
+        /// // Refuse a client that already sent too many requests.
+        /// var sent: stdx.math.CountMin(1024, 4) = .{};
+        /// sent.add("client-9", 120);
+        /// // The count can be too high, so set the limit with a margin.
+        /// const refuse = sent.count("client-9") > 100;
+        /// std.debug.assert(refuse);
+        /// // An empty sketch gives 0 for each item.
+        /// const empty: stdx.math.CountMin(64, 2) = .{};
+        /// std.debug.assert(empty.count("client-9") == 0);
         /// ```
         pub fn count(
             /// The sketch to read.
@@ -867,14 +1037,17 @@ pub fn CountMin(
             return result;
         }
 
-        /// Adds all the counts of another sketch. Returns nothing.
+        /// Adds all the counts of another sketch.
         ///
         /// ```zig
-        /// var all: stdx.math.CountMin(64, 2) = .{};
-        /// var part: stdx.math.CountMin(64, 2) = .{};
-        /// part.add("x", 1);
-        /// all.merge(&part);
-        /// const result = all.count("x"); // 1
+        /// // Two servers count requests for each path. Each has its own sketch.
+        /// var east: stdx.math.CountMin(1024, 4) = .{};
+        /// var west: stdx.math.CountMin(1024, 4) = .{};
+        /// east.add("/search", 30);
+        /// west.add("/search", 12);
+        /// // Merge the sketches. Their width and depth must be the same.
+        /// east.merge(&west);
+        /// std.debug.assert(east.count("/search") >= 42);
         /// ```
         pub fn merge(
             /// The sketch to change.
@@ -910,12 +1083,18 @@ pub const LinearFit = struct {
     /// The sum of the products of the distances of `x` and `y`.
     products: f64 = 0,
 
-    /// Adds one point. Returns nothing.
+    /// Adds one point.
     ///
     /// ```zig
-    /// var fit: stdx.math.LinearFit = .{};
-    /// fit.add(1, 2);
-    /// const result = fit.count; // 1
+    /// // Find how the time of a copy grows with the size of the data.
+    /// var copy: stdx.math.LinearFit = .{};
+    /// // Give one point for each measurement: size in MiB, then time in ms.
+    /// copy.add(1, 3);
+    /// copy.add(2, 5);
+    /// copy.add(4, 9);
+    /// // The line keeps only the running totals, not the points.
+    /// std.debug.assert(copy.count == 3);
+    /// std.debug.assert(@abs(copy.slope().? - 2) < 1e-9);
     /// ```
     pub fn add(
         /// The line to change.
@@ -938,11 +1117,14 @@ pub const LinearFit = struct {
     /// different values of `x`.
     ///
     /// ```zig
-    /// var fit: stdx.math.LinearFit = .{};
-    /// fit.add(0, 1);
-    /// _ = fit.slope(); // null
-    /// fit.add(2, 7);
-    /// _ = fit.slope().?; // 3
+    /// // Find the time for each item from the times of two batch sizes.
+    /// var batch: stdx.math.LinearFit = .{};
+    /// batch.add(100, 250);
+    /// // One size is not sufficient to give a line.
+    /// std.debug.assert(batch.slope() == null);
+    /// batch.add(300, 650);
+    /// // Each item adds 2 time units.
+    /// std.debug.assert(batch.slope().? == 2);
     /// ```
     pub fn slope(
         /// The line to read.
@@ -956,10 +1138,14 @@ pub const LinearFit = struct {
     /// Returns the value of `y` where `x` is 0, or `null` when `slope` is `null`.
     ///
     /// ```zig
-    /// var fit: stdx.math.LinearFit = .{};
-    /// fit.add(1, 4);
-    /// fit.add(2, 7);
-    /// const result = fit.intercept().?; // 1
+    /// // Split the time of a job into a fixed cost and a cost for each file.
+    /// var job: stdx.math.LinearFit = .{};
+    /// // Each point is a file count and a time in ms.
+    /// job.add(10, 70);
+    /// job.add(20, 90);
+    /// // The time for 0 files is the fixed cost of the job.
+    /// std.debug.assert(job.intercept().? == 50);
+    /// std.debug.assert(job.slope().? == 2);
     /// ```
     pub fn intercept(
         /// The line to read.
@@ -969,6 +1155,13 @@ pub const LinearFit = struct {
     }
 };
 
-fn asFloat(value: anytype) f64 {
+/// Changes a whole number into a float, for the sums of the statistics. A very
+/// large number loses some precision.
+///
+/// Returns the float.
+fn asFloat(
+    /// A whole number.
+    value: anytype,
+) f64 {
     return @floatFromInt(value);
 }

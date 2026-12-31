@@ -79,6 +79,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `stdx.sort.select`.
 - `stdx.math` and `stdx.simd` check the input of a caller in every build mode,
   and give a message.
+- The examples of `stdx.math` explain a task, and its comments tell what stops
+  the program, as the style guide asks.
 
 #### Removed
 
@@ -88,6 +90,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 #### Fixed
 
 - `stdx.zon` syncs a new file before it replaces the old one.
+- The pages of the private functions of `stdx.math` have their documentation.
 
 ### 2026-12-31
 

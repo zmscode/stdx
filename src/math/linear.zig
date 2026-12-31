@@ -4,31 +4,25 @@
 //! `+ - * /` work on it.
 //!
 //! The main declarations:
-//! - `Matrix`: a matrix with a size that is known at compile time.
+//! - `Matrix`: a matrix. You give its size at compile time.
 //! - `dot`, `cross`, `length`, `normalize`: operations on vectors.
 //! - `Quaternion`: a rotation in 3D.
 //!
 //! ```zig
+//! // Turn a corner of a picture by 90 degrees about the origin.
 //! const Mat2 = stdx.math.Matrix(f32, 2, 2);
 //! const turn: Mat2 = .fromRows(.{ .{ 0, -1 }, .{ 1, 0 } });
-//! const point = turn.apply(.{ 1, 0 }); // .{ 0, 1 }
+//! const corner = turn.apply(.{ 4, 1 });
+//! std.debug.assert(corner[0] == -1 and corner[1] == 4);
 //! ```
-//!
-//! Vectors are `@Vector`, not a new type. Zig has no operator overloading, so a
-//! new type would replace `a + b` with a method call.
-//!
-//! Limits: each value is a plain value with no allocator. There are no large
-//! matrices with a size that is known only at run time. They need cache blocks and
-//! threads. A library such as Accelerate or OpenBLAS is probably faster, but
-//! `stdx` depends only on `std`.
 
 const std = @import("std");
 const assert = std.debug.assert;
 
-/// Makes a matrix type of floats. The rows are stored one after the other. The
+/// Makes a matrix type of floats. The matrix stores the rows one after the other. The
 /// compiler rejects sizes that do not agree.
 ///
-/// Returns the type.
+/// Returns the type. The build fails if `T` is not a float type, or if a size is 0.
 ///
 /// ```zig
 /// const Mat2x3 = Matrix(f32, 2, 3);
@@ -51,13 +45,25 @@ pub fn Matrix(
         /// The type of one row.
         ///
         /// ```zig
-        /// const row: Matrix(f32, 2, 3).Row = .{ 1, 2, 3 };
+        /// // Make a gray value from a color. A 1 by 3 matrix holds one weight for each channel.
+        /// const Weights = stdx.math.Matrix(f32, 1, 3);
+        /// // A `Row` has one item for each column, so it can hold the red, green and blue values.
+        /// const color: Weights.Row = .{ 100, 200, 40 };
+        /// const weights: Weights = .fromRows(.{.{ 0.25, 0.5, 0.25 }});
+        /// const gray = weights.apply(color)[0];
+        /// std.debug.assert(gray == 135);
         /// ```
         pub const Row = @Vector(columns, T);
         /// The type of one column.
         ///
         /// ```zig
-        /// const column: Matrix(f32, 2, 3).Column = .{ 1, 2 };
+        /// // Count the parts that two products use: one row for each kind of part.
+        /// const Parts = stdx.math.Matrix(f32, 2, 2);
+        /// const per_product: Parts = .fromRows(.{ .{ 4, 6 }, .{ 1, 2 } });
+        /// // The result of `apply` is a `Column`: one item for each row, here wheels and seats.
+        /// const order: Parts.Row = .{ 10, 5 };
+        /// const needed: Parts.Column = per_product.apply(order);
+        /// std.debug.assert(needed[0] == 70 and needed[1] == 20);
         /// ```
         pub const Column = @Vector(rows, T);
         /// The number of rows.
@@ -74,8 +80,16 @@ pub fn Matrix(
         /// Makes a matrix from arrays, row by row. Returns the matrix.
         ///
         /// ```zig
-        /// const m: stdx.math.Matrix(f32, 1, 2) = .fromRows(.{.{ 7, 8 }});
-        /// const result = m.data[0]; // @Vector(2, f32){ 7, 8 }
+        /// // Write a transform for 2D points as you see it on paper.
+        /// const Transform = stdx.math.Matrix(f32, 2, 3);
+        /// // Each inner list is one row. This one doubles the size and moves by (5, 1).
+        /// const place: Transform = .fromRows(.{
+        ///     .{ 2, 0, 5 },
+        ///     .{ 0, 2, 1 },
+        /// });
+        /// // The third item of the point is 1, so that the move applies.
+        /// const point = place.apply(.{ 3, 4, 1 });
+        /// std.debug.assert(point[0] == 11 and point[1] == 9);
         /// ```
         pub fn fromRows(
             /// The values. The first index is the row.
@@ -88,11 +102,15 @@ pub fn Matrix(
         }
 
         /// Returns the identity matrix, which does not change a vector. Only for a square
-        /// matrix.
+        /// matrix: the build fails for other sizes.
         ///
         /// ```zig
-        /// const one: stdx.math.Matrix(f32, 2, 2) = .identity();
-        /// const result = one.apply(.{ 5, 6 }); // @Vector(2, f32){ 5, 6 }
+        /// // An object in a scene has no transform until the user sets one.
+        /// const Mat3 = stdx.math.Matrix(f32, 3, 3);
+        /// const transform: Mat3 = .identity();
+        /// // The identity matrix keeps each point where it is.
+        /// const point = transform.apply(.{ 5, 6, 1 });
+        /// std.debug.assert(point[0] == 5 and point[1] == 6);
         /// ```
         pub fn identity() Self {
             comptime assert(rows == columns);
@@ -106,9 +124,13 @@ pub fn Matrix(
         /// Adds two matrices, value by value. Returns the new matrix.
         ///
         /// ```zig
-        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
-        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-        /// const result = a.add(a).data[0]; // @Vector(2, f64){ 2, 4 }
+        /// // Add the stock of two warehouses. Rows are products, and columns are sizes.
+        /// const Stock = stdx.math.Matrix(f32, 2, 2);
+        /// const north: Stock = .fromRows(.{ .{ 3, 0 }, .{ 5, 2 } });
+        /// const south: Stock = .fromRows(.{ .{ 1, 4 }, .{ 0, 2 } });
+        /// // Each value is added to the value at the same place.
+        /// const total = north.add(south);
+        /// std.debug.assert(total.data[0][0] == 4 and total.data[1][1] == 4);
         /// ```
         pub fn add(
             /// The first matrix.
@@ -125,9 +147,13 @@ pub fn Matrix(
         /// Subtracts `b` from `a`, value by value. Returns the new matrix.
         ///
         /// ```zig
-        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
-        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-        /// const result = a.sub(a); // Mat2.zero
+        /// // Find how much the temperatures of a 2 by 2 sensor grid changed.
+        /// const Grid = stdx.math.Matrix(f32, 2, 2);
+        /// const before: Grid = .fromRows(.{ .{ 20, 21 }, .{ 19, 20 } });
+        /// const after: Grid = .fromRows(.{ .{ 22, 21 }, .{ 18, 25 } });
+        /// // A positive value is a rise, and a negative value is a fall.
+        /// const change = after.sub(before);
+        /// std.debug.assert(change.data[0][0] == 2 and change.data[1][0] == -1);
         /// ```
         pub fn sub(
             /// The first matrix.
@@ -144,9 +170,13 @@ pub fn Matrix(
         /// Multiplies each value by one number. Returns the new matrix.
         ///
         /// ```zig
-        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
-        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-        /// const result = a.scale(10).data[0]; // @Vector(2, f64){ 10, 20 }
+        /// // Convert a table of sizes from meters to centimeters.
+        /// const Sizes = stdx.math.Matrix(f64, 2, 2);
+        /// const meters: Sizes = .fromRows(.{ .{ 2, 0.5 }, .{ 1.5, 3 } });
+        /// // One call changes each value.
+        /// const centimeters = meters.scale(100);
+        /// std.debug.assert(centimeters.data[0][1] == 50);
+        /// std.debug.assert(centimeters.data[1][0] == 150);
         /// ```
         pub fn scale(
             /// The matrix.
@@ -162,12 +192,19 @@ pub fn Matrix(
 
         /// Multiplies two matrices (the matrix product).
         ///
-        /// Returns a matrix with the rows of `matrix` and the columns of `other`.
+        /// Returns a matrix with the rows of `matrix` and the columns of `other`. The build
+        /// fails if the sizes do not agree.
         ///
         /// ```zig
+        /// // Join two steps into one transform: make a shape two times larger, then turn it.
         /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
-        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-        /// const result = a.mul(a).data[0]; // @Vector(2, f64){ 7, 10 }
+        /// const grow: Mat2 = .fromRows(.{ .{ 2, 0 }, .{ 0, 2 } });
+        /// const turn: Mat2 = .fromRows(.{ .{ 0, -1 }, .{ 1, 0 } });
+        /// // The right matrix applies first.
+        /// const both = turn.mul(grow);
+        /// // Use the joined matrix for each point of the shape.
+        /// const point = both.apply(.{ 1, 0 });
+        /// std.debug.assert(point[0] == 0 and point[1] == 2);
         /// ```
         pub fn mul(
             /// The left matrix.
@@ -193,9 +230,13 @@ pub fn Matrix(
         /// Returns the new vector.
         ///
         /// ```zig
-        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
-        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-        /// const result = a.apply(.{ 1, 2 }); // @Vector(2, f64){ 5, 11 }
+        /// // Find the cost of two recipes from the price of each ingredient.
+        /// const Recipes = stdx.math.Matrix(f64, 2, 3);
+        /// // Rows are recipes. Columns are the amounts of flour, eggs and milk.
+        /// const amounts: Recipes = .fromRows(.{ .{ 2, 3, 1 }, .{ 4, 0, 2 } });
+        /// const prices: Recipes.Row = .{ 1, 0.5, 2 };
+        /// const costs = amounts.apply(prices);
+        /// std.debug.assert(costs[0] == 5.5 and costs[1] == 8);
         /// ```
         pub fn apply(
             /// The matrix.
@@ -209,12 +250,16 @@ pub fn Matrix(
             return result;
         }
 
-        /// Returns the matrix in which rows and columns are swapped.
+        /// Returns the transpose: row `i` of the result holds column `i` of this matrix.
         ///
         /// ```zig
-        /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
-        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-        /// const result = a.transpose().data[0]; // @Vector(2, f64){ 1, 3 }
+        /// // A table has one row for each student and one column for each test.
+        /// const Scores = stdx.math.Matrix(f32, 2, 3);
+        /// const by_student: Scores = .fromRows(.{ .{ 7, 8, 9 }, .{ 4, 5, 6 } });
+        /// // A report needs one row for each test.
+        /// const by_test = by_student.transpose();
+        /// // The first test now has the scores of both students in one row.
+        /// std.debug.assert(by_test.data[0][0] == 7 and by_test.data[0][1] == 4);
         /// ```
         pub fn transpose(
             /// The matrix.
@@ -234,14 +279,20 @@ pub fn Matrix(
         }
 
         /// Calculates the determinant: the factor by which the matrix changes an area or a
-        /// volume. Only for a square matrix.
+        /// volume. Only for a square matrix: the build fails for other sizes.
         ///
-        /// Returns the determinant. 0 means that the matrix has no inverse.
+        /// Returns the determinant. 0 means that the matrix has no inverse. Because of rounding
+        /// errors, a matrix with no inverse can also give a small number that is not 0.
         ///
         /// ```zig
+        /// // How much does a transform change the area of a shape?
         /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
-        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-        /// const result = a.determinant(); // -2
+        /// const stretch: Mat2 = .fromRows(.{ .{ 3, 0 }, .{ 0, 2 } });
+        /// // A shape gets 6 times the area.
+        /// std.debug.assert(stretch.determinant() == 6);
+        /// // This one puts all points on one line, so there is no way back.
+        /// const flat: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 2, 4 } });
+        /// std.debug.assert(flat.determinant() == 0);
         /// ```
         pub fn determinant(
             /// The matrix.
@@ -268,16 +319,20 @@ pub fn Matrix(
             return result;
         }
 
-        /// Finds the matrix that reverses this one. Only for a square matrix.
+        /// Finds the matrix that reverses this one. Only for a square matrix: the build fails
+        /// for other sizes.
         ///
         /// Returns the inverse, or `null` when a pivot is exactly zero. A matrix that is
         /// almost singular gives a result with large errors.
         ///
         /// ```zig
+        /// // A map draws a world point on the screen. Which world point did the user click?
         /// const Mat2 = stdx.math.Matrix(f64, 2, 2);
-        /// const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-        /// const back = a.inverse().?.apply(a.apply(.{ 1, 1 }));
-        /// const result = back[0]; // about 1
+        /// const to_screen: Mat2 = .fromRows(.{ .{ 4, 0 }, .{ 0, -2 } });
+        /// // The inverse goes from the screen to the world. It is `null` if there is no way back.
+        /// const to_world = to_screen.inverse() orelse return error.NoInverse;
+        /// const world = to_world.apply(.{ 40, -10 });
+        /// std.debug.assert(world[0] == 10 and world[1] == 5);
         /// ```
         pub fn inverse(
             /// The matrix.
@@ -307,15 +362,34 @@ pub fn Matrix(
             return result;
         }
 
-        /// One value. A vector cannot take an index that is known only at run time.
-        fn item(matrix: Self, row: usize, column: usize) T {
+        /// Reads one value. A vector does not accept an index that the program gets at
+        /// run time, so this function copies the row into an array first.
+        ///
+        /// Returns the value.
+        fn item(
+            /// The matrix to read.
+            matrix: Self,
+            /// The row, from 0.
+            row: usize,
+            /// The column, from 0.
+            column: usize,
+        ) T {
             const values: [columns]T = matrix.data[row];
 
             return values[column];
         }
 
-        /// The row at or below `column` with the largest value in that column.
-        fn pivotRow(matrix: Self, column: usize) usize {
+        /// Finds the row to divide by in an elimination step: the row at or below `column`
+        /// with the largest value in that column. A large divisor keeps the rounding error
+        /// small.
+        ///
+        /// Returns the index of the row.
+        fn pivotRow(
+            /// The matrix to search.
+            matrix: Self,
+            /// The column, and the first row to look at.
+            column: usize,
+        ) usize {
             var best = column;
             for (column + 1..rows) |row| {
                 if (@abs(matrix.item(row, column)) > @abs(matrix.item(best, column))) best = row;
@@ -444,14 +518,19 @@ pub fn Quaternion(
 
         /// Makes a rotation around an axis, by the right-hand rule.
         ///
-        /// Returns the quaternion.
+        /// Returns the quaternion. A safe build stops the program if `axis` is zero. In other
+        /// builds, the behavior for a zero axis is undefined.
         ///
         /// ```zig
-        /// const none: stdx.math.Quaternion(f32) = .fromAxisAngle(.{ 0, 1, 0 }, 0);
-        /// const result = none.w; // 1
+        /// // Turn a camera a quarter turn to the left, about the vertical `y` axis.
+        /// const Q = stdx.math.Quaternion(f32);
+        /// const left: Q = .fromAxisAngle(.{ 0, 1, 0 }, std.math.pi / 2.0);
+        /// // The camera looked along -z. Now it looks along -x.
+        /// const view = left.rotate(.{ 0, 0, -1 });
+        /// std.debug.assert(@abs(view[0] + 1) < 1e-6 and @abs(view[2]) < 1e-6);
         /// ```
         pub fn fromAxisAngle(
-            /// The axis. It must not be zero, or the program stops. Its length has no effect.
+            /// The axis. It must not be zero. Its length has no effect.
             axis: Vec3,
             /// The angle in radians.
             radians: T,
@@ -465,10 +544,15 @@ pub fn Quaternion(
         /// Joins two rotations. Returns the rotation `b` and then the rotation `a`.
         ///
         /// ```zig
+        /// // Join two moves of a robot arm into one rotation.
         /// const Q = stdx.math.Quaternion(f64);
-        /// const half: Q = .fromAxisAngle(.{ 0, 0, 1 }, std.math.pi / 2.0);
-        /// const full = half.mul(half);
-        /// const result = full.rotate(.{ 1, 0, 0 })[0]; // about -1
+        /// const tilt: Q = .fromAxisAngle(.{ 1, 0, 0 }, std.math.pi / 2.0);
+        /// const swing: Q = .fromAxisAngle(.{ 0, 0, 1 }, std.math.pi / 2.0);
+        /// // The arm tilts first and then swings, so `tilt` is the argument.
+        /// const both = swing.mul(tilt);
+        /// // The tip pointed along y. The tilt moves it to z, and the swing keeps it there.
+        /// const tip = both.rotate(.{ 0, 1, 0 });
+        /// std.debug.assert(@abs(tip[2] - 1) < 1e-12);
         /// ```
         pub fn mul(
             /// The second rotation.
@@ -487,10 +571,13 @@ pub fn Quaternion(
         /// Returns the reverse rotation.
         ///
         /// ```zig
+        /// // A ship is turned. Where is a world direction, as seen from the ship?
         /// const Q = stdx.math.Quaternion(f64);
-        /// const turn: Q = .fromAxisAngle(.{ 0, 0, 1 }, 1);
-        /// const back = turn.conjugate().rotate(turn.rotate(.{ 1, 0, 0 }));
-        /// const result = back[0]; // about 1
+        /// const heading: Q = .fromAxisAngle(.{ 0, 0, 1 }, std.math.pi / 2.0);
+        /// // The conjugate is the reverse turn: from the world back to the ship.
+        /// const local = heading.conjugate().rotate(.{ 0, 1, 0 });
+        /// // The ship turned from x to y, so world y is straight ahead of it (its x).
+        /// std.debug.assert(@abs(local[0] - 1) < 1e-12);
         /// ```
         pub fn conjugate(
             /// The rotation.
@@ -502,8 +589,14 @@ pub fn Quaternion(
         /// Returns `vector` after the rotation.
         ///
         /// ```zig
-        /// const same = stdx.math.Quaternion(f32).identity.rotate(.{ 1, 2, 3 });
-        /// const result = same; // @Vector(3, f32){ 1, 2, 3 }
+        /// // Turn each corner of a shape half a turn around the z axis.
+        /// const Q = stdx.math.Quaternion(f32);
+        /// const half_turn: Q = .fromAxisAngle(.{ 0, 0, 1 }, std.math.pi);
+        /// var corners = [_]@Vector(3, f32){ .{ 1, 0, 0 }, .{ 0, 2, 0 } };
+        /// // Make the rotation one time, then use it for each point.
+        /// for (&corners) |*corner| corner.* = half_turn.rotate(corner.*);
+        /// std.debug.assert(@abs(corners[0][0] + 1) < 1e-6);
+        /// std.debug.assert(@abs(corners[1][1] + 2) < 1e-6);
         /// ```
         pub fn rotate(
             /// The rotation.

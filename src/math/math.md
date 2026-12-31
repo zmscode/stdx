@@ -68,8 +68,16 @@ No function allocates, and no type has a lock. Each type has a size that the
 compiler knows, so it can live in a global or on the stack. With many threads,
 give each thread its own value and merge them at the end.
 
+Vectors are `@Vector`, not a new type. Zig has no operator overloading, so a new
+type would replace `a + b` with a method call.
+
+The options of `Geometry` are comptime, not a context that each call receives.
+Two setups then give two types, and they cannot mix.
+
 ## Limits
 
 - For `clamp`, `lerp`, `sqrt` and sorting, use `std`.
-- Matrices have a fixed size. For large matrices, use a linear algebra library.
+- Matrices have a fixed size. For large matrices, use a linear algebra library,
+  such as Accelerate or OpenBLAS. They use cache blocks and threads.
+- `Geometry` has no rotation, and no conversion between two setups.
 - There is no span timer for tracing. It can fit `stdx.time` better.

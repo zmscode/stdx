@@ -1,6 +1,14 @@
 //! Calculations, statistics, matrices and geometry that `std` does not have.
 //!
 //! The overview of the module is in `math.md`, beside this file.
+//!
+//! ```zig
+//! // Find the typical response time. One slow request does not change the median.
+//! var times = [_]u32{ 80, 12, 15, 900, 14 };
+//! // With 5 values, the median has rank 2.
+//! const median = stdx.math.select(u32, &times, 2).?;
+//! std.debug.assert(median == 15);
+//! ```
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -38,7 +46,13 @@ pub const normalize = linear.normalize;
 /// How `mulDiv` rounds a result that is not a whole number.
 ///
 /// ```zig
-/// const pages = try stdx.math.mulDiv(u64, bytes, 1, 4096, .up);
+/// // A file store keeps data in blocks of 4096 bytes. How many blocks does a file use?
+/// const bytes: u64 = 10_000;
+/// // A part of a block still uses a full block, so round up.
+/// const blocks = try stdx.math.mulDiv(u64, bytes, 1, 4096, .up);
+/// std.debug.assert(blocks == 3);
+/// // `.down` counts only the full blocks.
+/// std.debug.assert(try stdx.math.mulDiv(u64, bytes, 1, 4096, .down) == 2);
 /// ```
 pub const Rounding = enum {
     /// Toward zero.
@@ -52,10 +66,16 @@ pub const Rounding = enum {
 /// The errors of a division.
 ///
 /// ```zig
-/// const share = stdx.math.mulDiv(u64, a, b, c, .down) catch |err| switch (err) {
-///     error.Overflow => std.math.maxInt(u64),
-///     error.DivisionByZero => 0,
-/// };
+/// // Convert timer ticks to milliseconds. The device reports the tick rate, and it can report 0.
+/// const ticks: u64 = 48_000;
+/// const ticks_per_second: u64 = 0;
+/// // Handle each error with its own fallback value.
+/// const elapsed_ms = stdx.math.mulDiv(u64, ticks, 1000, ticks_per_second, .down) catch |err|
+///     switch (err) {
+///         error.Overflow => std.math.maxInt(u64),
+///         error.DivisionByZero => 0,
+///     };
+/// std.debug.assert(elapsed_ms == 0);
 /// ```
 pub const DivisionError = error{
     /// The result does not fit in the type.
@@ -67,7 +87,8 @@ pub const DivisionError = error{
 /// Calculates `value * numerator / denominator` for unsigned numbers. The product
 /// in the middle cannot overflow.
 ///
-/// Returns the quotient, rounded as `rounding` tells.
+/// Returns the quotient, rounded as `rounding` tells. The build fails if `T` is not an
+/// unsigned whole number type.
 ///
 /// Errors:
 /// - `error.DivisionByZero`: `denominator` is 0.
@@ -144,7 +165,8 @@ pub fn select(
 /// Fills `sums[i]` with the sum of the first `i` values. Then the sum of
 /// `values[a..b]` is `sums[b] - sums[a]`, with no loop.
 ///
-/// Returns nothing. The result is in `sums`.
+/// The result is in `sums`. Stops the program if `sums` is not one item longer than
+/// `values`.
 ///
 /// Errors:
 /// - `error.Overflow`: a sum of whole numbers does not fit in `T`.
@@ -182,7 +204,8 @@ pub fn prefixSums(
 /// Makes a type for sums of ranges of values that change (a Fenwick tree). Each
 /// change and each sum takes logarithmic time.
 ///
-/// Returns the type. The sums must fit in `T`.
+/// Returns the type. The sums must fit in `T`. A safe build stops the program if a sum of
+/// whole numbers does not fit.
 ///
 /// ```zig
 /// var buffer: [4]u32 = undefined;
@@ -205,9 +228,14 @@ pub fn Fenwick(
         /// Returns the tree. It points into `buffer`, so `buffer` must stay valid.
         ///
         /// ```zig
-        /// var buffer: [3]i64 = undefined;
-        /// const tree: stdx.math.Fenwick(i64) = .init(&buffer);
-        /// const result = tree.prefix(3); // 0
+        /// // Count the requests in each of 24 hours, and ask for totals while the counts change.
+        /// var buffer: [24]u32 = undefined;
+        /// // `init` sets each count to 0. The tree uses `buffer`, so no allocator is necessary.
+        /// const requests: stdx.math.Fenwick(u32) = .init(&buffer);
+        /// std.debug.assert(requests.prefix(24) == 0);
+        /// // Record one request at 09:00.
+        /// requests.add(9, 1);
+        /// std.debug.assert(requests.prefix(24) == 1);
         /// ```
         pub fn init(
             /// Memory of the caller, one item for each value.
@@ -218,14 +246,19 @@ pub fn Fenwick(
             return .{ .tree = buffer };
         }
 
-        /// Adds `delta` to one value. Returns nothing.
+        /// Adds `delta` to one value.
+        ///
+        /// Stops the program if `index` is not less than the number of values.
         ///
         /// ```zig
+        /// // A shop keeps the stock of 3 shelves, and the stock goes up and down.
         /// var buffer: [3]i64 = undefined;
-        /// const tree: stdx.math.Fenwick(i64) = .init(&buffer);
-        /// tree.add(1, 7);
-        /// tree.add(1, -2);
-        /// const result = tree.range(1, 2); // 5
+        /// const stock: stdx.math.Fenwick(i64) = .init(&buffer);
+        /// // A delivery puts 20 boxes on shelf 1. Shelves start at 0.
+        /// stock.add(1, 20);
+        /// // A customer takes 3 boxes. A negative amount removes them.
+        /// stock.add(1, -3);
+        /// std.debug.assert(stock.range(1, 2) == 17);
         /// ```
         pub fn add(
             /// The tree. The method writes to its buffer.
@@ -243,12 +276,17 @@ pub fn Fenwick(
 
         /// Returns the sum of the values before `end`.
         ///
+        /// Stops the program if `end` is larger than the number of values.
+        ///
         /// ```zig
-        /// var buffer: [3]u32 = undefined;
-        /// const tree: stdx.math.Fenwick(u32) = .init(&buffer);
-        /// tree.add(0, 4);
-        /// tree.add(2, 1);
-        /// const result = tree.prefix(2); // 4
+        /// // How many players have a score below 3? Scores are from 0 to 4.
+        /// var buffer: [5]u32 = undefined;
+        /// const players: stdx.math.Fenwick(u32) = .init(&buffer);
+        /// // Each item counts the players with that score.
+        /// for ([_]usize{ 4, 0, 2, 3, 2 }) |score| players.add(score, 1);
+        /// // `prefix(3)` adds the counts of scores 0, 1 and 2.
+        /// const below = players.prefix(3);
+        /// std.debug.assert(below == 3);
         /// ```
         pub fn prefix(
             /// The tree.
@@ -267,12 +305,17 @@ pub fn Fenwick(
 
         /// Returns the sum of the values from `start` up to, but not including, `end`.
         ///
+        /// Stops the program if `start` is larger than `end`. It also stops the program if
+        /// `end` is larger than the number of values.
+        ///
         /// ```zig
-        /// var buffer: [3]u32 = undefined;
-        /// const tree: stdx.math.Fenwick(u32) = .init(&buffer);
-        /// tree.add(1, 3);
-        /// tree.add(2, 4);
-        /// const result = tree.range(1, 3); // 7
+        /// // Find the rain in one part of a week, from the amount for each day.
+        /// var buffer: [7]u32 = undefined;
+        /// const rain_mm: stdx.math.Fenwick(u32) = .init(&buffer);
+        /// for ([_]u32{ 0, 4, 9, 0, 2, 0, 7 }, 0..) |amount, day| rain_mm.add(day, amount);
+        /// // Days 1 to 4: `start` is 1, and `end` is the day after the last one.
+        /// const total = rain_mm.range(1, 5);
+        /// std.debug.assert(total == 15);
         /// ```
         pub fn range(
             /// The tree.
@@ -332,12 +375,15 @@ pub fn CompensatedSum(
         /// The digits that the additions lost.
         lost: T = 0,
 
-        /// Adds one value. Returns nothing.
+        /// Adds one value.
         ///
         /// ```zig
-        /// var sum: stdx.math.CompensatedSum(f32) = .{};
-        /// sum.add(0.5);
-        /// const result = sum.total(); // 0.5
+        /// // Add many small payments to a large balance without a loss of digits.
+        /// var balance: stdx.math.CompensatedSum(f32) = .{ .sum = 16_777_216 };
+        /// // A plain `f32` cannot add 1 to this number: each result rounds back down.
+        /// for (0..4) |_| balance.add(1);
+        /// // The sum keeps the lost digits, so the total is correct.
+        /// std.debug.assert(balance.total() == 16_777_220);
         /// ```
         pub fn add(
             /// The sum to change.
@@ -356,10 +402,13 @@ pub fn CompensatedSum(
         /// Returns the sum, with the lost digits added back.
         ///
         /// ```zig
+        /// // Calculate the mean of readings that have very different sizes.
+        /// const readings = [_]f64{ 1e16, 3, -1e16, 1 };
         /// var sum: stdx.math.CompensatedSum(f64) = .{};
-        /// sum.add(2);
-        /// sum.add(3);
-        /// const result = sum.total(); // 5
+        /// for (readings) |reading| sum.add(reading);
+        /// // Read `total`, not the `sum` field: `total` adds the lost digits back.
+        /// const mean = sum.total() / readings.len;
+        /// std.debug.assert(mean == 1);
         /// ```
         pub fn total(
             /// The sum to read.
@@ -373,7 +422,7 @@ pub fn CompensatedSum(
 /// Finds where `x` is between two numbers. It is the reverse of `std.math.lerp`.
 ///
 /// Returns 0 at `start` and 1 at `end`. Outside the range, the result is below 0
-/// or above 1.
+/// or above 1. Stops the program if `start` is equal to `end`.
 ///
 /// ```zig
 /// // A slider goes from 20 to 30 degrees. Where is 25 on it?
@@ -400,7 +449,8 @@ pub fn inverseLerp(
 /// Moves a number from one range to another range.
 ///
 /// Returns the number in the range `to` that is at the same place as `x` in
-/// `from`. It does not limit the result to the range.
+/// `from`. It does not limit the result to the range. Stops the program if the two
+/// numbers of `from` are equal.
 ///
 /// ```zig
 /// // Change a sensor reading from 0..1023 into a voltage from 0..5.
@@ -424,7 +474,8 @@ pub fn remap(
 
 /// Gives a smooth change from 0 to 1, for example for an animation.
 ///
-/// Returns 0 up to `start`, 1 from `end`, and a smooth curve between them.
+/// Returns 0 up to `start`, 1 from `end`, and a smooth curve between them. Stops the
+/// program if `start` is equal to `end`.
 ///
 /// ```zig
 /// // Fade a menu in between second 1 and second 3, with a soft start and end.
@@ -452,7 +503,8 @@ pub fn smoothstep(
 /// Makes a fixed-point number type: a whole number in which some low bits are a
 /// fraction. The same input gives the same result on each target.
 ///
-/// Returns the type. `mul` and `div` round toward zero.
+/// Returns the type. `mul` and `div` round toward zero. The build fails if `Int` is not
+/// signed, or if `fraction_bits` is not less than the bits of `Int` minus 1.
 ///
 /// ```zig
 /// const Money = Fixed(i64, 16);
@@ -485,9 +537,13 @@ pub fn Fixed(
         /// - `error.Overflow`: `value` is too large for the type.
         ///
         /// ```zig
-        /// const Q = stdx.math.Fixed(i16, 8);
-        /// _ = (try Q.fromInt(3)).raw; // 3 * 256
-        /// _ = Q.fromInt(200) catch {}; // error.Overflow
+        /// // Turn a whole number of coins into a fixed-point amount of money.
+        /// const Money = stdx.math.Fixed(i32, 8);
+        /// const coins = try Money.fromInt(3);
+        /// // The value is stored as 3 * 256, because 8 bits hold the fraction.
+        /// std.debug.assert(coins.raw == 768);
+        /// // 8 bits of the 32 are for the fraction, so very large numbers do not fit.
+        /// std.debug.assert(Money.fromInt(10_000_000) == error.Overflow);
         /// ```
         pub fn fromInt(
             /// The whole number.
@@ -504,8 +560,14 @@ pub fn Fixed(
         /// - `error.Overflow`: `value` is out of range, or NaN.
         ///
         /// ```zig
-        /// const Q = stdx.math.Fixed(i16, 8);
-        /// const result = (try Q.fromFloat(1.5)).raw; // 384
+        /// // Read a speed from a settings file, then use it in a game that must repeat exactly.
+        /// const Speed = stdx.math.Fixed(i32, 8);
+        /// const setting: f64 = 1.3;
+        /// const speed = try Speed.fromFloat(setting);
+        /// // The nearest step of 1/256 is 333/256.
+        /// std.debug.assert(speed.raw == 333);
+        /// // A value that is not a number gives an error.
+        /// std.debug.assert(Speed.fromFloat(std.math.nan(f64)) == error.Overflow);
         /// ```
         pub fn fromFloat(
             /// The float.
@@ -522,9 +584,13 @@ pub fn Fixed(
         /// Returns the value as a float. A large `Int` can lose digits.
         ///
         /// ```zig
-        /// const Q = stdx.math.Fixed(i16, 8);
-        /// const half: Q = .{ .raw = 128 };
-        /// const result = half.toFloat(); // 0.5
+        /// // Show a fixed-point temperature to a user.
+        /// const Degrees = stdx.math.Fixed(i16, 8);
+        /// // A sensor sends the raw number. 5504 steps of 1/256 are 21.5 degrees.
+        /// const reading: Degrees = .{ .raw = 5504 };
+        /// // Convert only for output. Keep the fixed-point value for calculations.
+        /// const shown = reading.toFloat();
+        /// std.debug.assert(shown == 21.5);
         /// ```
         pub fn toFloat(
             /// The number to convert.
@@ -539,10 +605,14 @@ pub fn Fixed(
         /// - `error.Overflow`: the result does not fit in the type.
         ///
         /// ```zig
-        /// const Q = stdx.math.Fixed(i32, 8);
-        /// const left: Q = try .fromFloat(1.5);
-        /// const right: Q = try .fromFloat(2);
-        /// const result = (try left.add(right)).toFloat(); // 3.5
+        /// // Find the total of a shopping cart.
+        /// const Money = stdx.math.Fixed(i32, 8);
+        /// var total: Money = .{ .raw = 0 };
+        /// for ([_]f64{ 2.5, 0.75, 4 }) |price| {
+        ///     // Each addition reports an overflow, so the total cannot wrap to a wrong value.
+        ///     total = try total.add(try .fromFloat(price));
+        /// }
+        /// std.debug.assert(total.toFloat() == 7.25);
         /// ```
         pub fn add(
             /// The first number.
@@ -559,10 +629,13 @@ pub fn Fixed(
         /// - `error.Overflow`: the result does not fit in the type.
         ///
         /// ```zig
-        /// const Q = stdx.math.Fixed(i32, 8);
-        /// const left: Q = try .fromFloat(5);
-        /// const right: Q = try .fromFloat(2);
-        /// const result = (try left.sub(right)).toFloat(); // 3
+        /// // How much change does a customer get?
+        /// const Money = stdx.math.Fixed(i32, 8);
+        /// const paid: Money = try .fromInt(20);
+        /// const cost: Money = try .fromFloat(12.75);
+        /// // The order is important: this is `paid - cost`.
+        /// const change = try paid.sub(cost);
+        /// std.debug.assert(change.toFloat() == 7.25);
         /// ```
         pub fn sub(
             /// The first number.
@@ -579,10 +652,13 @@ pub fn Fixed(
         /// - `error.Overflow`: the result does not fit in the type.
         ///
         /// ```zig
-        /// const Q = stdx.math.Fixed(i32, 8);
-        /// const left: Q = try .fromFloat(1.5);
-        /// const right: Q = try .fromFloat(4);
-        /// const result = (try left.mul(right)).toFloat(); // 6
+        /// // Add a tax of 25 percent to a price.
+        /// const Money = stdx.math.Fixed(i32, 8);
+        /// const price: Money = try .fromInt(10);
+        /// const rate: Money = try .fromFloat(1.25);
+        /// // The product uses a wider type inside. Only a result that is too large fails.
+        /// const with_tax = try price.mul(rate);
+        /// std.debug.assert(with_tax.toFloat() == 12.5);
         /// ```
         pub fn mul(
             /// The first number.
@@ -600,10 +676,13 @@ pub fn Fixed(
         /// - `error.Overflow`: the result does not fit in the type.
         ///
         /// ```zig
-        /// const Q = stdx.math.Fixed(i32, 8);
-        /// const three: Q = try .fromInt(3);
-        /// const two: Q = try .fromInt(2);
-        /// const result = (try three.div(two)).toFloat(); // 1.5
+        /// // Four friends share a bill.
+        /// const Money = stdx.math.Fixed(i32, 8);
+        /// const bill: Money = try .fromInt(50);
+        /// const share = try bill.div(try .fromInt(4));
+        /// std.debug.assert(share.toFloat() == 12.5);
+        /// // A group of no people gives an error, not a stop of the program.
+        /// std.debug.assert(bill.div(try .fromInt(0)) == error.DivisionByZero);
         /// ```
         pub fn div(
             /// The number to divide.
@@ -616,13 +695,24 @@ pub fn Fixed(
             return narrow(@divTrunc(@as(Wide, a.raw) * one, b.raw));
         }
 
-        fn narrow(wide: Wide) error{Overflow}!Self {
+        /// Stores a result of a wider type back in the fixed point number.
+        ///
+        /// Returns the number.
+        ///
+        /// Errors:
+        /// - `error.Overflow`: the value does not fit in the type.
+        fn narrow(
+            /// The raw value, with the fraction bits in it.
+            wide: Wide,
+        ) error{Overflow}!Self {
             return .{ .raw = std.math.cast(Int, wide) orelse return error.Overflow };
         }
     };
 }
 
 /// Returns `base` to the power of `exponent`, modulo `modulus`. It cannot overflow.
+///
+/// Stops the program if `modulus` is 0.
 ///
 /// ```zig
 /// // The last three digits of 7 to the power of 100.
@@ -651,14 +741,25 @@ pub fn powMod(
     return result;
 }
 
-fn mulMod(a: u64, b: u64, modulus: u64) u64 {
+/// Multiplies two numbers, modulo `modulus`. The product has 128 bits for a short
+/// time, so it cannot overflow.
+///
+/// Returns the remainder, which is less than `modulus`.
+fn mulMod(
+    /// The first factor.
+    a: u64,
+    /// The second factor.
+    b: u64,
+    /// The divisor. It must not be 0.
+    modulus: u64,
+) u64 {
     return @intCast(std.math.mulWide(u64, a, b) % modulus);
 }
 
 /// Finds the number `x` for which `value * x` is 1 modulo `modulus`.
 ///
 /// Returns `x`, or `null` when there is none, because the two numbers have a common
-/// factor.
+/// factor. Stops the program if `modulus` is not larger than 1.
 ///
 /// ```zig
 /// // Modular arithmetic has no `/`. To divide by 3 modulo 11, multiply by the
@@ -723,7 +824,24 @@ pub fn isPrime(
     return true;
 }
 
-fn isStrongProbablePrime(value: u64, base: u64, odd: u64, twos: u6) bool {
+/// Does one round of the Miller-Rabin prime test, for `isPrime`. It first writes
+/// `value - 1` as `odd * 2^twos`.
+///
+/// A prime passes for each base. Most other numbers fail, but some pass for some
+/// bases: 221 is 13 * 17, yet it passes for base 174. It fails for base 137. This
+/// is why `isPrime` tries more than one base.
+///
+/// Returns `true` when `value` can be a prime, and `false` when it is certainly not.
+fn isStrongProbablePrime(
+    /// The number to test. It is odd.
+    value: u64,
+    /// The number to test with. Each base is one independent check.
+    base: u64,
+    /// The odd part of `value - 1`.
+    odd: u64,
+    /// How many times 2 divides `value - 1`.
+    twos: u6,
+) bool {
     var x = powMod(base, odd, value);
     if (x == 1 or x == value - 1) return true;
 
@@ -805,8 +923,14 @@ pub fn mortonDecode3(
     return .{ gather3(code), gather3(code >> 1), gather3(code >> 2) };
 }
 
-/// Puts one zero bit after each bit.
-fn spread2(value: u32) u64 {
+/// Puts one zero bit after each bit, so `0b111` becomes `0b10101`. The bits of a
+/// second number then fit in the gaps, which makes a Morton code.
+///
+/// Returns the bits with their gaps.
+fn spread2(
+    /// The number to spread.
+    value: u32,
+) u64 {
     var x: u64 = value;
     x = (x | (x << 16)) & 0x0000ffff0000ffff;
     x = (x | (x << 8)) & 0x00ff00ff00ff00ff;
@@ -816,7 +940,14 @@ fn spread2(value: u32) u64 {
     return (x | (x << 1)) & 0x5555555555555555;
 }
 
-fn gather2(code: u64) u32 {
+/// The reverse of `spread2`: it takes each second bit, from the lowest one, and
+/// closes the gaps. `0b10101` becomes `0b111`.
+///
+/// Returns the number.
+fn gather2(
+    /// A Morton code, moved so that the wanted number starts at bit 0.
+    code: u64,
+) u32 {
     var x = code & 0x5555555555555555;
     x = (x | (x >> 1)) & 0x3333333333333333;
     x = (x | (x >> 2)) & 0x0f0f0f0f0f0f0f0f;
@@ -826,8 +957,14 @@ fn gather2(code: u64) u32 {
     return @truncate(x | (x >> 16));
 }
 
-/// Puts two zero bits after each bit.
-fn spread3(value: u21) u64 {
+/// Puts two zero bits after each bit, so `0b11` becomes `0b1001`. The bits of two
+/// more numbers then fit in the gaps, for a 3D Morton code.
+///
+/// Returns the bits with their gaps.
+fn spread3(
+    /// The number to spread.
+    value: u21,
+) u64 {
     var x: u64 = value;
     x = (x | (x << 32)) & 0x001f00000000ffff;
     x = (x | (x << 16)) & 0x001f0000ff0000ff;
@@ -837,7 +974,14 @@ fn spread3(value: u21) u64 {
     return (x | (x << 2)) & 0x1249249249249249;
 }
 
-fn gather3(code: u63) u21 {
+/// The reverse of `spread3`: it takes each third bit, from the lowest one, and
+/// closes the gaps. `0b1001` becomes `0b11`.
+///
+/// Returns the number.
+fn gather3(
+    /// A Morton code, moved so that the wanted number starts at bit 0.
+    code: u63,
+) u21 {
     var x: u64 = code & 0x1249249249249249;
     x = (x | (x >> 2)) & 0x10c30c30c30c30c3;
     x = (x | (x >> 4)) & 0x100f00f00f00f00f;
@@ -975,7 +1119,8 @@ pub fn integrateSamples(
 
 /// Calculates the area below a function (the rule of Simpson).
 ///
-/// Returns the area. More intervals give a smaller error.
+/// Returns the area. More intervals give a smaller error. Stops the program if
+/// `interval_count` is 0 or odd.
 ///
 /// ```zig
 /// // The area below `x * x` from 0 to 3. The exact answer is 9.
@@ -1016,7 +1161,7 @@ pub fn integrate(
 /// Changes samples to frequencies, in place (a fast Fourier transform). Item `k` of
 /// the result is for `k` cycles in the whole input.
 ///
-/// Returns nothing. The result replaces the samples.
+/// The result replaces the samples.
 ///
 /// Errors:
 /// - `error.InvalidLength`: the length is 0 or not a power of two.
@@ -1064,8 +1209,6 @@ pub fn fft(
 
 /// Changes frequencies back to samples, in place. It reverses `fft`.
 ///
-/// Returns nothing.
-///
 /// Errors:
 /// - `error.InvalidLength`: the length is 0 or not a power of two.
 ///
@@ -1091,8 +1234,14 @@ pub fn inverseFft(
     for (samples) |*sample| sample.* = .init(sample.re / len, -sample.im / len);
 }
 
-/// Puts each item at the index that has its bits in the reverse order.
-fn reorder(samples: []Complex) void {
+/// Puts each item at the index that has its bits in the reverse order, the first
+/// step of `fft`. With 8 items, the item at index 1 (`001`) moves to 4 (`100`).
+///
+/// Changes the slice in place.
+fn reorder(
+    /// The items to reorder. The length is a power of two.
+    samples: []Complex,
+) void {
     var reversed: usize = 0;
     for (1..samples.len) |index| {
         var bit = samples.len >> 1;
