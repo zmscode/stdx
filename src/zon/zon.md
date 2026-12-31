@@ -1,85 +1,81 @@
 # stdx.zon
 
-Reading, writing and editing `.zon` files. `std.zon` does the parsing and the printing; this adds files, ownership, error messages, edits that keep comments, and lists that grow.
+Reads, writes and edits `.zon` files. `std.zon` parses and prints ZON. This module
+adds files, memory ownership, error messages, edits that keep comments, and lists
+that grow.
 
-## Which one to use
+## When to use it
 
-| You want to                                 | Use                                                 |
-| ------------------------------------------- | --------------------------------------------------- |
-| Load a config into a struct                 | `read`, or `readIfExists` when the file is optional |
-| Parse text you already have                 | `parse`                                             |
-| Save a value you built                      | `write`                                             |
-| Make a new file from text, such as defaults | `writeTemplate`                                     |
-| Change one setting in a file a person wrote | `Document`                                          |
-| Add records to a file over time             | `ListFile`                                          |
+- You want to load a config file into a struct.
+- You want to save a value to a file, and a reader must never see half of it.
+- You want to change one setting in a file that a person wrote.
+- You want to add records to a file over time.
 
-## Reading and writing
+## What is in it
+
+- `read`: loads a file into a value. Use `readIfExists` when the file is optional.
+- `parse`: parses text that you already have.
+- `write`: saves a value. `writeBytes` saves text, and `stringifyAlloc` makes the
+  text of a value.
+- `writeTemplate`: makes a new file, such as a default config. It never replaces
+  a file.
+- `Document`: edits a file and keeps its comments, order and layout.
+- `ListFile`: a file that holds one list and grows by one item at a time.
+- `ReadOptions`, `Parsed` and the error sets belong to these calls.
+
+A `Document` path is field names and list indexes with dots between them, such as
+`rules.long_functions.level`. The empty path is the whole file.
+
+## Example
 
 ```zig
-var parsed = try stdx.zon.read(Config, gpa, io, .cwd(), "app.zon", .{ .errors = stderr });
-defer parsed.deinit(); // frees everything the value points into
-
-try stdx.zon.write(gpa, io, .cwd(), "out/app.zon", parsed.value);
-```
-
-- A parse error gives `error.ParseZon`, and `errors` gets `app.zon:3:13: error: ..`.
-- `write` makes the directories, syncs the new data, replaces the file in one step and keeps its permissions. It drops the comments of the old file.
-
-## Editing
-
-```zig
-var document: stdx.zon.Document = try .open(gpa, io, .cwd(), "lint.zon");
+// A tool changes one setting. The person keeps their comments.
+try stdx.zon.writeBytes(io, .cwd(), "tool.zon",
+    \\.{
+    \\    // The longest function, in lines.
+    \\    .lines_max = 60,
+    \\    .include = .{"src"},
+    \\}
+    \\
+);
+var document: stdx.zon.Document = try .open(gpa, io, .cwd(), "tool.zon");
 defer document.deinit();
-
-try document.set("rules.long_functions.lines_max", 80);
-try document.set("rules.index_names.level", .warn);
+try document.set("lines_max", 80);
 try document.append("include", "bench");
-try document.remove("exclude.2");
-try document.save(io, .cwd(), "lint.zon");
+try document.save(io, .cwd(), "tool.zon");
+
+// The program then reads the settings into a struct.
+const Config = struct { lines_max: u32 = 60, include: []const []const u8 = &.{} };
+const parsed = try stdx.zon.read(Config, gpa, io, .cwd(), "tool.zon", .{});
+defer parsed.deinit(); // frees everything that the value points into
+std.debug.assert(parsed.value.lines_max == 80 and parsed.value.include.len == 2);
 ```
 
-A path is field names and list indexes joined by dots. The empty path is the whole file.
+## Design
 
-| Method              | What it does                                      |
-| ------------------- | ------------------------------------------------- |
-| `set`, `setRaw`     | Replaces a value, or adds a missing last field    |
-| `append`            | Adds an item to a list                            |
-| `remove`            | Removes a field or item                           |
-| `get`, `raw`, `has` | Reads one value, its text, or whether it is there |
+`write` syncs the new data before it replaces the old file. Without this, a power
+failure can leave the new file empty. A replaced file keeps its permissions.
 
-- Comments, order and layout outside the edited value stay. `remove` also takes the comment at the end of the removed line; comments on the lines above stay.
-- Replacing a whole struct or list replaces the comments inside it.
-- An edit that fails changes nothing.
-- A name that holds a dot cannot be written in a path.
+A `Document` keeps the text and its syntax tree, not the values. Thus an edit
+changes only the bytes of one value. An edit that fails changes nothing.
+
+Reading is as fast as `std.zon`, because it is the same parser. An append does not
+read the old items. Each edit copies and parses the whole file, so its cost is in
+proportion to the file size. This is one measurement on an Apple Silicon Mac, with
+`-O fast` and a list of small structs. A file of 78 KB took 1.8 ms to parse and
+1.4 ms for one `Document.set`. A file of 8 MB took 42 ms and 22 ms. That is good
+for config files. It is not good for thousands of edits to a large file.
+
+The tests compare 1,000 random list edits with an array. A longer run, which is not
+in the repository, made 48,000 random struct edits against a model. It also checked
+that comments stayed.
+
+## Limits
+
+- `write` drops the comments of the old file. Use a `Document` to keep them.
+- A new struct or list replaces the comments inside the old one.
+- A name that has a dot cannot be in a path.
 - New lines end in `\n`, also in a file that uses `\r\n`.
-- `save` replaces a symbolic link with a regular file.
-
-## Lists that grow
-
-```zig
-var list: stdx.zon.ListFile = try .open(io, .cwd(), "events.zon");
-defer list.close(io);
-
-try list.append(io, .{ .id = 7, .what = "started" });
-```
-
-The file is one list that parses after each append. It takes an exclusive lock, so a second process waits. A crash during an append can leave it unparseable. `appendWith` streams an item you write yourself.
-
-The `.zon` log export is a `ListFile`.
-
-## Speed
-
-Reading is as fast as `std.zon`: it is the same parser. An append does not read the old items. Each edit copies and parses the whole file, so it costs in proportion to the file size.
-
-Measured once on an Apple Silicon Mac, ReleaseFast, with a list of small structs:
-
-| File                | `parse` | one `Document.set` |
-| ------------------- | ------- | ------------------ |
-| 1,000 items, 78 KB  | 1.8 ms  | 1.4 ms             |
-| 100,000 items, 8 MB | 42 ms   | 22 ms              |
-
-That is fine for config files. It is not for thousands of edits to a large file.
-
-## Tests
-
-`zon_test.zig` covers each call, comments, one line and many line layouts, `\\` strings and failed edits, and compares 1,000 random list edits with an array. A longer throwaway run made 48,000 random struct edits against a model and checked that comments survived.
+- A save replaces a symbolic link with a regular file.
+- A crash during an append can leave a `ListFile` unparseable.
+- A `ListFile` takes an exclusive lock, so a second process waits.

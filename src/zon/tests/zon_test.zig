@@ -308,3 +308,50 @@ test "items go into containers that hold only white space or comments" {
         }
     }.edit);
 }
+
+test "stringifyAlloc ends the text with a newline" {
+    const text = try zon.stringifyAlloc(testing.allocator, @as(u16, 80));
+    defer testing.allocator.free(text);
+
+    try testing.expectEqualStrings("80\n", text);
+}
+
+test "writeBytes replaces a file, and writeTemplate does not" {
+    var scratch = testing.tmpDir(.{});
+    defer scratch.cleanup();
+    const io = testing.io;
+
+    try zon.writeTemplate(io, scratch.dir, "new/app.zon", ".{}\n");
+    try testing.expectError(
+        error.PathAlreadyExists,
+        zon.writeTemplate(io, scratch.dir, "new/app.zon", ".{ .port = 80 }\n"),
+    );
+    try expectFile(scratch.dir, "new/app.zon", ".{}\n");
+
+    try zon.writeBytes(io, scratch.dir, "new/app.zon", ".{ .port = 80 }\n");
+    try expectFile(scratch.dir, "new/app.zon", ".{ .port = 80 }\n");
+}
+
+test "appendWith adds the item that the caller streams" {
+    var scratch = testing.tmpDir(.{});
+    defer scratch.cleanup();
+    const io = testing.io;
+    const Item = struct {
+        fn write(number: u32, out: *std.Io.Writer) std.Io.Writer.Error!void {
+            try out.print(".{{ {d} }}", .{number});
+        }
+    };
+
+    var list: zon.ListFile = try .open(io, scratch.dir, "list.zon");
+    defer list.close(io);
+    try list.appendWith(io, @as(u32, 7), Item.write);
+
+    try expectFile(scratch.dir, "list.zon", ".{\n    .{ 7 },\n}\n");
+}
+
+fn expectFile(dir: std.Io.Dir, path: []const u8, expected: []const u8) !void {
+    const actual = try dir.readFileAlloc(testing.io, path, testing.allocator, .limited(4096));
+    defer testing.allocator.free(actual);
+
+    try testing.expectEqualStrings(expected, actual);
+}

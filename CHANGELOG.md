@@ -85,6 +85,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   and give a message.
 - The examples of `stdx.math` explain a task, and its comments tell what stops
   the program, as the style guide asks.
+- The doc comments and examples of `stdx.zon`, and its overview, follow the
+  style guide.
 
 #### Removed
 
