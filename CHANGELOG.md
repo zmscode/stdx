@@ -19,6 +19,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   small allocation is about 3 times faster than with `std.heap.ArenaAllocator`.
 - `stdx.heap.ScopeArenaAllocator`, an arena with scopes, and references that
   know when their scope ended.
+- `stdx.testing.GuardAllocator`, which stops a test at a use of freed memory or
+  a read past the end, on macOS and Linux.
 - `stdx.mem.SlotMap`, a map with a fixed number of slots. A handle of a removed
   value finds nothing, also when a new value uses the slot.
 - `stdx.mem.copy`, `move` and `set`, our own forms of `@memcpy`, `@memmove` and

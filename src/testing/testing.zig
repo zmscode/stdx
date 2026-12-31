@@ -1,12 +1,15 @@
 //! Test helpers that `std.testing` does not have.
 //!
-//! Call these from a test only: they use `std.testing.allocator`.
+//! Call these from a test only. `check` and `expectFile` use
+//! `std.testing.allocator`, and `GuardAllocator` replaces it.
 
 const std = @import("std");
 const Io = std.Io;
 const zon = @import("../zon/zon.zig");
 const check_file = @import("check.zig");
 
+/// An allocator that stops the program at a use of freed memory.
+pub const GuardAllocator = @import("GuardAllocator.zig");
 pub const check = check_file.check;
 pub const CheckOptions = check_file.CheckOptions;
 pub const Gen = check_file.Gen;

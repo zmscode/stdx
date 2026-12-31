@@ -46,6 +46,7 @@ test {
     _ = @import("simd/tests/simd_test.zig");
     _ = @import("sort/tests/sort_test.zig");
     _ = @import("testing/tests/check_test.zig");
+    _ = @import("testing/tests/guard_allocator_test.zig");
     _ = @import("testing/tests/testing_test.zig");
     _ = @import("time/tests/time_test.zig");
     _ = @import("uuid/tests/uuid_test.zig");

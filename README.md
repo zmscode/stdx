@@ -22,7 +22,7 @@ API can change.
 | `stdx.shell`   | Quote any bytes as one word for a shell                                                                  | [shell.zig](src/shell/shell.zig)       |
 | `stdx.simd`    | Sum, dot product and byte search with SIMD                                                               | [simd.zig](src/simd/simd.zig)          |
 | `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.zig](src/sort/sort.zig)          |
-| `stdx.testing` | Snapshot tests, and tests on random inputs                                                               | [testing.zig](src/testing/testing.zig) |
+| `stdx.testing` | Snapshot tests, tests on random inputs, and an allocator that finds use of freed memory                  | [testing.zig](src/testing/testing.zig) |
 | `stdx.time`    | Civil dates and times, and RFC 3339 text                                                                 | [time.md](src/time/time.md)            |
 | `stdx.Uuid`    | UUID versions 4 and 7, and the text of any version                                                       | [Uuid.zig](src/uuid/Uuid.zig)          |
 | `stdx.zon`     | Read, write and edit `.zon` files, keeping comments                                                      | [zon.md](src/zon/zon.md)               |
