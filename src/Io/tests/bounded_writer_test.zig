@@ -4,24 +4,25 @@ const BoundedWriter = @import("../BoundedWriter.zig");
 const testing = std.testing;
 
 test BoundedWriter {
-    var out: BoundedWriter = .init(testing.allocator, 16);
+    var out: BoundedWriter = .init(testing.allocator, try .of(1, .kib));
     defer out.deinit();
 
-    try out.writer.print("{d} items", .{3});
+    try out.print("{d} items", .{3});
+    try out.writeByte(',');
+    try out.writeAll(" ok");
 
-    try testing.expectEqualStrings("3 items", out.written());
-    try testing.expectEqual(null, out.failure);
+    try testing.expectEqualStrings("3 items, ok", out.written());
 }
 
 test "init allocates nothing" {
-    var out: BoundedWriter = .init(testing.failing_allocator, 16);
+    var out: BoundedWriter = .init(testing.failing_allocator, .{ .bytes = 16 });
     defer out.deinit();
 
     try testing.expectEqualStrings("", out.written());
 }
 
 test "the limit is permitted, and one byte more is not" {
-    var out: BoundedWriter = .init(testing.allocator, 4);
+    var out: BoundedWriter = .init(testing.allocator, .{ .bytes = 4 });
     defer out.deinit();
 
     try out.writer.writeAll("abcd");
@@ -29,11 +30,35 @@ test "the limit is permitted, and one byte more is not" {
     try testing.expectError(error.WriteFailed, out.writer.writeAll("e"));
 
     try testing.expectEqualStrings("abcd", out.written());
-    try testing.expectEqual(.limit_exceeded, out.failure);
+    try testing.expectEqual(@as(?BoundedWriter.Error, error.LimitExceeded), out.err);
+    try testing.expectError(error.LimitExceeded, out.writeByte('e'));
+    try testing.expectError(error.LimitExceeded, out.writeAll("e"));
+    try testing.expectError(error.LimitExceeded, out.print("{c}", .{'e'}));
+}
+
+/// Writes a part, and then fails for a reason of its own.
+const Broken = struct {
+    pub fn format(_: Broken, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+        try writer.writeAll("part");
+
+        return error.WriteFailed;
+    }
+};
+
+test "a failed print adds nothing" {
+    var out: BoundedWriter = .init(testing.allocator, .{ .bytes = 8 });
+    defer out.deinit();
+    try out.writeAll("abc");
+
+    // The first parts fit, and the last one does not.
+    try testing.expectError(error.LimitExceeded, out.print("{s}-{s}", .{ "de", "fghij" }));
+    try testing.expectEqualStrings("abc", out.written());
+    try testing.expectError(error.WriteFailed, out.print("{f}", .{Broken{}}));
+    try testing.expectEqualStrings("abc", out.written());
 }
 
 test "a write that does not fit adds nothing" {
-    var out: BoundedWriter = .init(testing.allocator, 8);
+    var out: BoundedWriter = .init(testing.allocator, .{ .bytes = 8 });
     defer out.deinit();
 
     try out.writer.writeAll("abc");
@@ -43,7 +68,7 @@ test "a write that does not fit adds nothing" {
 }
 
 test "a limit of 0" {
-    var out: BoundedWriter = .init(testing.allocator, 0);
+    var out: BoundedWriter = .init(testing.allocator, .{ .bytes = 0 });
     defer out.deinit();
 
     try out.writer.writeAll("");
@@ -51,7 +76,7 @@ test "a limit of 0" {
 }
 
 test "splat writes" {
-    var out: BoundedWriter = .init(testing.allocator, 8);
+    var out: BoundedWriter = .init(testing.allocator, .{ .bytes = 8 });
     defer out.deinit();
 
     try out.writer.splatByteAll('-', 3);
@@ -63,7 +88,7 @@ test "splat writes" {
 }
 
 test "a reader streams into it" {
-    var out: BoundedWriter = .init(testing.allocator, 8);
+    var out: BoundedWriter = .init(testing.allocator, .{ .bytes = 8 });
     defer out.deinit();
     var reader: std.Io.Reader = .fixed("12345678");
 
@@ -74,7 +99,7 @@ test "a reader streams into it" {
 }
 
 test "toOwnedSlice" {
-    var out: BoundedWriter = .init(testing.allocator, 64);
+    var out: BoundedWriter = .init(testing.allocator, .{ .bytes = 64 });
     defer out.deinit();
     try out.writer.writeAll("body");
 
@@ -88,28 +113,23 @@ test "toOwnedSlice" {
 }
 
 test "clearRetainingCapacity" {
-    var out: BoundedWriter = .init(testing.allocator, 4);
+    var out: BoundedWriter = .init(testing.allocator, .{ .bytes = 4 });
     defer out.deinit();
     try out.writer.writeAll("abcd");
     try testing.expectError(error.WriteFailed, out.writer.writeByte('e'));
 
     out.clearRetainingCapacity();
 
-    try testing.expectEqual(null, out.failure);
+    try testing.expectEqual(null, out.err);
     try out.writer.writeAll("wxyz");
     try testing.expectEqualStrings("wxyz", out.written());
 }
 
 fn writeSome(gpa: std.mem.Allocator) !void {
-    var out: BoundedWriter = .init(gpa, 4096);
+    var out: BoundedWriter = .init(gpa, .{ .bytes = 4096 });
     defer out.deinit();
 
-    for (0..64) |index| {
-        out.writer.print("line {d}\n", .{index}) catch |err| {
-            try testing.expectEqual(.out_of_memory, out.failure);
-            return if (out.failure == .out_of_memory) error.OutOfMemory else err;
-        };
-    }
+    for (0..64) |index| try out.print("line {d}\n", .{index});
     const bytes = try out.toOwnedSlice();
     gpa.free(bytes);
 }
@@ -120,7 +140,7 @@ test "each allocation can fail" {
 
 fn fuzzWrites(context: void, smith: *testing.Smith) !void {
     _ = context;
-    var out: BoundedWriter = .init(testing.allocator, 32);
+    var out: BoundedWriter = .init(testing.allocator, .{ .bytes = 32 });
     defer out.deinit();
     var expected: [32]u8 = undefined;
     var expected_len: usize = 0;

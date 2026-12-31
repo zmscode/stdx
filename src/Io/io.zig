@@ -2,9 +2,9 @@
 //!
 //! ```zig
 //! // Keep at most 4 KiB of a message in memory.
-//! var out: stdx.Io.BoundedWriter = .init(gpa, 4096);
+//! var out: stdx.Io.BoundedWriter = .init(gpa, try .of(4, .kib));
 //! defer out.deinit();
-//! try out.writer.writeAll("ready");
+//! try out.writeAll("ready");
 //! ```
 
 pub const BoundedWriter = @import("BoundedWriter.zig");

@@ -2,39 +2,44 @@
 //!
 //! `std.Io.Writer.fixed` needs a buffer of the full size, and
 //! `std.Io.Writer.Allocating` has no limit. This writer starts with no memory,
-//! grows as you write, and stops at `size_max`.
+//! grows as you write, and stops at `size_max`, a `stdx.mem.ByteSize`.
 //!
 //! ```zig
 //! // A reply that another program controls can have at most 1 MiB.
-//! var reply: stdx.Io.BoundedWriter = .init(gpa, 1024 * 1024);
+//! var reply: stdx.Io.BoundedWriter = .init(gpa, try .of(1, .mib));
 //! defer reply.deinit();
 //!
-//! try reply.writer.print("{d} items\n", .{item_count});
+//! try reply.print("{d} items\n", .{item_count});
 //! const text = reply.written();
 //! ```
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
+const ByteSize = @import("../mem/mem.zig").ByteSize;
 
 const BoundedWriter = @This();
 
-/// Why a write returned `error.WriteFailed`.
-pub const Failure = enum {
+/// Why a write failed.
+pub const Error = error{
     /// The bytes did not fit below `size_max`.
-    limit_exceeded,
+    LimitExceeded,
     /// The allocator had no memory.
-    out_of_memory,
+    OutOfMemory,
 };
+
+/// The errors of `print`.
+pub const PrintError = Error || Writer.Error;
 
 /// Owns the memory of the bytes.
 gpa: Allocator,
-/// Write to this. Do not copy it out of the struct.
+/// For code that takes a `*std.Io.Writer`. Do not copy it out of the struct.
 writer: Writer,
 /// The most bytes that the writer keeps.
-size_max: usize,
-/// The cause of the last failed write, or `null` if no write failed.
-failure: ?Failure = null,
+size_max: ByteSize,
+/// The cause of the last `error.WriteFailed` of `writer`, or `null`. `std`
+/// permits only that one name there.
+err: ?Error = null,
 
 const vtable: Writer.VTable = .{
     .drain = drain,
@@ -45,7 +50,7 @@ const vtable: Writer.VTable = .{
 /// Makes an empty writer. It allocates no memory before the first write.
 ///
 /// ```zig
-/// var out: stdx.Io.BoundedWriter = .init(gpa, 4096);
+/// var out: stdx.Io.BoundedWriter = .init(gpa, try .of(4, .kib));
 /// defer out.deinit();
 /// ```
 ///
@@ -53,8 +58,9 @@ const vtable: Writer.VTable = .{
 pub fn init(
     /// Owns the memory of the bytes.
     gpa: Allocator,
-    /// The most bytes that the writer keeps. 0 permits no bytes.
-    size_max: usize,
+    /// The most bytes that the writer keeps, such as `try .of(1, .mib)` or
+    /// `.{ .bytes = 512 }`. 0 permits no bytes.
+    size_max: ByteSize,
 ) BoundedWriter {
     return .{
         .gpa = gpa,
@@ -90,6 +96,71 @@ pub fn written(
     return bounded.writer.buffer[0..bounded.writer.end];
 }
 
+/// Adds formatted text, as `std.Io.Writer.print` does, but adds all of it or
+/// nothing.
+///
+/// ```zig
+/// try out.print("{s}: {d}\n", .{ name, count });
+/// ```
+///
+/// Errors:
+/// - `error.LimitExceeded`: the text does not fit below `size_max`.
+/// - `error.OutOfMemory`: the allocator had no memory.
+/// - `error.WriteFailed`: a `format` method of an argument failed.
+pub fn print(
+    /// The writer.
+    bounded: *BoundedWriter,
+    /// As for `std.Io.Writer.print`.
+    comptime format: []const u8,
+    /// The values that `format` names.
+    args: anytype,
+) PrintError!void {
+    const end = bounded.writer.end;
+    bounded.err = null;
+    bounded.writer.print(format, args) catch {
+        bounded.writer.end = end;
+        return bounded.err orelse error.WriteFailed;
+    };
+}
+
+/// Adds all of `bytes`, or nothing.
+///
+/// ```zig
+/// try out.writeAll("ready\n");
+/// ```
+///
+/// Errors:
+/// - `error.LimitExceeded`: `bytes` does not fit below `size_max`.
+/// - `error.OutOfMemory`: the allocator had no memory.
+pub fn writeAll(
+    /// The writer.
+    bounded: *BoundedWriter,
+    /// Any bytes. The writer keeps a copy.
+    bytes: []const u8,
+) Error!void {
+    // Only `drain` can fail here, and it sets `err`.
+    bounded.writer.writeAll(bytes) catch return bounded.err.?;
+}
+
+/// Adds one byte.
+///
+/// ```zig
+/// try out.writeByte('\n');
+/// ```
+///
+/// Errors:
+/// - `error.LimitExceeded`: the writer is full.
+/// - `error.OutOfMemory`: the allocator had no memory.
+pub fn writeByte(
+    /// The writer.
+    bounded: *BoundedWriter,
+    /// The byte.
+    byte: u8,
+) Error!void {
+    // Only `drain` can fail here, and it sets `err`.
+    bounded.writer.writeByte(byte) catch return bounded.err.?;
+}
+
 /// Takes the bytes out of the writer, which is then empty.
 ///
 /// ```zig
@@ -113,7 +184,7 @@ pub fn toOwnedSlice(
     return result;
 }
 
-/// Removes the bytes and the failure. It keeps the memory for the next writes.
+/// Removes the bytes and `err`. It keeps the memory for the next writes.
 ///
 /// ```zig
 /// out.clearRetainingCapacity();
@@ -123,7 +194,7 @@ pub fn clearRetainingCapacity(
     bounded: *BoundedWriter,
 ) void {
     bounded.writer.end = 0;
-    bounded.failure = null;
+    bounded.err = null;
 }
 
 /// Makes room for `count` more bytes. The buffer is never longer than
@@ -135,24 +206,24 @@ fn reserve(
     count: usize,
 ) Writer.Error!void {
     const w = &bounded.writer;
-    std.debug.assert(w.buffer.len <= bounded.size_max);
-    if (count > bounded.size_max - w.end) return bounded.fail(.limit_exceeded);
+    std.debug.assert(w.buffer.len <= bounded.size_max.bytes);
+    if (count > bounded.size_max.bytes - w.end) return bounded.fail(error.LimitExceeded);
 
     const needed = w.end + count;
     if (needed <= w.buffer.len) return;
 
-    const capacity = @min(bounded.size_max, std.ArrayList(u8).growCapacity(needed));
-    w.buffer = bounded.gpa.realloc(w.buffer, capacity) catch return bounded.fail(.out_of_memory);
+    const capacity = @min(bounded.size_max.bytes, std.ArrayList(u8).growCapacity(needed));
+    w.buffer = bounded.gpa.realloc(w.buffer, capacity) catch return bounded.fail(error.OutOfMemory);
 }
 
-/// Records why a write failed.
+/// Records why a write of `writer` failed.
 fn fail(
     /// The writer.
     bounded: *BoundedWriter,
     /// The cause.
-    failure: Failure,
+    cause: Error,
 ) Writer.Error {
-    bounded.failure = failure;
+    bounded.err = cause;
 
     return error.WriteFailed;
 }
@@ -171,9 +242,9 @@ fn drain(
     const pattern = data[data.len - 1];
 
     // A count that overflows is over each limit.
-    var count = std.math.mul(usize, pattern.len, splat) catch return bounded.fail(.limit_exceeded);
+    var count = std.math.mul(usize, pattern.len, splat) catch return bounded.fail(error.LimitExceeded);
     for (slices) |bytes| {
-        count = std.math.add(usize, count, bytes.len) catch return bounded.fail(.limit_exceeded);
+        count = std.math.add(usize, count, bytes.len) catch return bounded.fail(error.LimitExceeded);
     }
     try bounded.reserve(count);
 

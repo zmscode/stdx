@@ -10,7 +10,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 #### Added
 
 - `stdx.Io.BoundedWriter`, a writer that keeps its bytes in memory, up to a
-  limit.
+  `stdx.mem.ByteSize` limit. Its `print`, `writeAll` and `writeByte` add all or nothing, and return
+  `error.LimitExceeded` or `error.OutOfMemory`.
 - `stdx.Io.Terminal`: `writeStyled` for 16, 256 and 24-bit colours, bold,
   italic and underline, `writeHyperlink`, `copyToClipboard` and `windowSize`.
 - `docs/ideas.md`, the list of ideas, and `docs/ideas-review.md`, a review of it.
