@@ -99,6 +99,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   style guide.
 - The doc comments and examples of `stdx.Uuid` follow the style guide, and the
   docs pages show an overview of `stdx.uuid`.
+- The doc comments and examples of `stdx.time`, and its overview, follow the
+  style guide.
 - `zig build test` also tests the `unrun-tests` tool.
 
 #### Removed

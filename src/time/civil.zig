@@ -1,6 +1,14 @@
-//! Civil dates and times, and their text. See time.md.
+//! Civil dates and times, and their text.
 //!
-//! `std.Io` reads the clocks. This module does not.
+//! The overview of the module is in `time.md`, beside this file.
+//!
+//! ```zig
+//! // Put the time of an event in a log line, as other tools expect it.
+//! var buffer: [64]u8 = undefined;
+//! var out: std.Io.Writer = .fixed(&buffer);
+//! try stdx.time.writeRfc3339(&out, .zero, .seconds);
+//! std.debug.assert(std.mem.eql(u8, out.buffered(), "1970-01-01T00:00:00Z"));
+//! ```
 
 const rfc3339 = @import("rfc3339.zig");
 

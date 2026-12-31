@@ -8,7 +8,16 @@ const Io = std.Io;
 const Date = @import("Date.zig");
 const Time = @import("Time.zig");
 
-/// The number of digits after the decimal point.
+/// How many digits of the second `writeRfc3339` writes.
+///
+/// ```zig
+/// // A log needs milliseconds, and each line has the same width.
+/// const precision: stdx.time.Precision = .milliseconds;
+/// var buffer: [32]u8 = undefined;
+/// var out: std.Io.Writer = .fixed(&buffer);
+/// try stdx.time.writeRfc3339(&out, .zero, precision);
+/// std.debug.assert(out.buffered().len == 24);
+/// ```
 pub const Precision = enum {
     /// No fraction.
     seconds,
@@ -20,21 +29,51 @@ pub const Precision = enum {
     nanoseconds,
 };
 
-pub const WriteError = Io.Writer.Error || error{TimestampOutOfRange};
+/// The errors of `writeRfc3339`. `error.WriteFailed` means that the writer refused
+/// the text.
+///
+/// ```zig
+/// // A writer with no space refuses the text.
+/// var out: std.Io.Writer = .fixed(&.{});
+/// const result = stdx.time.writeRfc3339(&out, .zero, .seconds);
+/// try std.testing.expectError(error.WriteFailed, result);
+/// ```
+pub const WriteError = Io.Writer.Error || error{
+    /// The time is before year 0 or after year 9999.
+    TimestampOutOfRange,
+};
 
-/// The first instant of year 0 and the last instant of year 9999.
+/// The first instant of year 0. `writeRfc3339` refuses an earlier time.
 pub const timestamp_min: Io.Timestamp = .fromNanoseconds(
     @as(i96, Date.epoch_day_min) * std.time.ns_per_day,
 );
+/// The last instant of year 9999. `writeRfc3339` refuses a later time.
 pub const timestamp_max: Io.Timestamp = .fromNanoseconds(
     @as(i96, Date.epoch_day_max + 1) * std.time.ns_per_day - 1,
 );
 
-/// Writes `timestamp`, counted from 1970 in UTC, as `2024-04-28T16:33:00Z`.
-/// Digits below `precision` are cut, not rounded.
+/// Writes a time in UTC as RFC 3339 text, such as `2024-04-28T16:33:00Z`.
+///
+/// ```zig
+/// // Write the current time at the start of a log line.
+/// var buffer: [64]u8 = undefined;
+/// var out: std.Io.Writer = .fixed(&buffer);
+/// try stdx.time.writeRfc3339(&out, .now(io, .real), .milliseconds);
+/// std.debug.assert(std.mem.endsWith(u8, out.buffered(), "Z"));
+/// ```
+///
+/// It cuts the digits below `precision`, and does not round them.
+///
+/// Errors:
+/// - `error.TimestampOutOfRange`: the time is outside `timestamp_min` to
+///   `timestamp_max`. The function then writes nothing.
+/// - `error.WriteFailed`: the writer refused the text.
 pub fn writeRfc3339(
+    /// Receives the text. The function does not flush it.
     out: *Io.Writer,
+    /// The time, counted from 1970 in UTC, such as the result of `.now(io, .real)`.
     timestamp: Io.Timestamp,
+    /// The number of digits after the decimal point.
     comptime precision: Precision,
 ) WriteError!void {
     const ns = timestamp.nanoseconds;
