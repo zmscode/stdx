@@ -1,10 +1,11 @@
 # stdx.Io
 
-Writers and terminals that `std.Io` does not have.
+Writers, paths and terminals that `std.Io` does not have.
 
 ## When to use it
 
 - You collect output in memory, and another program controls how much there is.
+- A person writes a path, such as `~/notes`, that must work on each system.
 - You want styles, links or the clipboard of a terminal.
 - You want the size of the terminal window.
 
@@ -17,6 +18,11 @@ Writers and terminals that `std.Io` does not have.
 - `printOrFlush`, `writeAllOrFlush` and `flushTo`: send the text on in place of
   a failure.
 - [`allocPrint`](io.zig): formatted text in new memory, with a limit.
+
+### Paths
+
+- [`Path`](Path.zig): expands `~`, and uses the separator of the system.
+  `std` accepts `/` on each system, so use `std.fs.path` for the rest.
 
 ### Terminals
 

@@ -31,6 +31,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.Io.Terminal.RawMode`, and functions for the cursor, clearing the screen
   and the alternate screen.
 - `stdx.Io.Terminal.windowSizeOr` and `Size.standard`.
+- `stdx.Io.Path`, a path that a person wrote: it expands `~`, uses the
+  separator of the system, and writes a portable form.
 - `stdx.os`: `TerminalGuard`, `ResizeWatcher`, `folderPath`, `folderPathFor`
   and `openWithDefaultApp`.
 - A `.resize` event of `Input`, when its `resize` field is set.

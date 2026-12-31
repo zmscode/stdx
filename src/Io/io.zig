@@ -11,6 +11,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ByteSize = @import("../mem/mem.zig").ByteSize;
 
+pub const Path = @import("Path.zig");
 pub const BoundedWriter = @import("BoundedWriter.zig");
 pub const Terminal = @import("Terminal/terminal.zig");
 

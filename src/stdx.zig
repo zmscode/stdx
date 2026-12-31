@@ -29,6 +29,7 @@ test {
     _ = @import("Io/tests/bounded_writer_test.zig");
     _ = @import("Io/tests/terminal_test.zig");
     _ = @import("Io/tests/input_test.zig");
+    _ = @import("Io/tests/path_test.zig");
     _ = @import("log/tests/log_test.zig");
     _ = @import("log/tests/throttle_test.zig");
     _ = @import("math/tests/math_test.zig");
