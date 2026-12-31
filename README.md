@@ -41,8 +41,8 @@ exe.root_module.addImport("stdx", stdx.module("stdx"));
 
 ## Work on it
 
-The checks are in `toolsx`, a command line tool in its own project, beside this
-one. Before a commit, run:
+The checks are in [toolsx](https://github.com/zmscode/toolsx), a command line
+tool in its own project. Before a commit, run:
 
 ```bash
 toolsx check

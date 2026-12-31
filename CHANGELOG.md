@@ -104,6 +104,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - The doc comments and examples of `stdx.log`, and its overview, follow the
   style guide.
 - `zig build test` also tests the `unrun-tests` tool.
+- `stdx` is public on GitHub, and the README and `AGENTS.md` link to `toolsx`
+  there.
 
 #### Removed
 

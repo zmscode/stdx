@@ -38,5 +38,5 @@ Obey the [style guide](docs/style.md). Before you commit, run:
 toolsx check
 ```
 
-`toolsx` is a separate project, in the directory beside this one. Its README
-tells you how to install it.
+[toolsx](https://github.com/zmscode/toolsx) is a separate project, in the
+directory beside this one. Its README tells you how to install it.
