@@ -19,7 +19,8 @@ const usage =
     \\usage: mutate [options] <root.zig>
     \\
     \\  --dir <path>         the project directory (default: .)
-    \\  --config <path>      a .zon file with settings; a flag overrides it
+    \\  --config <path>      a .zon file with settings (default: mutate.zon, if present)
+    \\  --init               make mutate.zon and stop
     \\  --src <path>         mutate the .zig files under this path (repeatable, default: src)
     \\  --module <name=path> a module that the root imports (repeatable)
     \\  --work <path>        the work directory (default: .zig-cache/mutate)
@@ -43,6 +44,7 @@ const usage =
 
 const runner_source = @embedFile("runner.zig");
 const memory_source = @embedFile("memory.zig");
+const inputs_source = @embedFile("inputs.zig");
 
 const Order = enum { time, file };
 
@@ -53,6 +55,8 @@ const Options = struct {
     dir: []const u8 = ".",
     config: ?[]const u8 = null,
     sources: std.ArrayList([]const u8) = .empty,
+    /// The `.paths` of the project's package, used when there is no `--src`.
+    package_paths: std.ArrayList([]const u8) = .empty,
     modules: std.ArrayList(Module) = .empty,
     only: std.ArrayList([]const u8) = .empty,
     work: []const u8 = ".zig-cache/mutate",
@@ -121,12 +125,14 @@ pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     var buffer: [4096]u8 = undefined;
     var stdout = Io.File.stdout().writerStreaming(init.io, &buffer);
+    const args = try init.minimal.args.toSlice(arena);
+    if (try initConfig(arena, init.io, args)) return 0;
     var context: Context = .{
         .gpa = init.gpa,
         .arena = arena,
         .io = init.io,
         .out = &stdout.interface,
-        .options = try parseArgs(arena, init.io, try init.minimal.args.toSlice(arena)),
+        .options = try parseArgs(arena, init.io, args),
     };
     defer context.out.flush() catch {}; // The exit code already tells the failure.
     context.memory_max = if (context.options.memory > 0)
@@ -137,12 +143,45 @@ pub fn main(init: std.process.Init) !u8 {
     return mutate(&context);
 }
 
+/// The config file of a project, in its directory.
+const config_name = "mutate.zon";
+
+/// For `--init`, makes the config file and returns true.
+fn initConfig(arena: Allocator, io: Io, args: []const [:0]const u8) !bool {
+    var dir: []const u8 = ".";
+    var wanted = false;
+    for (args, 0..) |arg, i| {
+        if (std.mem.eql(u8, arg, "--init")) wanted = true;
+        if (std.mem.eql(u8, arg, "--dir") and i + 1 < args.len) dir = args[i + 1];
+    }
+    if (!wanted) return false;
+
+    const path = try std.fs.path.join(arena, &.{ dir, config_name });
+    config_file.writeDefault(io, Io.Dir.cwd(), path) catch |err|
+        std.process.fatal("cannot make {s}: {t}", .{ path, err });
+
+    return true;
+}
+
+/// The name of the config file in `dir`, or null if it has none.
+fn findConfig(arena: Allocator, io: Io, dir: []const u8) !?[]const u8 {
+    const path = try std.fs.path.join(arena, &.{ dir, config_name });
+    _ = Io.Dir.cwd().statFile(io, path, .{}) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        else => |other| return other,
+    };
+
+    return config_name;
+}
+
 fn parseArgs(arena: Allocator, io: Io, args: []const [:0]const u8) !Options {
     var options = try readFlags(arena, args, .{});
     // The flags apply again on top of the file, so that they override it.
+    if (options.config == null) options.config = try findConfig(arena, io, options.dir);
     if (options.config) |path| options = try readFlags(arena, args, try readConfig(arena, io, options.dir, path));
 
     if (options.root.len == 0) std.process.fatal("{s}", .{usage});
+    if (options.sources.items.len == 0) try addPackageSources(arena, io, &options);
     if (options.sources.items.len == 0) try options.sources.append(arena, "src");
     if (options.jobs == 0) options.jobs = std.Thread.getCpuCount() catch 1;
     // A build uses more than one CPU and much memory.
@@ -151,9 +190,23 @@ fn parseArgs(arena: Allocator, io: Io, args: []const [:0]const u8) !Options {
     return options;
 }
 
+/// Adds the entries of the package's `.paths` that can hold Zig source.
+fn addPackageSources(arena: Allocator, io: Io, options: *Options) !void {
+    for (options.package_paths.items) |entry| {
+        const path = if (entry.len == 0) "." else entry;
+        if (std.mem.eql(u8, path, "build.zig")) continue;
+        if (!std.mem.endsWith(u8, path, ".zig")) {
+            const full = try std.fs.path.join(arena, &.{ options.dir, path });
+            const stat = try Io.Dir.cwd().statFile(io, full, .{});
+            if (stat.kind != .directory) continue;
+        }
+        try options.sources.append(arena, path);
+    }
+}
+
 /// The settings of the config file, as options. `path` is relative to `dir`.
 fn readConfig(arena: Allocator, io: Io, dir: []const u8, path: []const u8) !Options {
-    const full = try std.fs.path.join(arena, &.{ dir, path });
+    const full = try std.fs.path.resolve(arena, &.{ dir, path });
     const source = Io.Dir.cwd().readFileAllocOptions(io, full, arena, .limited(1 << 20), .of(u8), 0) catch |err|
         std.process.fatal("cannot read {s}: {t}", .{ full, err });
     var diagnostics: std.zon.parse.Diagnostics = undefined;
@@ -206,13 +259,14 @@ fn parseSwitch(options: *Options, arg: []const u8) bool {
 }
 
 fn parseValue(arena: Allocator, options: *Options, arg: []const u8, value: []const u8) !void {
-    const Name = enum { @"--dir", @"--config", @"--src", @"--module", @"--work", @"--jobs", @"--builds", @"--memory", @"--optimize", @"--zig", @"--order", @"--since", @"--only" };
+    const Name = enum { @"--dir", @"--config", @"--src", @"--package-path", @"--module", @"--work", @"--jobs", @"--builds", @"--memory", @"--optimize", @"--zig", @"--order", @"--since", @"--only" };
     const name = std.meta.stringToEnum(Name, arg) orelse std.process.fatal("unknown option {s}\n{s}", .{ arg, usage });
 
     switch (name) {
         .@"--dir" => options.dir = value,
         .@"--config" => options.config = value,
         .@"--src" => try options.sources.append(arena, value),
+        .@"--package-path" => try options.package_paths.append(arena, value),
         .@"--module" => {
             const cut = std.mem.findScalar(u8, value, '=') orelse std.process.fatal("--module needs name=path", .{});
             try options.modules.append(arena, .{ .name = value[0..cut], .path = value[cut + 1 ..] });
@@ -372,6 +426,8 @@ fn prepare(context: *Context) !void {
     try cwd.writeFile(io, .{ .sub_path = runner_path, .data = runner_source });
     const memory_path = try workFile(context, "memory.zig");
     try cwd.writeFile(io, .{ .sub_path = memory_path, .data = memory_source });
+    const inputs_path = try workFile(context, "inputs.zig");
+    try cwd.writeFile(io, .{ .sub_path = inputs_path, .data = inputs_source });
 }
 
 /// The path of a source file for a build in a copy of the project. A file of the

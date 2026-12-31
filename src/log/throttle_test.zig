@@ -4,6 +4,14 @@ const Throttle = @import("Throttle.zig");
 const testing = std.testing;
 const Io = std.Io;
 
+test Throttle {
+    var throttle: Throttle = .default;
+
+    try std.testing.expectEqual(0, throttle.admit(.zero));
+    try std.testing.expectEqual(null, throttle.admit(.fromNanoseconds(1)));
+    try std.testing.expectEqual(1, throttle.admit(.fromNanoseconds(std.time.ns_per_s)));
+}
+
 fn at(ms: i64) Io.Timestamp {
     return .fromNanoseconds(@as(i96, ms) * std.time.ns_per_ms);
 }

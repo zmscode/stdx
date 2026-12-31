@@ -1,5 +1,8 @@
 const std = @import("std");
 
+/// The `lint` and `mutate` steps for a project that depends on `stdx`.
+pub const tools = @import("tools/steps.zig");
+
 /// The file format of `stdx.log` exports. `src/log/log.zig` has the same tags.
 const LogExport = enum { none, txt, zon };
 
@@ -27,6 +30,20 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(addLint(b, options));
 
     test_step.dependOn(addMutate(b, options));
+
+    addDocs(b, module);
+}
+
+/// Adds the `docs` step, which makes the API pages from the doc comments.
+fn addDocs(b: *std.Build, module: *std.Build.Module) void {
+    const object = b.addObject(.{ .name = "stdx", .root_module = module });
+    const install = b.addInstallDirectory(.{
+        .source_dir = object.getEmittedDocs(),
+        .install_dir = .prefix,
+        .install_subdir = "docs",
+    });
+
+    b.step("docs", "Build the API pages in zig-out/docs").dependOn(&install.step);
 }
 
 /// Adds the `lint` step and returns the step that tests the linter.
@@ -51,13 +68,16 @@ fn addLint(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
     });
 
     const lint_cmd = b.addRunArtifact(lint_exe);
-    lint_cmd.addFileArg(b.path("tools/lint/lint.zon"));
+    // `-` reads `lint.zon` if there is one, and has the default rules if not.
+    lint_cmd.addArg("-");
+    const paths: []const []const u8 = &@import("build.zig.zon").paths;
+    for (paths) |path| lint_cmd.addArgs(&.{ "--default", path });
     lint_cmd.addPassthruArgs();
     lint_cmd.setCwd(b.path("."));
     // The files it reads are not inputs that the build system tracks.
     lint_cmd.has_side_effects = true;
 
-    const lint_step = b.step("lint", "Check the source against tools/lint/lint.zon");
+    const lint_step = b.step("lint", "Check the source");
     lint_step.dependOn(&lint_cmd.step);
 
     const tests = b.addRunArtifact(b.addTest(.{ .root_module = lint_module }));
@@ -66,7 +86,7 @@ fn addLint(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
 }
 
 /// Adds the `mutate` step, which runs mutation tests on `src/stdx.zig`. Returns
-/// the step that tests the config file of the tool.
+/// the step that tests the parts of the tool.
 fn addMutate(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
     // The tool runs on the machine that builds, whatever the target is.
     const mutate_exe = b.addExecutable(.{
@@ -81,7 +101,6 @@ fn addMutate(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
     const mutate_cmd = b.addRunArtifact(mutate_exe);
     mutate_cmd.addArgs(&.{ "--zig", b.graph.zig_exe, "--module" });
     mutate_cmd.addPrefixedFileArg("build_options=", options.getOutput());
-    mutate_cmd.addArgs(&.{ "--config", "tools/mutate/mutate.zon" });
     mutate_cmd.addArg("src/stdx.zig");
     mutate_cmd.addPassthruArgs();
     mutate_cmd.setCwd(b.path("."));
@@ -91,10 +110,16 @@ fn addMutate(b: *std.Build, options: *std.Build.Step.Options) *std.Build.Step {
     const mutate_step = b.step("mutate", "Run mutation tests on src/stdx.zig");
     mutate_step.dependOn(&mutate_cmd.step);
 
-    const tests = b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
-        .root_source_file = b.path("tools/mutate/config.zig"),
-        .target = b.graph.host,
-    }) }));
+    const tests = b.step("test-mutate", "Test the parts of the mutate tool");
+    const run_tests = b.addRunArtifact(b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/mutate/tests.zig"),
+            .target = b.graph.host,
+            // `tests/memory_test.zig` asks the C library for the process id.
+            .link_libc = true,
+        }),
+    }));
+    tests.dependOn(&run_tests.step);
 
-    return &tests.step;
+    return tests;
 }

@@ -11,7 +11,7 @@
 const std = @import("std");
 const Io = std.Io;
 const ListFile = @import("../zon/zon.zig").ListFile;
-const Time = @import("../time/time.zig").Time;
+const Time = @import("../time/Time.zig");
 const rfc3339 = @import("../time/rfc3339.zig");
 
 pub const Throttle = @import("Throttle.zig");

@@ -4,6 +4,13 @@ const fmt = @import("fmt.zig");
 const testing = std.testing;
 const parseDecimal = fmt.parseDecimal;
 
+test parseDecimal {
+    try std.testing.expectEqual(8080, try parseDecimal(u16, "8080"));
+    try std.testing.expectEqual(-5, try parseDecimal(i8, "-5"));
+    try std.testing.expectError(error.InvalidCharacter, parseDecimal(u32, "1_000"));
+    try std.testing.expectError(error.InvalidCharacter, parseDecimal(u32, "+5"));
+}
+
 test "the limits of the type" {
     try testing.expectEqual(255, try parseDecimal(u8, "255"));
     try testing.expectEqual(-128, try parseDecimal(i8, "-128"));

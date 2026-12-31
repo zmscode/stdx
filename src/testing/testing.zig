@@ -5,6 +5,11 @@
 const std = @import("std");
 const Io = std.Io;
 const zon = @import("../zon/zon.zig");
+const check_file = @import("check.zig");
+
+pub const check = check_file.check;
+pub const CheckOptions = check_file.CheckOptions;
+pub const Gen = check_file.Gen;
 
 /// A larger snapshot file is `error.StreamTooLong`.
 pub const snapshot_size_max = 16 * 1024 * 1024;

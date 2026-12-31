@@ -7,15 +7,15 @@ projects.
 
 [baskingspot/stdx](https://github.com/baskingspot/stdx), commit `73c3634`, MIT.
 
-| File here | Adapted from | Changes |
-| --- | --- | --- |
-| `src/time/rfc3339.zig` | `src/time/rfc3339.zig` | New names, a public `Date` and `Time` |
-| `src/time/Date.zig` (`fromEpochDay`) | `src/time/rfc3339.zig` (`civilFromDays`) | A range check and new names |
-| `src/log/Throttle.zig` | `src/time/RateLimit.zig` | `Io.Duration` and `Io.Timestamp` values, a minimum interval |
-| `src/mem/mem.zig` (`findWord`) | `src/mem.zig` | New names |
-| `src/mem/mem.zig` (`findLastNonZero`) | `src/mem.zig` (`lastIndexOfNonZero`) | A new name, and an empty input is permitted |
-| `src/sort/sort.zig` | `src/sort.zig` (`nth`, `select`) | The partition is a function, and the check uses `stdx.debug` |
-| `src/shell/shell.zig` | `src/shell.zig` (`quote`) | No SIMD, and `.posix` quotes a leading `=` |
+| File here                             | Adapted from                             | Changes                                                      |
+| ------------------------------------- | ---------------------------------------- | ------------------------------------------------------------ |
+| `src/time/rfc3339.zig`                | `src/time/rfc3339.zig`                   | New names, a public `Date` and `Time`                        |
+| `src/time/Date.zig` (`fromEpochDay`)  | `src/time/rfc3339.zig` (`civilFromDays`) | A range check and new names                                  |
+| `src/log/Throttle.zig`                | `src/time/RateLimit.zig`                 | `Io.Duration` and `Io.Timestamp` values, a minimum interval  |
+| `src/mem/mem.zig` (`findWord`)        | `src/mem.zig`                            | New names                                                    |
+| `src/mem/mem.zig` (`findLastNonZero`) | `src/mem.zig` (`lastIndexOfNonZero`)     | A new name, and an empty input is permitted                  |
+| `src/sort/sort.zig`                   | `src/sort.zig` (`nth`, `select`)         | The partition is a function, and the check uses `stdx.debug` |
+| `src/shell/shell.zig`                 | `src/shell.zig` (`quote`)                | No SIMD, and `.posix` quotes a leading `=`                   |
 
 The date algorithms are `civil_from_days` and `days_from_civil` by Howard Hinnant.
 
@@ -23,6 +23,39 @@ The date algorithms are `civil_from_days` and `days_from_civil` by Howard Hinnan
 MIT License
 
 Copyright (c) 2026 Matt Robenolt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## baskingspot/testingx
+
+[baskingspot/testingx](https://github.com/baskingspot/testingx), commit `609f009`, MIT.
+
+| File here | Adapted from | Changes |
+| --- | --- | --- |
+| `src/testing/check.zig` | `src/check.zig` | No runner hooks, stderr stays visible, `shrink` is public |
+| `src/testing/check_test.zig` | `src/check.zig` (tests) | A separate file, and new tests |
+
+```text
+MIT License
+
+Copyright (c) 2026 baskingspot contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

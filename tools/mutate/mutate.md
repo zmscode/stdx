@@ -181,15 +181,55 @@ and no test reaches 29 mutants.
 
 ## Config file
 
-`zig build mutate` reads [mutate.zon](mutate.zon), for the settings that stay the
-same between runs: `jobs`, `builds`, `memory`, `optimize` and `one_per_line`.
-Each setting in the file is a comment that shows its default.
+`zig build mutate` reads `mutate.zon` in the project directory, if there is one.
+It holds the settings that stay the same between runs: `jobs`, `builds`, `memory`,
+`optimize` and `one_per_line`. `zig build mutate -- --init` makes the file. Each
+setting in it is a comment that shows its default.
 
 A flag overrides the file, and the file overrides the default. No flag sets
 `one_per_line` back to `false`. A misspelled setting is an error.
 
-To use the file without `zig build`, add `--config tools/mutate/mutate.zon`. The path is
-relative to the project directory.
+To use a different file, add `--config <path>`. The path is relative to the
+project directory.
+
+## In a different project
+
+Add `stdx` as a dependency. Then call the helper from your `build.zig`:
+
+```zig
+const tools = @import("stdx").tools;
+const stdx = b.dependency("stdx", .{});
+const paths: []const []const u8 = &@import("build.zig.zon").paths;
+
+_ = tools.addMutate(b, stdx, .{ .paths = paths, .root = "src/root.zig" });
+```
+
+The tool mutates the `.zig` files of your `.paths`. `zig build mutate -- --init`
+makes a `mutate.zon`, which the step then reads. It does not replace a file.
+
+A module in `.modules` cannot import a different module.
+
+## Fuzz tests
+
+In an ordinary test run, a `std.testing.fuzz` test gets its corpus and an empty
+input. Under `mutate`, it also gets 100 random inputs from `inputs.zig`. The
+inputs are the same on each run.
+
+A `std.testing.Smith` cannot use random bytes directly: each slice is then empty.
+Each input has the form that the `Smith` reads for a slice. A test that reads
+other values gets the lowest permitted value most of the time.
+
+| Inputs | Caught, fuzz tests only | Caught, all tests |
+| ------ | ----------------------- | ----------------- |
+| 0      | 8                       | 912               |
+| 100    | 66                      | 912               |
+| 1000   | 67                      | 912               |
+
+We measured 1,171 mutants in `stdx`. The other tests already catch each mutant that
+the random inputs catch. Thus the inputs help a project that has few other tests.
+The time of a run did not change much.
+
+A test must not depend on the number of inputs that a fuzz test gets.
 
 ## Large projects
 
@@ -259,6 +299,7 @@ mutant. Put `// mutate:skip` on a line to exclude its mutants.
 | `runner.zig`         | The test runner that forks one process for each mutant. |
 | `config.zig`         | Reads the config file.                                  |
 | `select.zig`         | `--since`, `--one-per-line` and the last catching test.  |
+| `inputs.zig`         | Makes the random inputs for fuzz tests.                 |
 | `memory.zig`         | Reads the memory footprint of a process.                |
 
 ## Limits

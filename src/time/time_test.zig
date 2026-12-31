@@ -1,10 +1,34 @@
 const std = @import("std");
-const timex = @import("time.zig");
+const timex = @import("civil.zig");
 
 const testing = std.testing;
 const Io = std.Io;
 const Date = timex.Date;
 const Time = timex.Time;
+const writeRfc3339 = timex.writeRfc3339;
+
+test Time {
+    const time = try Time.init(16, 33, 0, 0);
+
+    try std.testing.expectEqual(33, time.minute);
+    try std.testing.expectError(error.InvalidTime, Time.init(24, 0, 0, 0));
+}
+
+test writeRfc3339 {
+    var buffer: [32]u8 = undefined;
+    var out: Io.Writer = .fixed(&buffer);
+
+    try writeRfc3339(&out, .zero, .milliseconds);
+
+    try std.testing.expectEqualStrings("1970-01-01T00:00:00.000Z", out.buffered());
+}
+
+test Date {
+    const date = try Date.init(2024, 4, 28);
+
+    try std.testing.expectEqual(4, date.month);
+    try std.testing.expectError(error.InvalidDate, Date.init(2025, 2, 29));
+}
 
 fn expectText(ns: i96, comptime precision: timex.Precision, expected: []const u8) !void {
     var buffer: [40]u8 = undefined;

@@ -2,6 +2,22 @@ const std = @import("std");
 const sort = @import("sort.zig");
 
 const testing = std.testing;
+const nth = sort.nth;
+const select = sort.select;
+
+test nth {
+    var items = [_]u32{ 9, 1, 8, 2, 7 };
+
+    nth(u32, &items, 2, {}, std.sort.asc(u32));
+
+    try std.testing.expectEqual(7, items[2]);
+}
+
+test select {
+    var items = [_]u32{ 9, 1, 8, 2, 7 };
+
+    try std.testing.expectEqual(1, select(u32, &items, 0, {}, std.sort.asc(u32)));
+}
 
 /// Checks each `n` against a sorted copy.
 fn expectEachNth(

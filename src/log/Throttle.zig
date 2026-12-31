@@ -45,11 +45,3 @@ pub fn admit(throttle: *Throttle, now: Io.Timestamp) ?u32 {
 
     return throttle.suppressed;
 }
-
-test admit {
-    var throttle: Throttle = .default;
-
-    try std.testing.expectEqual(0, throttle.admit(.zero));
-    try std.testing.expectEqual(null, throttle.admit(.fromNanoseconds(1)));
-    try std.testing.expectEqual(1, throttle.admit(.fromNanoseconds(std.time.ns_per_s)));
-}

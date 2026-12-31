@@ -56,26 +56,10 @@ fn linuxFootprint(pid: std.posix.pid_t) u64 {
 }
 
 /// The number of the line of `/proc/<pid>/status` that starts with `name`.
-fn kibibytes(status: []const u8, name: []const u8) u64 {
+pub fn kibibytes(status: []const u8, name: []const u8) u64 {
     const at = std.mem.find(u8, status, name) orelse return 0;
     var words = std.mem.tokenizeAny(u8, status[at + name.len ..], " \t\n");
     const number = words.next() orelse return 0;
 
     return std.fmt.parseInt(u64, number, 10) catch 0;
-}
-
-test "this process uses memory, and it grows with an allocation" {
-    const pid = std.c.getpid();
-    const before = footprint(pid);
-    const block = try std.heap.page_allocator.alloc(u8, 64 << 20);
-    defer std.heap.page_allocator.free(block);
-    @memset(block, 1);
-
-    try std.testing.expect(before > 0);
-    try std.testing.expect(footprint(pid) >= before + (32 << 20));
-}
-
-test "reads a line of /proc/<pid>/status" {
-    try std.testing.expectEqual(@as(u64, 2048), kibibytes("Name: a\nVmRSS:\t    2048 kB\n", "VmRSS:"));
-    try std.testing.expectEqual(@as(u64, 0), kibibytes("Name: a\n", "VmSwap:"));
 }

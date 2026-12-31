@@ -1,7 +1,8 @@
 # lint
 
-Checks Zig source against the rules in `lint.zon`. It reads syntax only and
-knows no types.
+Checks Zig source against the rules in `lint.zon`. A project with no such file
+gets the default rules, `default_zon` in [lint.zig](lint.zig). The linter reads
+syntax only and knows no types.
 
 ```bash
 zig build lint
@@ -14,6 +15,28 @@ zig build lint -- src/zon
 ```
 
 It exits with 1 when a `.reject` rule is broken or a file does not parse.
+
+## In a different project
+
+Add `stdx` as a dependency. Then call the helper from your `build.zig`:
+
+```zig
+const tools = @import("stdx").tools;
+const stdx = b.dependency("stdx", .{});
+const paths: []const []const u8 = &@import("build.zig.zon").paths;
+
+_ = tools.addLint(b, stdx, .{ .paths = paths });
+```
+
+The step checks the `.zig` files of your `.paths`. To get a file of rules that you
+can change, run:
+
+```bash
+zig build lint -- --init
+```
+
+This makes `lint.zon`, which the step then reads. It does not replace a file. Its
+rules are not comments, because a rule that is left out is `.allow`.
 
 ## Rules
 

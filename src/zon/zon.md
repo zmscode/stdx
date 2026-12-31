@@ -28,14 +28,14 @@ try stdx.zon.write(gpa, io, .cwd(), "out/app.zon", parsed.value);
 ## Editing
 
 ```zig
-var document: stdx.zon.Document = try .open(gpa, io, .cwd(), "tools/lint/lint.zon");
+var document: stdx.zon.Document = try .open(gpa, io, .cwd(), "lint.zon");
 defer document.deinit();
 
 try document.set("rules.long_functions.lines_max", 80);
 try document.set("rules.index_names.level", .warn);
 try document.append("include", "bench");
 try document.remove("exclude.2");
-try document.save(io, .cwd(), "tools/lint/lint.zon");
+try document.save(io, .cwd(), "lint.zon");
 ```
 
 A path is field names and list indexes joined by dots. The empty path is the whole file.

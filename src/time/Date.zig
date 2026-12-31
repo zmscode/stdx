@@ -28,13 +28,6 @@ pub fn init(year: u16, month: u8, day: u8) InitError!Date {
     return .{ .year = year, .month = month, .day = day };
 }
 
-test init {
-    const date = try Date.init(2024, 4, 28);
-
-    try std.testing.expectEqual(4, date.month);
-    try std.testing.expectError(error.InvalidDate, Date.init(2025, 2, 29));
-}
-
 pub const FromEpochDayError = error{DateOutOfRange};
 
 /// The day that is `epoch_day` days after 1970-01-01. A negative number is before.

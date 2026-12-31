@@ -14,6 +14,39 @@ pub const Config = struct {
     one_per_line: bool = false,
 };
 
+/// The text of a new `mutate.zon`. Each setting is a comment with its default.
+pub const default_zon =
+    \\// The settings of `mutate`. Each setting shows its default.
+    \\// To change one, remove its `//` and edit it. A flag overrides this file.
+    \\.{
+    \\    // Parallel processes. 0 uses one for each CPU.
+    \\    // .jobs = 0,
+    \\
+    \\    // Parallel builds of single mutants. 0 uses half of the jobs.
+    \\    // .builds = 0,
+    \\
+    \\    // Memory for all programs together, in MB. 0 uses half of the computer.
+    \\    // .memory = 0,
+    \\
+    \\    // .debug or .safe. .safe gives faster tests and a slower build.
+    \\    // .optimize = .debug,
+    \\
+    \\    // Run at most one mutant for each line.
+    \\    // .one_per_line = false,
+    \\}
+    \\
+;
+
+/// Makes a config file with `default_zon`. It does not replace a file.
+pub fn writeDefault(io: std.Io, dir: std.Io.Dir, path: []const u8) !void {
+    var atomic = try dir.createFileAtomic(io, path, .{});
+    defer atomic.deinit(io);
+
+    try atomic.file.writeStreamingAll(io, default_zon);
+    try atomic.file.sync(io);
+    try atomic.link(io);
+}
+
 /// Parses the text of a config file. `diagnostics` says what is wrong with it.
 /// Use an arena, which also owns the memory of `diagnostics`.
 pub fn parse(
@@ -27,44 +60,4 @@ pub fn parse(
         .source = source,
         .diagnostics = diagnostics,
     });
-}
-
-const testing = std.testing;
-
-fn expectConfig(expected: Config, source: [:0]const u8) !void {
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    var diagnostics: std.zon.parse.Diagnostics = undefined;
-
-    try testing.expectEqualDeep(expected, try parse(arena.allocator(), source, &diagnostics));
-}
-
-test "a setting that the file leaves out keeps its default" {
-    try expectConfig(.{ .jobs = 3, .optimize = .safe }, ".{ .jobs = 3, .optimize = .safe }");
-}
-
-test "a misspelled setting is an error" {
-    try testing.expectError(error.ParseZon, expectConfig(.{}, ".{ .job = 3 }"));
-}
-
-// `mutate.zon` is written by hand, so this finds a setting that is absent or out of date.
-test "mutate.zon changes nothing, and shows each setting with its default" {
-    const text = @embedFile("mutate.zon");
-    try expectConfig(.{}, text);
-
-    var source: std.ArrayList(u8) = .empty;
-    defer source.deinit(testing.allocator);
-    var shown: usize = 0;
-    var lines = std.mem.splitScalar(u8, text, '\n');
-    while (lines.next()) |line| {
-        const is_setting = std.mem.startsWith(u8, line, "    // .") and std.mem.endsWith(u8, line, ",");
-        if (is_setting) shown += 1;
-        try source.appendSlice(testing.allocator, if (is_setting) line["    // ".len..] else line);
-        try source.append(testing.allocator, '\n');
-    }
-
-    try testing.expectEqual(@typeInfo(Config).@"struct".field_names.len, shown);
-    const uncommented = try testing.allocator.dupeSentinel(u8, source.items, 0);
-    defer testing.allocator.free(uncommented);
-    try expectConfig(.{}, uncommented);
 }

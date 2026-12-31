@@ -3,6 +3,16 @@ const shell = @import("shell.zig");
 
 const testing = std.testing;
 const Io = std.Io;
+const quote = shell.quote;
+
+test quote {
+    var buffer: [32]u8 = undefined;
+    var out: Io.Writer = .fixed(&buffer);
+
+    try quote(.posix, &out, "it's");
+
+    try std.testing.expectEqualStrings("'it'\\''s'", out.buffered());
+}
 
 fn expectQuote(dialect: shell.Dialect, input: []const u8, expected: []const u8) !void {
     var buffer: [128]u8 = undefined;

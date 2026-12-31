@@ -13,7 +13,9 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `stdx.math` and `stdx.simd`.
 - The `log_export` and `snapshot_update` build options.
 - `zig build lint`.
+- `zig build docs`.
 - `stdx.config` and `stdx.zon.writeTemplate`.
+- `stdx.testing.check` and `stdx.testing.Gen`.
 
 ### Changed
 

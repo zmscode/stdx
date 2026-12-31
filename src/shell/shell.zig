@@ -31,15 +31,6 @@ pub fn quote(dialect: Dialect, out: *Io.Writer, bytes: []const u8) Io.Writer.Err
     }
 }
 
-test quote {
-    var buffer: [32]u8 = undefined;
-    var out: Io.Writer = .fixed(&buffer);
-
-    try quote(.posix, &out, "it's");
-
-    try std.testing.expectEqualStrings("'it'\\''s'", out.buffered());
-}
-
 fn quotePosix(out: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
     if (isBarePosix(bytes)) return out.writeAll(bytes);
 

@@ -23,6 +23,7 @@ const c = std.c;
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const memory = @import("memory.zig");
+const inputs = @import("inputs.zig");
 
 /// What mutated code reads. `active` 0 selects no mutant.
 pub const mutate_rt = struct {
@@ -72,7 +73,8 @@ fn logFn(
     std.debug.print("[" ++ @tagName(scope) ++ "] (" ++ @tagName(level) ++ "): " ++ format ++ "\n", args);
 }
 
-/// `std.testing.fuzz` calls this. It runs the corpus and an empty input.
+/// `std.testing.fuzz` calls this. It runs the corpus, an empty input and then
+/// `inputs.count` random inputs.
 pub fn fuzz(
     context: anytype,
     comptime testOne: fn (@TypeOf(context), *testing.Smith) anyerror!void,
@@ -85,6 +87,12 @@ pub fn fuzz(
 
     var smith: testing.Smith = .{ .in = "" };
     try testOne(context, &smith);
+
+    var generator: inputs.Generator = .{};
+    for (0..inputs.count) |_| {
+        var random_smith: testing.Smith = .{ .in = generator.next() };
+        try testOne(context, &random_smith);
+    }
 }
 
 pub fn main(init: std.process.Init.Minimal) void {

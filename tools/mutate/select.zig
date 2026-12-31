@@ -58,7 +58,7 @@ pub fn changedLines(arena: Allocator, io: Io, dir: []const u8, ref: []const u8) 
 }
 
 /// The new lines of a hunk header: `@@ -1,2 +3,4 @@`. Null when it adds none.
-fn hunkLines(line: []const u8) ?sites.Lines {
+pub fn hunkLines(line: []const u8) ?sites.Lines {
     if (!std.mem.startsWith(u8, line, "@@ ")) return null;
     const plus = std.mem.findScalar(u8, line, '+') orelse return null;
     const end = std.mem.findScalarPos(u8, line, plus, ' ') orelse return null;
@@ -175,37 +175,4 @@ pub fn keys(arena: Allocator, path: []const u8, mutants: []const sites.Mutant) !
     }
 
     return result;
-}
-
-const testing = std.testing;
-
-test "hunk headers give the new lines" {
-    try testing.expectEqualDeep(sites.Lines{ .first = 3, .last = 6 }, hunkLines("@@ -1,2 +3,4 @@ fn f()").?);
-    try testing.expectEqualDeep(sites.Lines{ .first = 7, .last = 7 }, hunkLines("@@ -7 +7 @@").?);
-    try testing.expectEqual(null, hunkLines("@@ -7,3 +6,0 @@"));
-    try testing.expectEqual(null, hunkLines("+a line"));
-}
-
-test "one mutant for each line, the most useful one" {
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    const base: sites.Mutant = .{
-        .id = 1,
-        .kind = .statement,
-        .line = 4,
-        .line_last = 4,
-        .column = 1,
-        .before = "",
-        .after = "",
-        .line_text = "",
-        .constant = false,
-    };
-    var other = base;
-    other.id = 2;
-    other.kind = .boundary;
-    var deselected: sites.Ids = .empty;
-
-    try onePerLine(arena.allocator(), &.{ base, other }, &deselected);
-
-    try testing.expect(deselected.contains(1) and !deselected.contains(2));
 }

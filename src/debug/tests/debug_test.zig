@@ -1,4 +1,4 @@
-const debugx = @import("debug.zig");
+const debugx = @import("../debug.zig");
 
 test "a check that holds does nothing" {
     debugx.assert(true, "unused", .{});

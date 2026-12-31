@@ -6,7 +6,7 @@
 const std = @import("std");
 const Io = std.Io;
 const Date = @import("Date.zig");
-const Time = @import("time.zig").Time;
+const Time = @import("Time.zig");
 
 /// The number of digits after the decimal point.
 pub const Precision = enum {
@@ -56,13 +56,4 @@ pub fn writeRfc3339(
     }
 
     try out.writeByte('Z');
-}
-
-test writeRfc3339 {
-    var buffer: [32]u8 = undefined;
-    var out: Io.Writer = .fixed(&buffer);
-
-    try writeRfc3339(&out, .zero, .milliseconds);
-
-    try std.testing.expectEqualStrings("1970-01-01T00:00:00.000Z", out.buffered());
 }

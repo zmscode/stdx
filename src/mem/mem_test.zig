@@ -2,6 +2,30 @@ const std = @import("std");
 const mem = @import("mem.zig");
 
 const testing = std.testing;
+const findLastNonZero = mem.findLastNonZero;
+const findWord = mem.findWord;
+const lines = mem.lines;
+
+test lines {
+    var iterator = lines("name\r\nada\n");
+
+    try std.testing.expectEqualStrings("name", iterator.next().?.text);
+    try std.testing.expectEqual(6, iterator.next().?.offset);
+    try std.testing.expectEqual(null, iterator.next());
+}
+
+test findWord {
+    const index = findWord("source_env x source", "source", isName);
+
+    try std.testing.expectEqual(13, index);
+}
+
+test findLastNonZero {
+    const block = [_]u8{ 'h', 'i', 0, 0, 0, 0 };
+
+    try std.testing.expectEqual(1, findLastNonZero(&block));
+    try std.testing.expectEqual(null, findLastNonZero(""));
+}
 
 fn expectLines(input: []const u8, expected: []const []const u8) !void {
     var iterator = mem.lines(input);

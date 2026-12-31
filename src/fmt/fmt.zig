@@ -22,10 +22,3 @@ pub fn parseDecimal(comptime T: type, text: []const u8) ParseDecimalError!T {
 
     return std.fmt.parseInt(T, text, 10);
 }
-
-test parseDecimal {
-    try std.testing.expectEqual(8080, try parseDecimal(u16, "8080"));
-    try std.testing.expectEqual(-5, try parseDecimal(i8, "-5"));
-    try std.testing.expectError(error.InvalidCharacter, parseDecimal(u32, "1_000"));
-    try std.testing.expectError(error.InvalidCharacter, parseDecimal(u32, "+5"));
-}

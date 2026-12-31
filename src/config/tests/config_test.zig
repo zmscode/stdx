@@ -1,6 +1,6 @@
 const std = @import("std");
-const zon = @import("../zon/zon.zig");
-const config = @import("config.zig");
+const zon = @import("../../zon/zon.zig");
+const config = @import("../config.zig");
 
 const testing = std.testing;
 const Config = config.Config;

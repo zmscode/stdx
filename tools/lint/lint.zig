@@ -1,6 +1,8 @@
 //! Checks Zig source against the rules in a ZON config. See lint.md and lint.zon.
 //!
-//! `lint <config.zon> [path...]`: paths replace the config's `include` list.
+//! `lint <config.zon> [--default <path>]... [path...]`: paths replace the config's
+//! `include` list. The `--default` paths apply when there is no other list.
+//! For the config `-`, it reads `lint.zon` if there is one. `--init` makes that file.
 //!
 //! It reads syntax only and knows no types. It exits 1 when a rule with level
 //! `.reject` is broken or a file does not parse.
@@ -16,7 +18,7 @@ const zon = @import("stdx").zon;
 
 const Level = enum { allow, warn, reject, log };
 
-const Rules = struct {
+pub const Rules = struct {
     long_functions: struct { level: Level = .allow, lines_max: u32 = 60 } = .{},
     abbreviations: struct { level: Level = .allow, banned: []const []const u8 = &.{} } = .{},
     debug_print: struct { level: Level = .allow } = .{},
@@ -27,10 +29,70 @@ const Rules = struct {
     index_names: struct { level: Level = .allow } = .{},
 };
 
-const Rule = std.meta.FieldEnum(Rules);
+pub const Rule = std.meta.FieldEnum(Rules);
 
-const Config = struct {
-    include: []const []const u8,
+/// The text of a new `lint.zon`, and the rules when a project has none. Its rules
+/// are not comments: a rule that the file leaves out is `.allow`, so a file of
+/// comments would check nothing.
+pub const default_zon =
+    \\// The rules of `lint`. A rule that you remove is `.allow`.
+    \\.{
+    \\    // There is no `include` list: the `.paths` of the project are checked.
+    \\    .exclude = .{
+    \\        ".zig-cache",
+    \\        "zig-out",
+    \\        "vendor",
+    \\        "zig-pkg",
+    \\    },
+    \\
+    \\    // .allow: not checked. .warn: reported. .reject: reported, and the build fails.
+    \\    // .log: not printed, written to `log_path` ("zig-out/lint.log" if left out;
+    \\    // a path that ends in .zon gives a ZON list).
+    \\    // A rule that is left out is .allow.
+    \\    // One exception: `// lint:allow <rule>: <reason>` on the line or the line above.
+    \\    .rules = .{
+    \\        .long_functions = .{
+    \\            .level = .reject,
+    \\            .lines_max = 60,
+    \\        },
+    \\        .abbreviations = .{
+    \\            .level = .warn,
+    \\            .banned = .{ "arr", "tmp", "temp" },
+    \\        },
+    \\        .debug_print = .{
+    \\            .level = .reject,
+    \\        },
+    \\        .if_chains = .{
+    \\            .level = .reject,
+    \\            .branches_max = 3,
+    \\        },
+    \\        .switch_else = .{
+    \\            .level = .reject,
+    \\        },
+    \\        .minmax_prefix = .{
+    \\            .level = .warn,
+    \\        },
+    \\        .unbounded_loops = .{
+    \\            .level = .allow,
+    \\        },
+    \\        .index_names = .{
+    \\            .level = .allow,
+    \\        },
+    \\    },
+    \\}
+    \\
+;
+
+/// The config file that `--init` makes, in the directory where the tool runs.
+const file_name = "lint.zon";
+
+/// Makes a config file with `default_zon`. It does not replace a file.
+pub fn writeDefault(io: std.Io, dir: std.Io.Dir, path: []const u8) !void {
+    try zon.writeTemplate(io, dir, path, default_zon);
+}
+
+pub const Config = struct {
+    include: []const []const u8 = &.{},
     exclude: []const []const u8 = &.{},
     log_path: []const u8 = "zig-out/lint.log",
     rules: Rules = .{},
@@ -49,7 +111,7 @@ const Finding = struct {
     }
 };
 
-const Tally = struct {
+pub const Tally = struct {
     file_count: u32 = 0,
     error_count: u32 = 0,
     warning_count: u32 = 0,
@@ -58,7 +120,7 @@ const Tally = struct {
 };
 
 /// A finding of level `.log`, as it goes to the log file.
-const Logged = struct {
+pub const Logged = struct {
     path: []const u8,
     line: usize,
     column: usize,
@@ -68,7 +130,7 @@ const Logged = struct {
 
 /// Where findings go: `terminal` for `.warn` and `.reject`, `logged` for `.log`.
 /// What `logged` holds is copied into `arena`.
-const Report = struct {
+pub const Report = struct {
     terminal: *std.Io.Writer,
     arena: Allocator,
     logged: *std.ArrayList(Logged),
@@ -387,7 +449,7 @@ fn isDeclaration(tags: []const Token.Tag, i: usize) bool {
     };
 }
 
-fn lintSource(
+pub fn lintSource(
     arena: Allocator,
     rules: Rules,
     path: []const u8,
@@ -462,10 +524,14 @@ fn collectPaths(
         defer walker.deinit();
 
         const base = std.mem.trimEnd(u8, entry_path, "/");
+        const is_root = std.mem.eql(u8, base, ".");
         while (try walker.next(io)) |entry| {
             if (entry.kind != .file or !std.mem.endsWith(u8, entry.path, ".zig")) continue;
 
-            const path = try std.fmt.allocPrint(arena, "{s}/{s}", .{ base, entry.path });
+            const path = if (is_root)
+                try arena.dupe(u8, entry.path)
+            else
+                try std.fmt.allocPrint(arena, "{s}/{s}", .{ base, entry.path });
             if (!isExcluded(path, exclude)) try paths.append(arena, path);
         }
     }
@@ -473,6 +539,23 @@ fn collectPaths(
     std.mem.sort([]const u8, paths.items, {}, isPathBefore);
 
     return paths.items;
+}
+
+/// The entries of a package's `.paths` that can hold Zig source. An empty entry is
+/// the whole package.
+fn sourceEntries(arena: Allocator, io: std.Io, entries: []const []const u8) ![]const []const u8 {
+    var found: std.ArrayList([]const u8) = .empty;
+
+    for (entries) |entry| {
+        const path = if (entry.len == 0) "." else entry;
+        if (!std.mem.endsWith(u8, path, ".zig")) {
+            const stat = try std.Io.Dir.cwd().statFile(io, path, .{});
+            if (stat.kind != .directory) continue;
+        }
+        try found.append(arena, path);
+    }
+
+    return found.items;
 }
 
 fn isPathBefore(_: void, a: []const u8, b: []const u8) bool {
@@ -498,6 +581,20 @@ fn readConfig(arena: Allocator, io: std.Io, path: []const u8) !Config {
     };
 
     return parsed.value;
+}
+
+/// The config at `path`. For `-` it is `lint.zon` if there is one, else `default_zon`.
+fn findConfig(arena: Allocator, io: std.Io, path: []const u8) !Config {
+    if (!std.mem.eql(u8, path, "-")) return readConfig(arena, io, path);
+
+    const found = if (std.Io.Dir.cwd().statFile(io, file_name, .{})) |_| true else |err| switch (err) {
+        error.FileNotFound => false,
+        // lint:allow switch_else: every other error goes to the caller
+        else => |other| return other,
+    };
+    if (found) return readConfig(arena, io, file_name);
+
+    return (try zon.parse(Config, arena, default_zon, .{})).value;
 }
 
 fn writeSummary(tally: Tally, out: *std.Io.Writer) !void {
@@ -534,14 +631,50 @@ fn writeLogFile(gpa: Allocator, io: std.Io, path: []const u8, logged: []const Lo
     try zon.writeBytes(io, .cwd(), path, lines.written());
 }
 
+/// What to check: the paths of the command line, else the `include` list of the
+/// config, else the `--default` paths.
+fn chooseIncluded(
+    arena: Allocator,
+    io: std.Io,
+    args: []const [:0]const u8,
+    include: []const []const u8,
+) ![]const []const u8 {
+    var given: std.ArrayList([]const u8) = .empty;
+    var defaults: std.ArrayList([]const u8) = .empty;
+    var index: usize = 0;
+    while (index < args.len) : (index += 1) {
+        if (!std.mem.eql(u8, args[index], "--default")) {
+            try given.append(arena, args[index]);
+            continue;
+        }
+        index += 1;
+        if (index == args.len) std.process.fatal("--default needs a path", .{});
+        try defaults.append(arena, args[index]);
+    }
+
+    if (given.items.len > 0) return given.items;
+    if (include.len > 0) return include;
+
+    return sourceEntries(arena, io, defaults.items);
+}
+
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(arena);
-    if (args.len < 2) std.process.fatal("usage: lint <config.zon> [path...]", .{});
+    if (args.len < 2) std.process.fatal("usage: lint <config.zon> [--default <path>]... [path...]", .{});
 
-    const config = try readConfig(arena, io, args[1]);
-    const include: []const []const u8 = if (args.len > 2) @ptrCast(args[2..]) else config.include;
+    for (args[1..]) |arg| {
+        if (!std.mem.eql(u8, arg, "--init")) continue;
+
+        writeDefault(io, .cwd(), file_name) catch |err|
+            std.process.fatal("cannot make {s}: {t}", .{ file_name, err });
+
+        return 0;
+    }
+
+    const config = try findConfig(arena, io, args[1]);
+    const include = try chooseIncluded(arena, io, args[2..], config.include);
     const paths = try collectPaths(arena, io, include, config.exclude);
 
     var buffer: [4096]u8 = undefined;
@@ -571,114 +704,6 @@ pub fn main(init: std.process.Init) !u8 {
     return @intFromBool(tally.error_count > 0);
 }
 
-const testing = std.testing;
-
-const every_rule: Rules = .{
-    .long_functions = .{ .level = .reject, .lines_max = 3 },
-    .abbreviations = .{ .level = .reject, .banned = &.{ "arr", "tmp" } },
-    .debug_print = .{ .level = .reject },
-    .if_chains = .{ .level = .reject },
-    .switch_else = .{ .level = .reject },
-    .minmax_prefix = .{ .level = .reject },
-    .unbounded_loops = .{ .level = .reject },
-    .index_names = .{ .level = .reject },
-};
-
-fn expectCount(rule: Rule, expected: u32, source: [:0]const u8) !void {
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    var output: std.Io.Writer.Allocating = .init(arena.allocator());
-    var tally: Tally = .{};
-
-    var logged: std.ArrayList(Logged) = .empty;
-    const report: Report = .{
-        .terminal = &output.writer,
-        .arena = arena.allocator(),
-        .logged = &logged,
-    };
-
-    try lintSource(arena.allocator(), every_rule, "case.zig", source, &tally, report);
-
-    // lint:allow debug_print: shows the failing case of a test
-    errdefer std.debug.print("source:\n{s}\noutput:\n{s}", .{ source, output.written() });
-    try testing.expectEqual(expected, tally.by_rule.get(rule));
-}
-
-test "long_functions counts lines and skips type functions" {
-    try expectCount(.long_functions, 0, "fn a() void {\n    b();\n}");
-    try expectCount(.long_functions, 1, "fn a() void {\n    b();\n    b();\n}");
-    try expectCount(.long_functions, 0, "fn A() type {\n    const B = u8;\n\n    return B;\n}");
-}
-
-test "abbreviations are reported where declared, once" {
-    try expectCount(.abbreviations, 1, "const tmp = 1;\nconst b = tmp + tmp;");
-    try expectCount(.abbreviations, 1, "fn a(arr: []u8) void {}");
-    try expectCount(.abbreviations, 2, "fn a() void { for (b, 0..) |*arr, tmp| {} }");
-    try expectCount(.abbreviations, 0, "fn a() void { for (b) |c| tmp += c; }");
-    try expectCount(.abbreviations, 0, "const tmp_dir = 1;");
-}
-
-test "debug_print passes inside a test" {
-    try expectCount(.debug_print, 1, "fn a() void { std.debug.print(\"\", .{}); }");
-    try expectCount(.debug_print, 0, "test { std.debug.print(\"\", .{}); }");
-}
-
-test "if_chains counts the branches of a whole chain once" {
-    const three = "fn f() void { if (a) {} else if (b) {} else {} }";
-    const five = "fn f() void { if (a) {} else if (b) {} else if (c) {} else if (d) {} else {} }";
-
-    try expectCount(.if_chains, 0, three);
-    try expectCount(.if_chains, 1, five);
-}
-
-test "switch_else needs every other prong to be a tag" {
-    try expectCount(.switch_else, 1, "fn f() void { switch (a) { .b => {}, else => {} } }");
-    try expectCount(.switch_else, 0, "fn f() void { switch (a) { 1 => {}, else => {} } }");
-    try expectCount(.switch_else, 0, "fn f() void { switch (a) { .b, _ => {}, else => {} } }");
-    try expectCount(.switch_else, 0, "fn f() void { switch (a) { .b => {}, inline else => {} } }");
-}
-
-test "minmax_prefix checks declared names" {
-    try expectCount(.minmax_prefix, 1, "const max_len = 1;");
-    try expectCount(.minmax_prefix, 1, "const A = struct {\n    /// B.\n    min_len: u8,\n};");
-    try expectCount(.minmax_prefix, 0, "const len_max = std.max_len;");
-}
-
-test "unbounded_loops and index_names" {
-    try expectCount(.unbounded_loops, 2, "fn f() void { while (true) {} g(.unlimited); }");
-    try expectCount(.index_names, 1, "fn f() void { for (0..n) |item_count| {} }");
-    try expectCount(.index_names, 0, "fn f() void { for (sizes, 0..) |size, i| {} }");
-}
-
-test "lint:allow needs the rule and a reason" {
-    try expectCount(.abbreviations, 0, "// lint:allow abbreviations: C name\nconst tmp = 1;");
-    try expectCount(.abbreviations, 1, "// lint:allow abbreviations:\nconst tmp = 1;");
-    try expectCount(.abbreviations, 1, "// lint:allow debug_print: no\nconst tmp = 1;");
-}
-
-test "a .log finding is kept, not printed" {
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    var terminal: std.Io.Writer.Allocating = .init(arena.allocator());
-    var logged: std.ArrayList(Logged) = .empty;
-    var tally: Tally = .{};
-    const rules: Rules = .{ .abbreviations = .{ .level = .log, .banned = &.{"tmp"} } };
-    const report: Report = .{
-        .terminal = &terminal.writer,
-        .arena = arena.allocator(),
-        .logged = &logged,
-    };
-
-    try lintSource(arena.allocator(), rules, "a.zig", "const tmp = 1;", &tally, report);
-
-    try testing.expectEqualStrings("", terminal.written());
-    try testing.expectEqual(1, tally.logged_count);
-    try testing.expectEqual(0, tally.warning_count + tally.error_count);
-    try testing.expectEqualDeep(Logged{
-        .path = "a.zig",
-        .line = 1,
-        .column = 7,
-        .rule = .abbreviations,
-        .message = "name 'tmp' says nothing about its use",
-    }, logged.items[0]);
+test {
+    _ = @import("tests/lint_test.zig");
 }

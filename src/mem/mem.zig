@@ -56,14 +56,6 @@ pub fn lines(buffer: []const u8) LineIterator {
     return .{ .buffer = buffer, .index = 0, .number = 0 };
 }
 
-test lines {
-    var iterator = lines("name\r\nada\n");
-
-    try std.testing.expectEqualStrings("name", iterator.next().?.text);
-    try std.testing.expectEqual(6, iterator.next().?.offset);
-    try std.testing.expectEqual(null, iterator.next());
-}
-
 /// The index of the first `needle` in `haystack` that is a whole word, or null.
 ///
 /// `isWord` tells which bytes are part of a word. The bytes before and after a
@@ -86,16 +78,6 @@ pub fn findWord(
     }
 
     return null;
-}
-
-test findWord {
-    const index = findWord("source_env x source", "source", isTestName);
-
-    try std.testing.expectEqual(13, index);
-}
-
-fn isTestName(byte: u8) bool {
-    return std.ascii.isAlphanumeric(byte) or byte == '_';
 }
 
 /// The index of the last byte that is not zero, or null.
@@ -125,11 +107,4 @@ pub fn findLastNonZero(bytes: []const u8) ?usize {
     }
 
     return null;
-}
-
-test findLastNonZero {
-    const block = [_]u8{ 'h', 'i', 0, 0, 0, 0 };
-
-    try std.testing.expectEqual(1, findLastNonZero(&block));
-    try std.testing.expectEqual(null, findLastNonZero(""));
 }
