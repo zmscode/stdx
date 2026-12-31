@@ -55,8 +55,7 @@ Do not wrap or re-export `std` only to change a name or to set an argument.
 Zig makes the API pages from the source. Thus the source must explain itself. A
 reader must understand a module without its code.
 
-The generator shows only `pub` declarations. It reads `//!`, `///` and example
-tests. It does not read `//` comments or `_test.zig` files.
+The generator shows only `pub` declarations. It reads `//!` and `///` comments. It does not read `//` comments or `_test.zig` files.
 
 ### Modules and files
 
@@ -105,16 +104,12 @@ tests. It does not read `//` comments or `_test.zig` files.
 
 ### Examples
 
-1. Give each public function and each public type an example.
-2. For a function, write a test with the name of the function (`test clampIndex`).
-   Put it after the function, in the same file and the same container.
-3. For a function that returns a type, do the same.
-4. For other types and constants, put a `zig` code block in the `///` comment. The
-   compiler does not check this block, so read it again when the type changes.
+1. Give each public type a short example in a `zig` code block in its `///` comment.
+2. Give the root file of a module an example in its `//!` comment.
+3. Do not put an example test in a source file. The compiler does not check a code
+   block, so read it again when the type changes.
+4. Test each public function in the `_test.zig` file.
 5. Show the usual use first. Keep each example short.
-6. Put edge cases and failure tests in the `_test.zig` file, not in an example.
-7. An example inside a type runs only if a `test {}` block names that type
-   (`_ = Histogram(5);`). Add the type to the block, then check that the test runs.
 
 This is the pattern:
 
@@ -130,6 +125,10 @@ pub const ClampError = error{
 
 /// Keeps an index in the range of a list.
 ///
+/// ```zig
+/// const index = try clampIndex(10, 3); // 2
+/// ```
+///
 /// Returns `index`, or the index of the last item when `index` is too large.
 ///
 /// Errors:
@@ -143,10 +142,6 @@ pub fn clampIndex(
     if (len == 0) return error.EmptyList;
 
     return @min(index, len - 1);
-}
-
-test clampIndex {
-    try std.testing.expectEqual(2, try clampIndex(10, 3));
 }
 ```
 
@@ -218,10 +213,8 @@ python3 ~/.claude/skills/asd-ste100/scripts/ste-lint.py docs/style.md
 ## Tests
 
 1. Put each test in a `_test.zig` file in the `tests/` directory of its module
-   (`src/math/tests/math_test.zig`). Do not put a test in a source file. Two
-   exceptions are permitted:
-    - an example test with the name of a function (`test clampIndex`)
-    - a `test {}` block that only imports test files or names types
+   (`src/math/tests/math_test.zig`). Do not put a test in a source file. One
+   exception is permitted: a `test {}` block that only imports test files.
 2. Test behaviour, not implementation details.
 3. Test each failure path with `expectError`.
 4. Write a fuzz test for each parser.

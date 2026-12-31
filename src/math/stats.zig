@@ -61,13 +61,6 @@ pub const Summary = struct {
         summary.squares += before * (value - summary.mean);
     }
 
-    test add {
-        var summary: Summary = .{};
-        summary.add(2);
-        summary.add(6);
-        try std.testing.expectEqual(4, summary.mean);
-    }
-
     /// Adds all the values of another summary, for example from a different thread.
     /// Returns nothing.
     pub fn merge(
@@ -89,15 +82,6 @@ pub const Summary = struct {
         summary.squares += other.squares + gap * gap * left * right / (left + right);
     }
 
-    test merge {
-        var all: Summary = .{};
-        var part: Summary = .{};
-        part.add(1);
-        part.add(3);
-        all.merge(part);
-        try std.testing.expectEqual(2, all.count);
-    }
-
     /// Calculates the sample variance: how far the values are from the mean.
     ///
     /// Returns the variance, or `null` for fewer than 2 values.
@@ -110,14 +94,6 @@ pub const Summary = struct {
         return summary.squares / asFloat(summary.count - 1);
     }
 
-    test variance {
-        var summary: Summary = .{};
-        try std.testing.expectEqual(null, summary.variance());
-        summary.add(1);
-        summary.add(3);
-        try std.testing.expectEqual(2, summary.variance().?);
-    }
-
     /// Calculates the sample standard deviation, the square root of the variance. It
     /// has the same unit as the values.
     ///
@@ -128,12 +104,6 @@ pub const Summary = struct {
     ) ?f64 {
         return @sqrt(summary.variance() orelse return null);
     }
-
-    test deviation {
-        var summary: Summary = .{};
-        for ([_]f64{ 2, 4, 6 }) |value| summary.add(value);
-        try std.testing.expectEqual(2, summary.deviation().?);
-    }
 };
 
 /// Makes a type that counts whole numbers in buckets, to find percentiles. A
@@ -141,6 +111,12 @@ pub const Summary = struct {
 ///
 /// Returns the type. A percentile is never too low, and at most 1 part in
 /// `2^precision_bits` too high. 5 bits use about 15 KiB.
+///
+/// ```zig
+/// var latency: Histogram(5) = .{};
+/// for (1..11) |value| latency.add(value);
+/// // latency.percentile(50).? is 5
+/// ```
 pub fn Histogram(
     /// From 1 to 16. More bits give a smaller error and use more memory.
     comptime precision_bits: u6,
@@ -179,12 +155,6 @@ pub fn Histogram(
             histogram.max = @max(histogram.max, value);
         }
 
-        test add {
-            var histogram: Histogram(5) = .{};
-            histogram.add(7);
-            try std.testing.expectEqual(1, histogram.count);
-        }
-
         /// Adds all the values of another histogram. Returns nothing.
         pub fn merge(
             /// The histogram to change.
@@ -197,14 +167,6 @@ pub fn Histogram(
             histogram.sum += other.sum;
             histogram.min = @min(histogram.min, other.min);
             histogram.max = @max(histogram.max, other.max);
-        }
-
-        test merge {
-            var all: Histogram(5) = .{};
-            var part: Histogram(5) = .{};
-            part.add(9);
-            all.merge(&part);
-            try std.testing.expectEqual(9, all.max);
         }
 
         /// Finds the value that `percent` of the values do not exceed.
@@ -231,13 +193,6 @@ pub fn Histogram(
             unreachable; // The buckets add up to `count`, and `rank` is not larger.
         }
 
-        test percentile {
-            var histogram: Histogram(7) = .{};
-            try std.testing.expectEqual(null, histogram.percentile(99));
-            for (1..101) |value| histogram.add(value);
-            try std.testing.expectEqual(99, histogram.percentile(99).?);
-        }
-
         /// Returns the exact mean, or `null` when there are no values.
         pub fn mean(
             /// The histogram to read.
@@ -248,13 +203,6 @@ pub fn Histogram(
             const sum: f64 = @floatFromInt(histogram.sum);
 
             return sum / asFloat(histogram.count);
-        }
-
-        test mean {
-            var histogram: Histogram(5) = .{};
-            histogram.add(1);
-            histogram.add(2);
-            try std.testing.expectEqual(1.5, histogram.mean().?);
         }
 
         /// Small values have one bucket each. A larger value keeps its highest
@@ -277,12 +225,6 @@ pub fn Histogram(
             return (top << shift) | ((@as(u64, 1) << shift) - 1);
         }
     };
-}
-
-test Histogram {
-    var latency: Histogram(5) = .{};
-    for (1..11) |value| latency.add(value);
-    try std.testing.expectEqual(5, latency.percentile(50).?);
 }
 
 /// A moving average in which recent values count more than old values.
@@ -310,19 +252,19 @@ pub const MovingAverage = struct {
         const old = average.value orelse sample;
         average.value = old + average.weight * (sample - old);
     }
-
-    test add {
-        var average: MovingAverage = .{ .weight = 0.5 };
-        average.add(4);
-        average.add(8);
-        try std.testing.expectEqual(6, average.value.?);
-    }
 };
 
 /// Makes a type that counts the events in the last `slot_count` periods. The
 /// caller gives the time, from a clock that does not go back.
 ///
 /// Returns the type.
+///
+/// ```zig
+/// var requests: RateCounter(10) = .{ .slot_ns = std.time.ns_per_s };
+/// requests.add(0, 50);
+/// // 50 events in a window of 10 seconds.
+/// // requests.perSecond(0) is 5
+/// ```
 pub fn RateCounter(
     /// The number of periods in the window. It must not be 0.
     comptime slot_count: usize,
@@ -352,13 +294,6 @@ pub fn RateCounter(
             counter.slots[counter.newest % slot_count] += events;
         }
 
-        test add {
-            var counter: RateCounter(4) = .{ .slot_ns = 100 };
-            counter.add(0, 2);
-            counter.add(150, 3);
-            try std.testing.expectEqual(5, counter.total(150));
-        }
-
         /// Returns the number of events in the window that ends at `now_ns`. It also
         /// removes the old periods.
         pub fn total(
@@ -375,13 +310,6 @@ pub fn RateCounter(
             return result;
         }
 
-        test total {
-            var counter: RateCounter(2) = .{ .slot_ns = 100 };
-            counter.add(0, 9);
-            try std.testing.expectEqual(9, counter.total(100));
-            try std.testing.expectEqual(0, counter.total(200));
-        }
-
         /// Returns the events each second in the window. The newest period is not
         /// complete, so the result can be a little low.
         pub fn perSecond(
@@ -395,12 +323,6 @@ pub fn RateCounter(
             return asFloat(counter.total(now_ns)) * std.time.ns_per_s / window_ns;
         }
 
-        test perSecond {
-            var counter: RateCounter(2) = .{ .slot_ns = std.time.ns_per_s };
-            counter.add(0, 6);
-            try std.testing.expectEqual(3, counter.perSecond(0));
-        }
-
         /// Empties the periods that the window moved past.
         fn advance(counter: *Self, now_ns: u64) void {
             const now = now_ns / counter.slot_ns;
@@ -412,13 +334,6 @@ pub fn RateCounter(
             counter.newest = now;
         }
     };
-}
-
-test RateCounter {
-    var requests: RateCounter(10) = .{ .slot_ns = std.time.ns_per_s };
-    requests.add(0, 50);
-    // 50 events in a window of 10 seconds.
-    try std.testing.expectEqual(5, requests.perSecond(0));
 }
 
 /// Which value `SlidingExtreme` keeps.
@@ -437,6 +352,15 @@ pub const Extreme = enum {
 /// takes constant time on average.
 ///
 /// Returns the type.
+///
+/// ```zig
+/// var worst: SlidingExtreme(u32, 2, .largest) = .{};
+/// worst.add(9);
+/// worst.add(3);
+/// // worst.get().? is 9
+/// worst.add(1); // 9 leaves the window
+/// // worst.get().? is 3
+/// ```
 pub fn SlidingExtreme(
     /// A type that `<` can compare.
     comptime T: type,
@@ -480,13 +404,6 @@ pub fn SlidingExtreme(
             sliding.added += 1;
         }
 
-        test add {
-            var least: SlidingExtreme(u8, 3, .smallest) = .{};
-            least.add(5);
-            least.add(2);
-            try std.testing.expectEqual(2, least.get().?);
-        }
-
         /// Returns the smallest or largest value in the window, or `null` before the
         /// first value.
         pub fn get(
@@ -496,13 +413,6 @@ pub fn SlidingExtreme(
             if (sliding.len == 0) return null;
 
             return sliding.entries[sliding.head].value;
-        }
-
-        test get {
-            var least: SlidingExtreme(u8, 3, .smallest) = .{};
-            try std.testing.expectEqual(null, least.get());
-            least.add(4);
-            try std.testing.expectEqual(4, least.get().?);
         }
 
         fn at(sliding: *Self, offset: usize) *Entry {
@@ -518,19 +428,17 @@ pub fn SlidingExtreme(
     };
 }
 
-test SlidingExtreme {
-    var worst: SlidingExtreme(u32, 2, .largest) = .{};
-    worst.add(9);
-    worst.add(3);
-    try std.testing.expectEqual(9, worst.get().?);
-    worst.add(1); // 9 leaves the window
-    try std.testing.expectEqual(3, worst.get().?);
-}
-
 /// Makes a type that keeps a fair sample of a stream of unknown length. Each item
 /// of the stream has the same chance to be in the sample.
 ///
 /// Returns the type.
+///
+/// ```zig
+/// var prng: std.Random.DefaultPrng = .init(1);
+/// var sample: Reservoir(u32, 3) = .{};
+/// for (0..100) |item| sample.add(prng.random(), @intCast(item));
+/// // sample.items().len is 3
+/// ```
 pub fn Reservoir(
     /// The type of an item.
     comptime T: type,
@@ -566,13 +474,6 @@ pub fn Reservoir(
             if (place < capacity) reservoir.buffer[@intCast(place)] = item;
         }
 
-        test add {
-            var prng: std.Random.DefaultPrng = .init(1);
-            var sample: Reservoir(u8, 2) = .{};
-            sample.add(prng.random(), 7);
-            try std.testing.expectEqual(7, sample.items()[0]);
-        }
-
         /// Returns the items of the sample. The slice points into `reservoir` and
         /// changes with the next `add`.
         pub fn items(
@@ -581,25 +482,19 @@ pub fn Reservoir(
         ) []const T {
             return reservoir.buffer[0..@intCast(@min(reservoir.seen, capacity))];
         }
-
-        test items {
-            const sample: Reservoir(u8, 2) = .{};
-            try std.testing.expectEqual(0, sample.items().len);
-        }
     };
-}
-
-test Reservoir {
-    var prng: std.Random.DefaultPrng = .init(1);
-    var sample: Reservoir(u32, 3) = .{};
-    for (0..100) |item| sample.add(prng.random(), @intCast(item));
-    try std.testing.expectEqual(3, sample.items().len);
 }
 
 /// Makes a type that keeps the items that occur most often (Space-Saving). An item
 /// that occurs more than `total / capacity` times is always in the table.
 ///
 /// Returns the type.
+///
+/// ```zig
+/// var top: TopK(u16, 2) = .{};
+/// for ([_]u16{ 200, 404, 200, 200 }) |status| top.add(status);
+/// // top.sorted()[0].key is 200
+/// ```
 pub fn TopK(
     /// The type of an item. `std.meta.eql` compares two items.
     comptime Key: type,
@@ -657,13 +552,6 @@ pub fn TopK(
             top.buffer[least] = .{ .key = key, .count = old + 1, .excess = old };
         }
 
-        test add {
-            var top: TopK(u8, 2) = .{};
-            top.add('a');
-            top.add('a');
-            try std.testing.expectEqual(2, top.sorted()[0].count);
-        }
-
         /// Sorts the table by count, largest first.
         ///
         /// Returns the entries. The slice points into `top` and changes with the next `add`.
@@ -677,28 +565,24 @@ pub fn TopK(
             return entries;
         }
 
-        test sorted {
-            var top: TopK(u8, 4) = .{};
-            for ("abbccc") |byte| top.add(byte);
-            try std.testing.expectEqual('c', top.sorted()[0].key);
-        }
-
         fn moreOften(_: void, a: Entry, b: Entry) bool {
             return a.count > b.count;
         }
     };
 }
 
-test TopK {
-    var top: TopK(u16, 2) = .{};
-    for ([_]u16{ 200, 404, 200, 200 }) |status| top.add(status);
-    try std.testing.expectEqual(200, top.sorted()[0].key);
-}
-
 /// Makes a type that estimates the number of different items (HyperLogLog). It
 /// uses `2^precision` bytes, and the usual error is `1.04 / sqrt(2^precision)`.
 ///
 /// Returns the type.
+///
+/// ```zig
+/// var users: HyperLogLog(12) = .{};
+/// users.add("ana");
+/// users.add("ben");
+/// users.add("ana");
+/// // users.estimate() is about 2
+/// ```
 pub fn HyperLogLog(
     /// From 7 to 18. 12 uses 4 KiB and has an error of about 1.6 %.
     comptime precision: u5,
@@ -723,12 +607,6 @@ pub fn HyperLogLog(
             log.addHash(std.hash.Wyhash.hash(0, bytes));
         }
 
-        test add {
-            var log: HyperLogLog(8) = .{};
-            log.add("a");
-            try std.testing.expect(log.estimate() > 0);
-        }
-
         /// Adds one item from its hash. Returns nothing.
         pub fn addHash(
             /// The estimator to change.
@@ -742,12 +620,6 @@ pub fn HyperLogLog(
             log.registers[index] = @max(log.registers[index], rank);
         }
 
-        test addHash {
-            var log: HyperLogLog(8) = .{};
-            log.addHash(std.hash.Wyhash.hash(0, "a"));
-            try std.testing.expect(log.estimate() > 0);
-        }
-
         /// Adds all the items of another estimator. Returns nothing.
         pub fn merge(
             /// The estimator to change.
@@ -756,14 +628,6 @@ pub fn HyperLogLog(
             other: *const Self,
         ) void {
             for (&log.registers, other.registers) |*mine, theirs| mine.* = @max(mine.*, theirs);
-        }
-
-        test merge {
-            var all: HyperLogLog(8) = .{};
-            var part: HyperLogLog(8) = .{};
-            part.add("a");
-            all.merge(&part);
-            try std.testing.expectEqual(part.estimate(), all.estimate());
         }
 
         /// Returns the estimated number of different items.
@@ -785,26 +649,19 @@ pub fn HyperLogLog(
 
             return size * @log(size / asFloat(empty));
         }
-
-        test estimate {
-            const log: HyperLogLog(8) = .{};
-            try std.testing.expectEqual(0, log.estimate());
-        }
     };
-}
-
-test HyperLogLog {
-    var users: HyperLogLog(12) = .{};
-    users.add("ana");
-    users.add("ben");
-    users.add("ana");
-    try std.testing.expectApproxEqAbs(2, users.estimate(), 0.1);
 }
 
 /// Makes a type that counts how often each item occurs, approximately, in a fixed
 /// size (count-min sketch). A count is never too low.
 ///
 /// Returns the type.
+///
+/// ```zig
+/// var hits: CountMin(256, 4) = .{};
+/// hits.add("/home", 3);
+/// // true: hits.count("/home") >= 3
+/// ```
 pub fn CountMin(
     /// The cells in each row. More cells give fewer errors.
     comptime width: usize,
@@ -834,12 +691,6 @@ pub fn CountMin(
             }
         }
 
-        test add {
-            var sketch: CountMin(64, 2) = .{};
-            sketch.add("x", 2);
-            try std.testing.expectEqual(2, sketch.count("x"));
-        }
-
         /// Returns how often the item occurred. It can be too high, but not too low.
         pub fn count(
             /// The sketch to read.
@@ -855,11 +706,6 @@ pub fn CountMin(
             return result;
         }
 
-        test count {
-            const sketch: CountMin(64, 2) = .{};
-            try std.testing.expectEqual(0, sketch.count("never"));
-        }
-
         /// Adds all the counts of another sketch. Returns nothing.
         pub fn merge(
             /// The sketch to change.
@@ -871,21 +717,7 @@ pub fn CountMin(
                 for (mine, theirs) |*cell, more| cell.* +|= more;
             }
         }
-
-        test merge {
-            var all: CountMin(64, 2) = .{};
-            var part: CountMin(64, 2) = .{};
-            part.add("x", 1);
-            all.merge(&part);
-            try std.testing.expectEqual(1, all.count("x"));
-        }
     };
-}
-
-test CountMin {
-    var hits: CountMin(256, 4) = .{};
-    hits.add("/home", 3);
-    try std.testing.expect(hits.count("/home") >= 3);
 }
 
 /// The straight line that is nearest to a stream of points (least squares). In a
@@ -927,12 +759,6 @@ pub const LinearFit = struct {
         fit.products += before * (y - fit.mean_y);
     }
 
-    test add {
-        var fit: LinearFit = .{};
-        fit.add(1, 2);
-        try std.testing.expectEqual(1, fit.count);
-    }
-
     /// Returns how much `y` grows when `x` grows by 1, or `null` until there are two
     /// different values of `x`.
     pub fn slope(
@@ -944,14 +770,6 @@ pub const LinearFit = struct {
         return fit.products / fit.squares_x;
     }
 
-    test slope {
-        var fit: LinearFit = .{};
-        fit.add(0, 1);
-        try std.testing.expectEqual(null, fit.slope());
-        fit.add(2, 7);
-        try std.testing.expectEqual(3, fit.slope().?);
-    }
-
     /// Returns the value of `y` where `x` is 0, or `null` when `slope` is `null`.
     pub fn intercept(
         /// The line to read.
@@ -959,29 +777,8 @@ pub const LinearFit = struct {
     ) ?f64 {
         return fit.mean_y - (fit.slope() orelse return null) * fit.mean_x;
     }
-
-    test intercept {
-        var fit: LinearFit = .{};
-        fit.add(1, 4);
-        fit.add(2, 7);
-        try std.testing.expectEqual(1, fit.intercept().?);
-    }
 };
 
 fn asFloat(value: anytype) f64 {
     return @floatFromInt(value);
-}
-
-// An example inside a type runs only if a test names the type.
-test {
-    _ = Summary;
-    _ = Histogram(5);
-    _ = MovingAverage;
-    _ = RateCounter(2);
-    _ = SlidingExtreme(u8, 3, .smallest);
-    _ = Reservoir(u8, 2);
-    _ = TopK(u8, 2);
-    _ = HyperLogLog(8);
-    _ = CountMin(64, 2);
-    _ = LinearFit;
 }

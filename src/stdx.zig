@@ -25,7 +25,7 @@ test {
     _ = @import("flags/tests/flags_test.zig");
     _ = @import("fmt/fmt_test.zig");
     _ = @import("log/log_test.zig");
-    _ = @import("math/math_test.zig");
+    _ = @import("math/tests/math_test.zig");
     _ = @import("simd/simd_test.zig");
     _ = @import("log/throttle_test.zig");
     _ = @import("mem/mem_test.zig");

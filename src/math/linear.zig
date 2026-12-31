@@ -29,6 +29,12 @@ const assert = std.debug.assert;
 /// compiler rejects sizes that do not agree.
 ///
 /// Returns the type.
+///
+/// ```zig
+/// const Mat2x3 = Matrix(f32, 2, 3);
+/// const m: Mat2x3 = .fromRows(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } });
+/// // m.apply(.{ 1, 1, 1 }) is .{ 6, 15 }
+/// ```
 pub fn Matrix(
     /// A float type.
     comptime T: type,
@@ -43,8 +49,16 @@ pub fn Matrix(
         const Self = @This();
 
         /// The type of one row.
+        ///
+        /// ```zig
+        /// const row: Matrix(f32, 2, 3).Row = .{ 1, 2, 3 };
+        /// ```
         pub const Row = @Vector(columns, T);
         /// The type of one column.
+        ///
+        /// ```zig
+        /// const column: Matrix(f32, 2, 3).Column = .{ 1, 2 };
+        /// ```
         pub const Column = @Vector(rows, T);
         /// The number of rows.
         pub const row_count = rows;
@@ -68,11 +82,6 @@ pub fn Matrix(
             return result;
         }
 
-        test fromRows {
-            const m: Matrix(f32, 1, 2) = .fromRows(.{.{ 7, 8 }});
-            try std.testing.expectEqual(@Vector(2, f32){ 7, 8 }, m.data[0]);
-        }
-
         /// Returns the identity matrix, which does not change a vector. Only for a square
         /// matrix.
         pub fn identity() Self {
@@ -82,11 +91,6 @@ pub fn Matrix(
             inline for (0..rows) |index| result.data[index][index] = 1;
 
             return result;
-        }
-
-        test identity {
-            const one: Matrix(f32, 2, 2) = .identity();
-            try std.testing.expectEqual(@Vector(2, f32){ 5, 6 }, one.apply(.{ 5, 6 }));
         }
 
         /// Adds two matrices, value by value. Returns the new matrix.
@@ -102,12 +106,6 @@ pub fn Matrix(
             return result;
         }
 
-        test add {
-            const Mat2 = Matrix(f64, 2, 2);
-            const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-            try std.testing.expectEqual(@Vector(2, f64){ 2, 4 }, a.add(a).data[0]);
-        }
-
         /// Subtracts `b` from `a`, value by value. Returns the new matrix.
         pub fn sub(
             /// The first matrix.
@@ -121,12 +119,6 @@ pub fn Matrix(
             return result;
         }
 
-        test sub {
-            const Mat2 = Matrix(f64, 2, 2);
-            const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-            try std.testing.expectEqual(Mat2.zero, a.sub(a));
-        }
-
         /// Multiplies each value by one number. Returns the new matrix.
         pub fn scale(
             /// The matrix.
@@ -138,12 +130,6 @@ pub fn Matrix(
             for (&result.data, matrix.data) |*row, old| row.* = old * @as(Row, @splat(factor));
 
             return result;
-        }
-
-        test scale {
-            const Mat2 = Matrix(f64, 2, 2);
-            const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-            try std.testing.expectEqual(@Vector(2, f64){ 10, 20 }, a.scale(10).data[0]);
         }
 
         /// Multiplies two matrices (the matrix product).
@@ -168,12 +154,6 @@ pub fn Matrix(
             return result;
         }
 
-        test mul {
-            const Mat2 = Matrix(f64, 2, 2);
-            const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-            try std.testing.expectEqual(@Vector(2, f64){ 7, 10 }, a.mul(a).data[0]);
-        }
-
         /// Multiplies the matrix and a column vector, for example to move a point.
         ///
         /// Returns the new vector.
@@ -187,12 +167,6 @@ pub fn Matrix(
             inline for (0..rows) |index| result[index] = dot(matrix.data[index], vector);
 
             return result;
-        }
-
-        test apply {
-            const Mat2 = Matrix(f64, 2, 2);
-            const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-            try std.testing.expectEqual(@Vector(2, f64){ 5, 11 }, a.apply(.{ 1, 2 }));
         }
 
         /// Returns the matrix in which rows and columns are swapped.
@@ -211,12 +185,6 @@ pub fn Matrix(
             }
 
             return result;
-        }
-
-        test transpose {
-            const Mat2 = Matrix(f64, 2, 2);
-            const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-            try std.testing.expectEqual(@Vector(2, f64){ 1, 3 }, a.transpose().data[0]);
         }
 
         /// Calculates the determinant: the factor by which the matrix changes an area or a
@@ -246,12 +214,6 @@ pub fn Matrix(
             }
 
             return result;
-        }
-
-        test determinant {
-            const Mat2 = Matrix(f64, 2, 2);
-            const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-            try std.testing.expectEqual(-2, a.determinant());
         }
 
         /// Finds the matrix that reverses this one. Only for a square matrix.
@@ -286,13 +248,6 @@ pub fn Matrix(
             return result;
         }
 
-        test inverse {
-            const Mat2 = Matrix(f64, 2, 2);
-            const a: Mat2 = .fromRows(.{ .{ 1, 2 }, .{ 3, 4 } });
-            const back = a.inverse().?.apply(a.apply(.{ 1, 1 }));
-            try std.testing.expectApproxEqAbs(1, back[0], 1e-12);
-        }
-
         /// One value. A vector cannot take an index that is known only at run time.
         fn item(matrix: Self, row: usize, column: usize) T {
             const values: [columns]T = matrix.data[row];
@@ -312,12 +267,6 @@ pub fn Matrix(
     };
 }
 
-test Matrix {
-    const Mat2x3 = Matrix(f32, 2, 3);
-    const m: Mat2x3 = .fromRows(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } });
-    try std.testing.expectEqual(@Vector(2, f32){ 6, 15 }, m.apply(.{ 1, 1, 1 }));
-}
-
 /// Returns the dot product: the sum of the products of the items.
 pub fn dot(
     /// A `@Vector` of numbers.
@@ -326,11 +275,6 @@ pub fn dot(
     b: @TypeOf(a),
 ) @typeInfo(@TypeOf(a)).vector.child {
     return @reduce(.Add, a * b);
-}
-
-test dot {
-    const a: @Vector(3, f32) = .{ 1, 2, 3 };
-    try std.testing.expectEqual(14, dot(a, a));
 }
 
 /// Returns the vector at a right angle to `a` and `b` (the cross product).
@@ -349,21 +293,12 @@ pub fn cross(
     };
 }
 
-test cross {
-    const z = cross(f32, .{ 1, 0, 0 }, .{ 0, 1, 0 });
-    try std.testing.expectEqual(@Vector(3, f32){ 0, 0, 1 }, z);
-}
-
 /// Returns the length of a vector.
 pub fn length(
     /// A `@Vector` of floats.
     vector: anytype,
 ) @typeInfo(@TypeOf(vector)).vector.child {
     return @sqrt(dot(vector, vector));
-}
-
-test length {
-    try std.testing.expectEqual(5, length(@Vector(2, f32){ 3, 4 }));
 }
 
 /// Returns the vector with length 1 and the same direction, or `null` for a zero
@@ -378,16 +313,16 @@ pub fn normalize(
     return vector / @as(@TypeOf(vector), @splat(size));
 }
 
-test normalize {
-    const up = normalize(@Vector(2, f32){ 0, 9 }).?;
-    try std.testing.expectEqual(@Vector(2, f32){ 0, 1 }, up);
-    try std.testing.expectEqual(null, normalize(@Vector(2, f32){ 0, 0 }));
-}
-
 /// Makes a type for rotations in 3D. A quaternion holds a rotation in 4 numbers.
 /// The methods expect a quaternion of length 1.
 ///
 /// Returns the type.
+///
+/// ```zig
+/// const Q = Quaternion(f64);
+/// const turn: Q = .fromAxisAngle(.{ 0, 0, 1 }, std.math.pi);
+/// // turn.rotate(.{ 1, 0, 0 })[0] is about -1
+/// ```
 pub fn Quaternion(
     /// A float type.
     comptime T: type,
@@ -423,11 +358,6 @@ pub fn Quaternion(
             return .{ .w = @cos(radians / 2), .x = part[0], .y = part[1], .z = part[2] };
         }
 
-        test fromAxisAngle {
-            const none: Quaternion(f32) = .fromAxisAngle(.{ 0, 1, 0 }, 0);
-            try std.testing.expectEqual(1, none.w);
-        }
-
         /// Joins two rotations. Returns the rotation `b` and then the rotation `a`.
         pub fn mul(
             /// The second rotation.
@@ -443,26 +373,12 @@ pub fn Quaternion(
             };
         }
 
-        test mul {
-            const Q = Quaternion(f64);
-            const half: Q = .fromAxisAngle(.{ 0, 0, 1 }, std.math.pi / 2.0);
-            const full = half.mul(half);
-            try std.testing.expectApproxEqAbs(-1, full.rotate(.{ 1, 0, 0 })[0], 1e-12);
-        }
-
         /// Returns the reverse rotation.
         pub fn conjugate(
             /// The rotation.
             q: Self,
         ) Self {
             return .{ .w = q.w, .x = -q.x, .y = -q.y, .z = -q.z };
-        }
-
-        test conjugate {
-            const Q = Quaternion(f64);
-            const turn: Q = .fromAxisAngle(.{ 0, 0, 1 }, 1);
-            const back = turn.conjugate().rotate(turn.rotate(.{ 1, 0, 0 }));
-            try std.testing.expectApproxEqAbs(1, back[0], 1e-12);
         }
 
         /// Returns `vector` after the rotation.
@@ -477,22 +393,5 @@ pub fn Quaternion(
 
             return vector + @as(Vec3, @splat(q.w)) * twice + cross(T, axis, twice);
         }
-
-        test rotate {
-            const same = Quaternion(f32).identity.rotate(.{ 1, 2, 3 });
-            try std.testing.expectEqual(@Vector(3, f32){ 1, 2, 3 }, same);
-        }
     };
-}
-
-test Quaternion {
-    const Q = Quaternion(f64);
-    const turn: Q = .fromAxisAngle(.{ 0, 0, 1 }, std.math.pi);
-    try std.testing.expectApproxEqAbs(-1, turn.rotate(.{ 1, 0, 0 })[0], 1e-12);
-}
-
-// An example inside a type runs only if a test names the type.
-test {
-    _ = Matrix(f64, 2, 2);
-    _ = Quaternion(f64);
 }

@@ -78,6 +78,11 @@ pub const Options = struct {
 /// coordinates must fit in `T`.
 ///
 /// Returns a namespace with `Point`, `Size`, `Rect` and `rect`.
+///
+/// ```zig
+/// const grid = Geometry(i16, .{});
+/// // grid.rect(0, 0, 2, 3).size.area() is 6
+/// ```
 pub fn Geometry(
     /// A float type, or a signed whole number type.
     comptime T: type,
@@ -113,12 +118,6 @@ pub fn Geometry(
                 return .{ .x = point.x + dx, .y = point.y + dy };
             }
 
-            test offset {
-                const ui = Geometry(i32, .{});
-                const p: ui.Point = .{ .x = 1, .y = 1 };
-                try std.testing.expectEqual(ui.Point{ .x = 3, .y = 0 }, p.offset(2, -1));
-            }
-
             /// Returns `true` if the two points are the same, within `tolerance`.
             pub fn eql(
                 /// The first point.
@@ -127,12 +126,6 @@ pub fn Geometry(
                 b: Point,
             ) bool {
                 return near(a.x, b.x) and near(a.y, b.y);
-            }
-
-            test eql {
-                const ui = Geometry(i32, .{});
-                const p: ui.Point = .{ .x = 1, .y = 2 };
-                try std.testing.expect(p.eql(p));
             }
         };
 
@@ -155,24 +148,12 @@ pub fn Geometry(
                 return size.width * size.height;
             }
 
-            test area {
-                const ui = Geometry(i32, .{});
-                const size: ui.Size = .{ .width = 4, .height = 5 };
-                try std.testing.expectEqual(20, size.area());
-            }
-
             /// Returns `true` if the width or the height is 0.
             pub fn isEmpty(
                 /// The size.
                 size: Size,
             ) bool {
                 return size.width == 0 or size.height == 0;
-            }
-
-            test isEmpty {
-                const ui = Geometry(i32, .{});
-                const size: ui.Size = .{ .width = 0, .height = 5 };
-                try std.testing.expect(size.isEmpty());
             }
 
             /// Returns `true` if the two sizes are the same, within `tolerance`.
@@ -183,12 +164,6 @@ pub fn Geometry(
                 b: Size,
             ) bool {
                 return near(a.width, b.width) and near(a.height, b.height);
-            }
-
-            test eql {
-                const ui = Geometry(i32, .{});
-                const size: ui.Size = .{ .width = 1, .height = 1 };
-                try std.testing.expect(size.eql(size));
             }
         };
 
@@ -230,12 +205,6 @@ pub fn Geometry(
                 }
             }
 
-            test init {
-                const ui = Geometry(i32, .{});
-                const r: ui.Rect = .init(1, 2, 3, 4);
-                try std.testing.expectEqual(4, r.right());
-            }
-
             /// Returns the rectangle between two opposite corners.
             pub fn fromCorners(
                 /// One corner.
@@ -247,12 +216,6 @@ pub fn Geometry(
                 const y = @min(a.y, b.y);
 
                 return make(x, y, @max(a.x, b.x) - x, @max(a.y, b.y) - y);
-            }
-
-            test fromCorners {
-                const ui = Geometry(i32, .{});
-                const r: ui.Rect = .fromCorners(.{ .x = 5, .y = 5 }, .{ .x = 1, .y = 2 });
-                try std.testing.expectEqual(ui.rect(1, 2, 4, 3), r);
             }
 
             /// Returns the rectangle of a given size around a point.
@@ -268,12 +231,6 @@ pub fn Geometry(
                 };
             }
 
-            test fromCenter {
-                const ui = Geometry(i32, .{});
-                const r: ui.Rect = .fromCenter(.{ .x = 5, .y = 5 }, .{ .width = 4, .height = 2 });
-                try std.testing.expectEqual(ui.rect(3, 4, 4, 2), r);
-            }
-
             /// Returns the smallest `x`.
             pub fn left(
                 /// The rectangle.
@@ -282,22 +239,12 @@ pub fn Geometry(
                 return r.origin.x;
             }
 
-            test left {
-                const ui = Geometry(i32, .{});
-                try std.testing.expectEqual(1, ui.rect(1, 2, 3, 4).left());
-            }
-
             /// Returns the largest `x`.
             pub fn right(
                 /// The rectangle.
                 r: Rect,
             ) T {
                 return r.origin.x + r.size.width;
-            }
-
-            test right {
-                const ui = Geometry(i32, .{});
-                try std.testing.expectEqual(4, ui.rect(1, 2, 3, 4).right());
             }
 
             /// Returns the `y` of the edge that is higher on the screen.
@@ -311,11 +258,6 @@ pub fn Geometry(
                 };
             }
 
-            test top {
-                const ui = Geometry(i32, .{});
-                try std.testing.expectEqual(2, ui.rect(1, 2, 3, 4).top());
-            }
-
             /// Returns the `y` of the edge that is lower on the screen.
             pub fn bottom(
                 /// The rectangle.
@@ -327,22 +269,12 @@ pub fn Geometry(
                 };
             }
 
-            test bottom {
-                const ui = Geometry(i32, .{});
-                try std.testing.expectEqual(6, ui.rect(1, 2, 3, 4).bottom());
-            }
-
             /// Returns the top left corner, as it shows on the screen.
             pub fn topLeft(
                 /// The rectangle.
                 r: Rect,
             ) Point {
                 return .{ .x = r.left(), .y = r.top() };
-            }
-
-            test topLeft {
-                const ui = Geometry(i32, .{});
-                try std.testing.expectEqual(ui.Point{ .x = 1, .y = 2 }, ui.rect(1, 2, 3, 4).topLeft());
             }
 
             /// Returns the bottom right corner, as it shows on the screen.
@@ -353,22 +285,12 @@ pub fn Geometry(
                 return .{ .x = r.right(), .y = r.bottom() };
             }
 
-            test bottomRight {
-                const ui = Geometry(i32, .{});
-                try std.testing.expectEqual(ui.Point{ .x = 4, .y = 6 }, ui.rect(1, 2, 3, 4).bottomRight());
-            }
-
             /// Returns the center. For whole numbers, an odd size rounds toward the origin.
             pub fn center(
                 /// The rectangle.
                 r: Rect,
             ) Point {
                 return r.origin.offset(half(r.size.width), half(r.size.height));
-            }
-
-            test center {
-                const ui = Geometry(i32, .{});
-                try std.testing.expectEqual(ui.Point{ .x = 2, .y = 2 }, ui.rect(0, 0, 5, 5).center());
             }
 
             /// Returns the rectangle moved by `dx` and `dy`. The size does not change.
@@ -381,11 +303,6 @@ pub fn Geometry(
                 dy: T,
             ) Rect {
                 return .{ .origin = r.origin.offset(dx, dy), .size = r.size };
-            }
-
-            test offset {
-                const ui = Geometry(i32, .{});
-                try std.testing.expectEqual(ui.rect(5, 0, 2, 2), ui.rect(0, 0, 2, 2).offset(5, 0));
             }
 
             /// Moves each edge in by `amount`, around the same center.
@@ -403,11 +320,6 @@ pub fn Geometry(
                 return fromCenter(r.center(), .{ .width = width, .height = height });
             }
 
-            test inset {
-                const ui = Geometry(i32, .{});
-                try std.testing.expectEqual(ui.rect(2, 2, 6, 6), ui.rect(0, 0, 10, 10).inset(2));
-            }
-
             /// Returns `true` if the point is in the rectangle. `edges` decides if the far
             /// borders count.
             pub fn contains(
@@ -418,13 +330,6 @@ pub fn Geometry(
             ) bool {
                 return within(point.x, r.origin.x, r.origin.x + r.size.width) and
                     within(point.y, r.origin.y, r.origin.y + r.size.height);
-            }
-
-            test contains {
-                const ui = Geometry(i32, .{});
-                const r = ui.rect(0, 0, 10, 10);
-                try std.testing.expect(r.contains(.{ .x = 0, .y = 0 }));
-                try std.testing.expect(!r.contains(.{ .x = 10, .y = 0 }));
             }
 
             /// Returns the area that both rectangles have, or `null` when they have none.
@@ -447,12 +352,6 @@ pub fn Geometry(
                 return make(x, y, width, height);
             }
 
-            test intersection {
-                const ui = Geometry(i32, .{});
-                const both = ui.rect(0, 0, 4, 4).intersection(ui.rect(2, 2, 4, 4));
-                try std.testing.expectEqual(ui.rect(2, 2, 2, 2), both.?);
-            }
-
             /// Returns `true` if `intersection` is not `null`.
             pub fn intersects(
                 /// The first rectangle.
@@ -461,11 +360,6 @@ pub fn Geometry(
                 b: Rect,
             ) bool {
                 return a.intersection(b) != null;
-            }
-
-            test intersects {
-                const ui = Geometry(i32, .{});
-                try std.testing.expect(!ui.rect(0, 0, 2, 2).intersects(ui.rect(2, 0, 2, 2)));
             }
 
             /// Returns the smallest rectangle that has both. With `.half_open` edges, an empty
@@ -488,12 +382,6 @@ pub fn Geometry(
                 return make(x, y, far_x - x, far_y - y);
             }
 
-            test unionWith {
-                const ui = Geometry(i32, .{});
-                const all = ui.rect(0, 0, 1, 1).unionWith(ui.rect(3, 3, 1, 1));
-                try std.testing.expectEqual(ui.rect(0, 0, 4, 4), all);
-            }
-
             /// Returns `true` if the two rectangles are the same, within `tolerance`.
             pub fn eql(
                 /// The first rectangle.
@@ -502,11 +390,6 @@ pub fn Geometry(
                 b: Rect,
             ) bool {
                 return a.origin.eql(b.origin) and a.size.eql(b.size);
-            }
-
-            test eql {
-                const ui = Geometry(i32, .{});
-                try std.testing.expect(ui.rect(1, 1, 1, 1).eql(ui.rect(1, 1, 1, 1)));
             }
 
             fn make(x: T, y: T, width: T, height: T) Rect {
@@ -526,11 +409,6 @@ pub fn Geometry(
             height: T,
         ) Rect {
             return Rect.init(x, y, width, height);
-        }
-
-        test rect {
-            const ui = Geometry(i32, .{});
-            try std.testing.expectEqual(12, ui.rect(0, 0, 3, 4).size.area());
         }
 
         fn within(value: T, start: T, end: T) bool {
@@ -556,17 +434,4 @@ pub fn Geometry(
             };
         }
     };
-}
-
-test Geometry {
-    const grid = Geometry(i16, .{});
-    try std.testing.expectEqual(6, grid.rect(0, 0, 2, 3).size.area());
-}
-
-// An example inside a type runs only if a test names the type.
-test {
-    const ui = Geometry(i32, .{});
-    _ = ui.Point;
-    _ = ui.Size;
-    _ = ui.Rect;
 }

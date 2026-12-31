@@ -1,7 +1,7 @@
 //! Calculations, statistics, matrices and geometry that `std` does not have.
 //!
-//! Use it for work that needs more than `std.math`, such as percentiles of a
-//! latency, a sum that loses less precision, or a rectangle on a screen.
+//! Use it for work that needs more than `std.math`. Examples are percentiles of
+//! a latency, a sum that loses less precision and a rectangle on a screen.
 //!
 //! The main declarations:
 //! - Statistics: `Summary` and `Histogram` for measurements. `RateCounter`,
@@ -25,6 +25,7 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
+/// A complex number, the item type of `fft`.
 const Complex = std.math.Complex(f64);
 
 const stats = @import("stats.zig");
@@ -117,11 +118,6 @@ pub fn mulDiv(
     return std.math.cast(T, quotient + @intFromBool(extra)) orelse error.Overflow;
 }
 
-test mulDiv {
-    try std.testing.expectEqual(33, try mulDiv(u64, 100, 1, 3, .down));
-    try std.testing.expectEqual(34, try mulDiv(u64, 100, 1, 3, .up));
-}
-
 /// Finds the value that would be at `rank` after a sort, without a full sort
 /// (quickselect). The usual time is linear, and it is never quadratic.
 ///
@@ -155,11 +151,6 @@ pub fn select(
     std.mem.sort(T, items[start..end], {}, std.sort.asc(T));
 
     return items[rank];
-}
-
-test select {
-    var latencies = [_]u32{ 30, 10, 50, 20, 40 };
-    try std.testing.expectEqual(30, select(u32, &latencies, 2)); // the median
 }
 
 /// Puts the items below the pivot first and those above it last. Returns the
@@ -212,16 +203,17 @@ pub fn prefixSums(
     }
 }
 
-test prefixSums {
-    var sums: [4]u32 = undefined;
-    try prefixSums(u32, &.{ 5, 1, 4 }, &sums);
-    try std.testing.expectEqual(5, sums[3] - sums[1]);
-}
-
 /// Makes a type for sums of ranges of values that change (a Fenwick tree). Each
 /// change and each sum takes logarithmic time.
 ///
 /// Returns the type. The sums must fit in `T`.
+///
+/// ```zig
+/// var buffer: [4]u32 = undefined;
+/// const scores: Fenwick(u32) = .init(&buffer);
+/// scores.add(2, 10);
+/// // scores.prefix(4) is 10
+/// ```
 pub fn Fenwick(
     /// The type of a value and of a sum.
     comptime T: type,
@@ -244,12 +236,6 @@ pub fn Fenwick(
             return .{ .tree = buffer };
         }
 
-        test init {
-            var buffer: [3]i64 = undefined;
-            const tree: Fenwick(i64) = .init(&buffer);
-            try std.testing.expectEqual(0, tree.prefix(3));
-        }
-
         /// Adds `delta` to one value. Returns nothing.
         pub fn add(
             /// The tree. The method writes to its buffer.
@@ -263,14 +249,6 @@ pub fn Fenwick(
 
             var at = index + 1;
             while (at <= fenwick.tree.len) : (at += at & (~at +% 1)) fenwick.tree[at - 1] += delta;
-        }
-
-        test add {
-            var buffer: [3]i64 = undefined;
-            const tree: Fenwick(i64) = .init(&buffer);
-            tree.add(1, 7);
-            tree.add(1, -2);
-            try std.testing.expectEqual(5, tree.range(1, 2));
         }
 
         /// Returns the sum of the values before `end`.
@@ -289,14 +267,6 @@ pub fn Fenwick(
             return result;
         }
 
-        test prefix {
-            var buffer: [3]u32 = undefined;
-            const tree: Fenwick(u32) = .init(&buffer);
-            tree.add(0, 4);
-            tree.add(2, 1);
-            try std.testing.expectEqual(4, tree.prefix(2));
-        }
-
         /// Returns the sum of the values from `start` up to, but not including, `end`.
         pub fn range(
             /// The tree.
@@ -310,22 +280,7 @@ pub fn Fenwick(
 
             return fenwick.prefix(end) - fenwick.prefix(start);
         }
-
-        test range {
-            var buffer: [3]u32 = undefined;
-            const tree: Fenwick(u32) = .init(&buffer);
-            tree.add(1, 3);
-            tree.add(2, 4);
-            try std.testing.expectEqual(7, tree.range(1, 3));
-        }
     };
-}
-
-test Fenwick {
-    var buffer: [4]u32 = undefined;
-    const scores: Fenwick(u32) = .init(&buffer);
-    scores.add(2, 10);
-    try std.testing.expectEqual(10, scores.prefix(4));
 }
 
 /// Maps a hash to an index with a multiplication, which is faster than a division.
@@ -341,15 +296,16 @@ pub fn reduce(
     return @intCast(std.math.mulWide(u64, hash, len) >> 64);
 }
 
-test reduce {
-    const hash = std.hash.Wyhash.hash(0, "user-42");
-    try std.testing.expect(reduce(hash, 16) < 16);
-}
-
 /// Makes a float sum that keeps the digits that each addition loses (the method
 /// of Neumaier). Use it for long totals.
 ///
 /// Returns the type.
+///
+/// ```zig
+/// var sum: CompensatedSum(f64) = .{};
+/// for ([_]f64{ 1, 1e100, 1, -1e100 }) |value| sum.add(value);
+/// // sum.total() is 2
+/// ```
 pub fn CompensatedSum(
     /// A float type.
     comptime T: type,
@@ -377,12 +333,6 @@ pub fn CompensatedSum(
             compensated.sum = next;
         }
 
-        test add {
-            var sum: CompensatedSum(f32) = .{};
-            sum.add(0.5);
-            try std.testing.expectEqual(0.5, sum.total());
-        }
-
         /// Returns the sum, with the lost digits added back.
         pub fn total(
             /// The sum to read.
@@ -390,20 +340,7 @@ pub fn CompensatedSum(
         ) T {
             return compensated.sum + compensated.lost;
         }
-
-        test total {
-            var sum: CompensatedSum(f64) = .{};
-            sum.add(2);
-            sum.add(3);
-            try std.testing.expectEqual(5, sum.total());
-        }
     };
-}
-
-test CompensatedSum {
-    var sum: CompensatedSum(f64) = .{};
-    for ([_]f64{ 1, 1e100, 1, -1e100 }) |value| sum.add(value);
-    try std.testing.expectEqual(2, sum.total());
 }
 
 /// Finds where `x` is between two numbers. It is the reverse of `std.math.lerp`.
@@ -425,10 +362,6 @@ pub fn inverseLerp(
     return (x - start) / (end - start);
 }
 
-test inverseLerp {
-    try std.testing.expectEqual(0.25, inverseLerp(f32, 0, 8, 2));
-}
-
 /// Moves a number from one range to another range.
 ///
 /// Returns the number in the range `to` that is at the same place as `x` in
@@ -444,11 +377,6 @@ pub fn remap(
     to: [2]T,
 ) T {
     return std.math.lerp(to[0], to[1], inverseLerp(T, from[0], from[1], x));
-}
-
-test remap {
-    // A sensor value from 0 to 1023 as volts from 0 to 5.
-    try std.testing.expectApproxEqAbs(2.5, remap(f64, 511.5, .{ 0, 1023 }, .{ 0, 5 }), 1e-9);
 }
 
 /// Gives a smooth change from 0 to 1, for example for an animation.
@@ -469,15 +397,17 @@ pub fn smoothstep(
     return t * t * (3 - 2 * t);
 }
 
-test smoothstep {
-    try std.testing.expectEqual(0.5, smoothstep(f32, 0, 10, 5));
-    try std.testing.expectEqual(1, smoothstep(f32, 0, 10, 99));
-}
-
 /// Makes a fixed-point number type: a whole number in which some low bits are a
 /// fraction. The same input gives the same result on each target.
 ///
 /// Returns the type. `mul` and `div` round toward zero.
+///
+/// ```zig
+/// const Money = Fixed(i64, 16);
+/// const price: Money = try .fromFloat(2.5);
+/// const total = try price.mul(try .fromInt(3));
+/// // total.toFloat() is 7.5
+/// ```
 pub fn Fixed(
     /// A signed whole number type that stores the value.
     comptime Int: type,
@@ -508,12 +438,6 @@ pub fn Fixed(
             return narrow(@as(Wide, value) * one);
         }
 
-        test fromInt {
-            const Q = Fixed(i16, 8);
-            try std.testing.expectEqual(3 * 256, (try Q.fromInt(3)).raw);
-            try std.testing.expectError(error.Overflow, Q.fromInt(200));
-        }
-
         /// Converts a float, rounded to the nearest step.
         ///
         /// Returns the fixed-point number.
@@ -532,23 +456,12 @@ pub fn Fixed(
             return .{ .raw = @intFromFloat(scaled) };
         }
 
-        test fromFloat {
-            const Q = Fixed(i16, 8);
-            try std.testing.expectEqual(384, (try Q.fromFloat(1.5)).raw);
-        }
-
         /// Returns the value as a float. A large `Int` can lose digits.
         pub fn toFloat(
             /// The number to convert.
             fixed: Self,
         ) f64 {
             return @as(f64, @floatFromInt(fixed.raw)) / one;
-        }
-
-        test toFloat {
-            const Q = Fixed(i16, 8);
-            const half: Q = .{ .raw = 128 };
-            try std.testing.expectEqual(0.5, half.toFloat());
         }
 
         /// Adds two numbers. Returns a plus b.
@@ -564,13 +477,6 @@ pub fn Fixed(
             return .{ .raw = try std.math.add(Int, a.raw, b.raw) };
         }
 
-        test add {
-            const Q = Fixed(i32, 8);
-            const left: Q = try .fromFloat(1.5);
-            const right: Q = try .fromFloat(2);
-            try std.testing.expectEqual(3.5, (try left.add(right)).toFloat());
-        }
-
         /// Subtracts `b` from `a`. Returns a minus b.
         ///
         /// Errors:
@@ -584,13 +490,6 @@ pub fn Fixed(
             return .{ .raw = try std.math.sub(Int, a.raw, b.raw) };
         }
 
-        test sub {
-            const Q = Fixed(i32, 8);
-            const left: Q = try .fromFloat(5);
-            const right: Q = try .fromFloat(2);
-            try std.testing.expectEqual(3, (try left.sub(right)).toFloat());
-        }
-
         /// Multiplies two numbers. Returns the product.
         ///
         /// Errors:
@@ -602,13 +501,6 @@ pub fn Fixed(
             b: Self,
         ) error{Overflow}!Self {
             return narrow(@divTrunc(@as(Wide, a.raw) * b.raw, one));
-        }
-
-        test mul {
-            const Q = Fixed(i32, 8);
-            const left: Q = try .fromFloat(1.5);
-            const right: Q = try .fromFloat(4);
-            try std.testing.expectEqual(6, (try left.mul(right)).toFloat());
         }
 
         /// Divides `a` by `b`. Returns the quotient.
@@ -627,24 +519,10 @@ pub fn Fixed(
             return narrow(@divTrunc(@as(Wide, a.raw) * one, b.raw));
         }
 
-        test div {
-            const Q = Fixed(i32, 8);
-            const three: Q = try .fromInt(3);
-            const two: Q = try .fromInt(2);
-            try std.testing.expectEqual(1.5, (try three.div(two)).toFloat());
-        }
-
         fn narrow(wide: Wide) error{Overflow}!Self {
             return .{ .raw = std.math.cast(Int, wide) orelse return error.Overflow };
         }
     };
-}
-
-test Fixed {
-    const Money = Fixed(i64, 16);
-    const price: Money = try .fromFloat(2.5);
-    const total = try price.mul(try .fromInt(3));
-    try std.testing.expectEqual(7.5, total.toFloat());
 }
 
 /// Returns `base` to the power of `exponent`, modulo `modulus`. It cannot overflow.
@@ -667,10 +545,6 @@ pub fn powMod(
     }
 
     return result;
-}
-
-test powMod {
-    try std.testing.expectEqual(445, powMod(4, 13, 497));
 }
 
 fn mulMod(a: u64, b: u64, modulus: u64) u64 {
@@ -706,12 +580,7 @@ pub fn inverseMod(
     return @intCast(@mod(factor[0], modulus));
 }
 
-test inverseMod {
-    try std.testing.expectEqual(5, inverseMod(3, 7).?); // 3 * 5 = 15 = 1 (mod 7)
-    try std.testing.expectEqual(null, inverseMod(2, 4));
-}
-
-/// Tests if a number is a prime number. The result is correct for each `u64`
+/// Tests if a number is a prime number. The result is exact for each `u64`
 /// (Miller-Rabin with fixed bases).
 ///
 /// Returns `true` for a prime number, and `false` for 0, 1 and all other numbers.
@@ -732,11 +601,6 @@ pub fn isPrime(
     }
 
     return true;
-}
-
-test isPrime {
-    try std.testing.expect(isPrime(97));
-    try std.testing.expect(!isPrime(91));
 }
 
 fn isStrongProbablePrime(value: u64, base: u64, odd: u64, twos: u6) bool {
@@ -764,20 +628,12 @@ pub fn mortonEncode2(
     return spread2(x) | (spread2(y) << 1);
 }
 
-test mortonEncode2 {
-    try std.testing.expectEqual(0b0110, mortonEncode2(0b10, 0b01));
-}
-
 /// Reverses `mortonEncode2`. Returns `x` and `y`, in that order.
 pub fn mortonDecode2(
     /// A code from `mortonEncode2`.
     code: u64,
 ) [2]u32 {
     return .{ gather2(code), gather2(code >> 1) };
-}
-
-test mortonDecode2 {
-    try std.testing.expectEqual([2]u32{ 2, 1 }, mortonDecode2(0b0110));
 }
 
 /// Mixes the bits of three coordinates into one number. Returns the code.
@@ -792,20 +648,12 @@ pub fn mortonEncode3(
     return @intCast(spread3(x) | (spread3(y) << 1) | (spread3(z) << 2));
 }
 
-test mortonEncode3 {
-    try std.testing.expectEqual(0b111, mortonEncode3(1, 1, 1));
-}
-
 /// Reverses `mortonEncode3`. Returns `x`, `y` and `z`, in that order.
 pub fn mortonDecode3(
     /// A code from `mortonEncode3`.
     code: u63,
 ) [3]u21 {
     return .{ gather3(code), gather3(code >> 1), gather3(code >> 2) };
-}
-
-test mortonDecode3 {
-    try std.testing.expectEqual([3]u21{ 1, 0, 1 }, mortonDecode3(0b101));
 }
 
 /// Puts one zero bit after each bit.
@@ -887,15 +735,6 @@ pub fn bisect(
     return start / 2 + end / 2;
 }
 
-test bisect {
-    const f = struct {
-        fn square(target: f64, x: f64) f64 {
-            return x * x - target;
-        }
-    }.square;
-    try std.testing.expectApproxEqAbs(3, try bisect(@as(f64, 9), f, 0, 10, 1e-12), 1e-9);
-}
-
 /// Finds where a function is zero, from a first guess (the method of Newton). It is
 /// faster than `bisect`, but a bad guess can fail.
 ///
@@ -926,18 +765,6 @@ pub fn newton(
     return error.NoConvergence;
 }
 
-test newton {
-    const f = struct {
-        fn value(target: f64, x: f64) f64 {
-            return x * x - target;
-        }
-        fn slope(_: f64, x: f64) f64 {
-            return 2 * x;
-        }
-    };
-    try std.testing.expectApproxEqAbs(3, try newton(@as(f64, 9), f.value, f.slope, 1, 1e-12), 1e-9);
-}
-
 /// Calculates the area below samples that have equal spaces (the trapezoid rule).
 ///
 /// Returns the area, or 0 for fewer than 2 samples.
@@ -953,11 +780,6 @@ pub fn integrateSamples(
     for (samples[1 .. samples.len - 1]) |sample| total.add(sample);
 
     return total.total() * step;
-}
-
-test integrateSamples {
-    // Power in watts each second gives energy in joules.
-    try std.testing.expectEqual(30, integrateSamples(&.{ 10, 10, 10, 10 }, 1));
 }
 
 /// Calculates the area below a function (the rule of Simpson).
@@ -985,15 +807,6 @@ pub fn integrate(
     }
 
     return total.total() * step / 3;
-}
-
-test integrate {
-    const f = struct {
-        fn line(_: void, x: f64) f64 {
-            return 2 * x;
-        }
-    }.line;
-    try std.testing.expectApproxEqAbs(9, integrate({}, f, 0, 3, 10), 1e-12);
 }
 
 /// Changes samples to frequencies, in place (a fast Fourier transform). Item `k` of
@@ -1031,14 +844,6 @@ pub fn fft(
     }
 }
 
-test fft {
-    var signal: [4]Complex = @splat(.init(1, 0));
-    try fft(&signal);
-    // A constant signal has only the frequency 0.
-    try std.testing.expectEqual(4, signal[0].re);
-    try std.testing.expectEqual(0, signal[1].re);
-}
-
 /// Changes frequencies back to samples, in place. It reverses `fft`.
 ///
 /// Returns nothing.
@@ -1056,13 +861,6 @@ pub fn inverseFft(
     for (samples) |*sample| sample.* = .init(sample.re / len, -sample.im / len);
 }
 
-test inverseFft {
-    var data = [_]Complex{ .init(4, 0), .init(0, 0) };
-    try inverseFft(&data);
-    try std.testing.expectEqual(2, data[0].re);
-    try std.testing.expectEqual(2, data[1].re);
-}
-
 /// Puts each item at the index that has its bits in the reverse order.
 fn reorder(samples: []Complex) void {
     var reversed: usize = 0;
@@ -1073,14 +871,4 @@ fn reorder(samples: []Complex) void {
 
         if (index < reversed) std.mem.swap(Complex, &samples[index], &samples[reversed]);
     }
-}
-
-// An example inside a type runs only if a test names the type.
-test {
-    _ = Fenwick(u32);
-    _ = CompensatedSum(f64);
-    _ = Fixed(i32, 8);
-    _ = stats;
-    _ = linear;
-    _ = geometry;
 }
