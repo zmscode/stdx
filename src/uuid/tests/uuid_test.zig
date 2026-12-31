@@ -102,3 +102,18 @@ test "JSON round trip" {
 
     try std.testing.expect(id.eql(parsed.value));
 }
+
+test "toInt, fromInt and toLayout agree with the text" {
+    const id = try Uuid.parse(example_text);
+
+    try std.testing.expect(id.eql(.fromInt(id.toInt())));
+    try std.testing.expectEqual(0x017f22e279b0, id.toLayout().high);
+    try std.testing.expectEqual(0xcc3, id.toLayout().middle);
+    try std.testing.expectEqual(Uuid.rfc_variant, id.toLayout().variant);
+}
+
+test "isHyphenIndex marks the four hyphens" {
+    for (example_text, 0..) |byte, index| {
+        try std.testing.expectEqual(byte == '-', Uuid.isHyphenIndex(index));
+    }
+}

@@ -90,6 +90,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   the program, as the style guide asks.
 - The doc comments and examples of `stdx.zon`, and its overview, follow the
   style guide.
+- The doc comments and examples of `stdx.Uuid` follow the style guide, and the
+  docs pages show an overview of `stdx.uuid`.
 
 #### Removed
 
