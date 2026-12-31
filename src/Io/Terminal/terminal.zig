@@ -19,6 +19,17 @@ const std = @import("std");
 const Io = std.Io;
 
 pub const RawMode = @import("RawMode.zig");
+pub const Input = @import("Input.zig");
+
+const input_parser = @import("input_parser.zig");
+pub const Parser = input_parser.Parser;
+pub const Parsed = input_parser.Parsed;
+pub const Event = input_parser.Event;
+pub const Key = input_parser.Key;
+pub const Code = input_parser.Code;
+pub const Modifiers = input_parser.Modifiers;
+pub const Mouse = input_parser.Mouse;
+pub const sequence_len_max = input_parser.sequence_len_max;
 
 /// One of the 16 colours that each colour terminal has. The user selects how each
 /// one looks.
@@ -535,6 +546,107 @@ pub fn leaveAlternateScreen(
     terminal: Io.Terminal,
 ) Io.Writer.Error!void {
     try writeControl(terminal, "\x1b[?1049l");
+}
+
+/// Asks the terminal to report mouse buttons, drags and the wheel. The user then
+/// cannot select text as usual. Call `disableMouse` before the program ends.
+///
+/// ```zig
+/// try stdx.Io.Terminal.enableMouse(terminal);
+/// defer stdx.Io.Terminal.disableMouse(terminal) catch {};
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn enableMouse(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?1002h\x1b[?1006h");
+}
+
+/// Stops the reports of the mouse.
+///
+/// ```zig
+/// try stdx.Io.Terminal.disableMouse(terminal);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn disableMouse(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?1006l\x1b[?1002l");
+}
+
+/// Asks the terminal to mark pasted text, so that `Input` gives it as `.text` and
+/// not as keys. Call `disablePaste` before the program ends.
+///
+/// ```zig
+/// try stdx.Io.Terminal.enablePaste(terminal);
+/// defer stdx.Io.Terminal.disablePaste(terminal) catch {};
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn enablePaste(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?2004h");
+}
+
+/// Stops the marks around pasted text.
+///
+/// ```zig
+/// try stdx.Io.Terminal.disablePaste(terminal);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn disablePaste(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?2004l");
+}
+
+/// Asks for extended keys, the first level of the kitty keyboard protocol. Then
+/// Super comes, Ctrl-I differs from Tab, and Escape needs no time limit. A
+/// terminal without the protocol ignores the request.
+///
+/// Ctrl-C is then an escape code, so it sends no signal, also with
+/// `.interrupt_keys = .signals`. Call `disableExtendedKeys` before the program ends,
+/// on the same screen.
+///
+/// ```zig
+/// try stdx.Io.Terminal.enableExtendedKeys(terminal);
+/// defer stdx.Io.Terminal.disableExtendedKeys(terminal) catch {};
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn enableExtendedKeys(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[>1u");
+}
+
+/// Puts the keys back as they were.
+///
+/// ```zig
+/// try stdx.Io.Terminal.disableExtendedKeys(terminal);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn disableExtendedKeys(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[<u");
 }
 
 /// Writes an escape code that has no text, if the terminal reads it.

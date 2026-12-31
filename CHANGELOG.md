@@ -31,6 +31,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.Io.Terminal.RawMode`, and functions for the cursor, clearing the screen
   and the alternate screen.
 - `stdx.Io.Terminal.windowSizeOr` and `Size.standard`.
+- `stdx.Io.Terminal.Input` and `Parser`, which read keys, mouse actions and
+  pasted text, with `Modifiers` for Shift, Alt, Ctrl and Super.
+- `enableMouse`, `enablePaste` and `enableExtendedKeys` in `stdx.Io.Terminal`,
+  each with its `disable` function.
 - `docs/config-chunks.md`, a proposal for standard sections in `config.zon`.
 - `docs/ideas.md`, the list of ideas, and `docs/ideas-review.md`, a review of it.
 - In `AGENTS.md`: a rule for the completed items of `ideas.md`.

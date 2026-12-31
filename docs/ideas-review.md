@@ -86,7 +86,7 @@ The parser already suggests the closest command.
 | --- | --- | --- |
 | Colour, bold, italic, hyperlinks, clipboard write, window size | Done | S to M |
 | Cursor movement, screen clear, alternate screen, raw mode | Done | S to M |
-| Key and mouse input parser | Next. Pure code that is easy to fuzz | L |
+| Key, mouse and paste input | Done | L |
 | Cell buffer that writes only changes | The base of a TUI that does not flicker | L |
 | Text width of Unicode | Necessary for correct columns. It needs tables | L |
 | Kitty graphics | Later | L |
