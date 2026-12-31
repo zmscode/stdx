@@ -16,11 +16,15 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `zig build docs`.
 - `stdx.config` and `stdx.zon.writeTemplate`.
 - `stdx.testing.check` and `stdx.testing.Gen`.
+- `stdx.fmt.parseBool`.
 
 ### Changed
 
 - `stdx.flags` refuses `+` and `_` in an integer value.
 - `stdx.zon.Document` refuses `+` and `_` in a list index.
+- `stdx.flags` accepts each boolean spelling of `stdx.fmt.parseBool`, such as
+  `--verbose=1`.
+- The design notes of `stdx.fmt` are now comments in its source file.
 
 ### Removed
 

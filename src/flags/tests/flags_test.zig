@@ -51,6 +51,20 @@ test "parse flags, lists and positional arguments" {
     try testing.expectEqualStrings("--two", args.positional.files[1]);
 }
 
+test "parse reads each spelling of a boolean" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+
+    for ([_][:0]const u8{ "--verbose=true", "--verbose=True", "--verbose=t", "-v=1" }) |arg| {
+        const args = try parse(Serve, arena.allocator(), &.{ arg, "." });
+        try testing.expect(args.verbose);
+    }
+    for ([_][:0]const u8{ "--verbose=false", "--verbose=False", "--verbose=f", "-v=0" }) |arg| {
+        const args = try parse(Serve, arena.allocator(), &.{ arg, "." });
+        try testing.expect(!args.verbose);
+    }
+}
+
 test "parse gives the defaults" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

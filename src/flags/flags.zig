@@ -416,12 +416,7 @@ const Parser = struct {
 
 fn convert(comptime T: type, text: [:0]const u8) !T {
     if (T == []const u8 or T == [:0]const u8) return text;
-    if (T == bool) {
-        if (std.mem.eql(u8, text, "true")) return true;
-        if (std.mem.eql(u8, text, "false")) return false;
-
-        return error.InvalidBool;
-    }
+    if (T == bool) return fmt.parseBool(text);
     if (comptime hasParse(T)) return T.parse(text);
 
     return switch (@typeInfo(T)) {

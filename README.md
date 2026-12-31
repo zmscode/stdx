@@ -12,7 +12,7 @@ API can change.
 | `stdx.config` | A config type, and a default `config.zon` with each setting commented out | [config.md](src/config/config.md) |
 | `stdx.debug` | Assertions with a message, checked in every build mode | [debug.md](src/debug/debug.md) |
 | `stdx.flags` | Command line flags and commands from a type, with `--help` | [flags.md](src/flags/flags.md) |
-| `stdx.fmt` | Strict integer parsing | [fmt.md](src/fmt/fmt.md) |
+| `stdx.fmt` | Strict integer parsing and boolean parsing | [fmt.zig](src/fmt/fmt.zig) |
 | `stdx.log` | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/log.md) |
 | `stdx.math` | Statistics, calculations, small matrices and quaternions | [math.zig](src/math/math.zig) |
 | `stdx.mem` | A line iterator, a whole word search and a search for the last non-zero byte | [mem.md](src/mem/mem.md) |

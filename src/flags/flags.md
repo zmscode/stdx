@@ -51,6 +51,9 @@ Use 'greet --help' for more.
 | `dry_run: bool = false`                   | `--dry-run`                                     |
 | `positional: struct { path: []const u8 }` | arguments without a name, in field order        |
 
+A `bool` value is one that [`stdx.fmt.parseBool`](../fmt/fmt.zig) accepts, such
+as `true`, `1`, `false` or `0`.
+
 A list in `positional` must be last, and it takes all the arguments that remain.
 After `--`, each argument is positional.
 
