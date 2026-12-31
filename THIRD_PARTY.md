@@ -47,10 +47,10 @@ SOFTWARE.
 
 [baskingspot/testingx](https://github.com/baskingspot/testingx), commit `609f009`, MIT.
 
-| File here | Adapted from | Changes |
-| --- | --- | --- |
-| `src/testing/check.zig` | `src/check.zig` | No runner hooks, stderr stays visible, `shrink` is public |
-| `src/testing/tests/check_test.zig` | `src/check.zig` (tests) | A separate file, and new tests |
+| File here                          | Adapted from            | Changes                                                   |
+| ---------------------------------- | ----------------------- | --------------------------------------------------------- |
+| `src/testing/check.zig`            | `src/check.zig`         | No runner hooks, stderr stays visible, `shrink` is public |
+| `src/testing/tests/check_test.zig` | `src/check.zig` (tests) | A separate file, and new tests                            |
 
 ```text
 MIT License
