@@ -10,53 +10,119 @@
 //! | `1_000` | 1000 | `error.InvalidCharacter` |
 //! | `-0` for an unsigned type | 0 | `error.InvalidCharacter` |
 //!
-//! `std` has no function that parses a boolean. `parseBool` accepts four
-//! spellings of each value. It refuses other capital letters, such as `TRUE`,
-//! and words such as `yes`.
+//! `std` has no function that parses a boolean. `parseBool` accepts the spellings
+//! of `strconv.ParseBool` in Go. The `ignore_case` option also accepts forms such
+//! as `TrUe`. It is off by default, so that a loose parse is visible at the call.
 //!
-//! `stdx.flags` uses `parseBool` and `parseDecimal`. The list indexes of
-//! `stdx.zon.Document` use `parseDecimal`.
+//! `std.fmt.parseFloat` accepts `nan`, `inf`, hexadecimal, `+` and `_`, and gives
+//! infinity for a number that is too large. `parseFloat` refuses all of these.
+//!
+//! `std` has no function that parses a duration. `parseDuration` accepts the
+//! syntax of `time.ParseDuration` in Go, with two differences. It refuses `+`,
+//! `.5s` and `5.s`. It also accepts `d`, `w` and `y`, so that it can read each
+//! text that `std.Io.Duration` writes.
+//!
+//! `std.fmt.parseIntSizeSuffix` reads a size, but accepts `_` and a size with no
+//! `B`, and has no fraction. `parseByteSize` returns `stdx.mem.ByteSize`.
+//!
+//! `stdx.flags` uses all five parsers. The list indexes of `stdx.zon.Document`
+//! use `parseDecimal`.
 //!
 //! Options for leading zeros, `+` and `-0` can come from
 //! [atoi.zig](https://github.com/baskingspot/stdx/blob/main/src/fmt/atoi.zig).
 //! Add them when a project needs them.
 
 const std = @import("std");
+const mem = @import("../mem/mem.zig");
 
 pub const ParseBoolError = error{
     /// The text is not one of the accepted spellings.
     InvalidCharacter,
 };
 
+/// The options of `parseBool`.
+pub const ParseBoolOptions = struct {
+    /// Accepts each spelling with any mix of capital and small letters.
+    ignore_case: bool = false,
+};
+
 pub const ParseDecimalError = std.fmt.ParseIntError;
 
+pub const ParseByteSizeError = error{
+    /// The text is not a byte size. A number with no unit is also this error.
+    InvalidCharacter,
+    /// The number of bytes does not fit in a `u64`.
+    Overflow,
+};
+
+pub const ParseFloatError = error{
+    /// The text is not a decimal number.
+    InvalidCharacter,
+    /// The number is too large for the type.
+    Overflow,
+};
+
+pub const ParseDurationError = error{
+    /// The text is not a duration. A number with no unit is also this error.
+    InvalidCharacter,
+    /// The duration is too large for `std.Io.Duration`.
+    Overflow,
+};
+
 /// The spellings that `parseBool` reads as `true`.
-const true_texts = [_][]const u8{ "true", "True", "t", "1" };
+const true_texts = [_][]const u8{ "1", "t", "T", "TRUE", "true", "True" };
 /// The spellings that `parseBool` reads as `false`.
-const false_texts = [_][]const u8{ "false", "False", "f", "0" };
+const false_texts = [_][]const u8{ "0", "f", "F", "FALSE", "false", "False" };
+
+/// The units of `parseDuration`. A unit that starts another unit comes after it.
+const duration_units = [_]struct { name: []const u8, ns: u96 }{
+    .{ .name = "ns", .ns = 1 },
+    .{ .name = "us", .ns = std.time.ns_per_us },
+    // The micro sign and the Greek letter mu.
+    .{ .name = "\u{b5}s", .ns = std.time.ns_per_us },
+    .{ .name = "\u{3bc}s", .ns = std.time.ns_per_us },
+    .{ .name = "ms", .ns = std.time.ns_per_ms },
+    .{ .name = "s", .ns = std.time.ns_per_s },
+    .{ .name = "m", .ns = std.time.ns_per_min },
+    .{ .name = "h", .ns = std.time.ns_per_hour },
+    .{ .name = "d", .ns = std.time.ns_per_day },
+    .{ .name = "w", .ns = std.time.ns_per_week },
+    .{ .name = "y", .ns = 365 * std.time.ns_per_day },
+};
 
 /// Parses a boolean.
 ///
 /// ```zig
-/// const verbose = try stdx.fmt.parseBool("True"); // true
+/// const verbose = try stdx.fmt.parseBool("True", .{}); // true
+/// const loose = try stdx.fmt.parseBool("tRuE", .{ .ignore_case = true }); // true
 /// ```
 ///
-/// `true`, `True`, `t` and `1` are true. `false`, `False`, `f` and `0` are false.
+/// `1`, `t`, `T`, `TRUE`, `true` and `True` are true. `0`, `f`, `F`, `FALSE`,
+/// `false` and `False` are false.
 ///
 /// Errors:
 /// - `error.InvalidCharacter`: any other text, and empty text.
 pub fn parseBool(
     /// The full text, with no spaces around it.
     text: []const u8,
+    options: ParseBoolOptions,
 ) ParseBoolError!bool {
-    for (true_texts) |accepted| {
-        if (std.mem.eql(u8, text, accepted)) return true;
-    }
-    for (false_texts) |accepted| {
-        if (std.mem.eql(u8, text, accepted)) return false;
-    }
+    if (isOneOf(text, &true_texts, options)) return true;
+    if (isOneOf(text, &false_texts, options)) return false;
 
     return error.InvalidCharacter;
+}
+
+fn isOneOf(text: []const u8, spellings: []const []const u8, options: ParseBoolOptions) bool {
+    for (spellings) |spelling| {
+        const is_same = if (options.ignore_case)
+            std.ascii.eqlIgnoreCase(text, spelling)
+        else
+            std.mem.eql(u8, text, spelling);
+        if (is_same) return true;
+    }
+
+    return false;
 }
 
 /// Parses a base 10 integer. The text is digits, with one `-` in front for a
@@ -82,4 +148,179 @@ pub fn parseDecimal(comptime T: type, text: []const u8) ParseDecimalError!T {
     }
 
     return std.fmt.parseInt(T, text, 10);
+}
+
+/// Parses a decimal number, such as `-12.5e3`. The text is digits with one
+/// optional `-` in front, then an optional fraction and an optional exponent. A
+/// number that is too near zero for `T` gives zero.
+///
+/// ```zig
+/// const ratio = try stdx.fmt.parseFloat(f64, "0.5");
+/// ```
+///
+/// Errors:
+/// - `error.InvalidCharacter`: any other text, such as `nan`, `+1` or `.5`.
+/// - `error.Overflow`: a number that is too large for `T`.
+pub fn parseFloat(comptime T: type, text: []const u8) ParseFloatError!T {
+    if (!isDecimalNumber(text)) return error.InvalidCharacter;
+
+    const value = std.fmt.parseFloat(T, text) catch return error.InvalidCharacter;
+    if (!std.math.isFinite(value)) return error.Overflow;
+
+    return value;
+}
+
+fn isDecimalNumber(text: []const u8) bool {
+    var rest = if (std.mem.startsWith(u8, text, "-")) text[1..] else text;
+
+    rest = skipDigits(rest) orelse return false;
+    if (std.mem.startsWith(u8, rest, ".")) rest = skipDigits(rest[1..]) orelse return false;
+    if (rest.len > 0 and (rest[0] == 'e' or rest[0] == 'E')) {
+        rest = rest[1..];
+        if (rest.len > 0 and (rest[0] == '+' or rest[0] == '-')) rest = rest[1..];
+        rest = skipDigits(rest) orelse return false;
+    }
+
+    return rest.len == 0;
+}
+
+/// The text after the digits at the start, or null if it starts with no digit.
+fn skipDigits(text: []const u8) ?[]const u8 {
+    const count = digitCount(text);
+
+    return if (count == 0) null else text[count..];
+}
+
+fn digitCount(text: []const u8) usize {
+    for (text, 0..) |byte, index| {
+        if (!std.ascii.isDigit(byte)) return index;
+    }
+
+    return text.len;
+}
+
+/// Parses a duration, such as `300ms`, `1.5h` or `2h45m`.
+///
+/// ```zig
+/// const timeout = try stdx.fmt.parseDuration("1m30s");
+/// ```
+///
+/// The text is one optional `-`, then one or more parts. A part is a number and
+/// a unit. The units are `ns`, `us`, `µs`, `ms`, `s`, `m`, `h`, `d` (24 hours),
+/// `w` (7 days) and `y` (365 days). The text `0` needs no unit. A fraction of a
+/// nanosecond is removed.
+///
+/// Errors:
+/// - `error.InvalidCharacter`: any other text, and a number with no unit.
+/// - `error.Overflow`: the duration is too large.
+pub fn parseDuration(text: []const u8) ParseDurationError!std.Io.Duration {
+    const is_negative = std.mem.startsWith(u8, text, "-");
+    var rest = text[@intFromBool(is_negative)..];
+
+    if (std.mem.eql(u8, rest, "0")) return .zero;
+    if (rest.len == 0) return error.InvalidCharacter;
+
+    var total: u96 = 0;
+    // Each part removes at least two bytes, so the loop ends.
+    while (rest.len > 0) total = std.math.add(u96, total, try takePart(&rest)) catch return error.Overflow;
+
+    const magnitude = std.math.cast(i96, total) orelse return error.Overflow;
+
+    return .{ .nanoseconds = if (is_negative) -magnitude else magnitude };
+}
+
+/// Removes one number and its unit from the start of `rest`, and returns the
+/// nanoseconds.
+fn takePart(rest: *[]const u8) ParseDurationError!u96 {
+    const whole = rest.*[0..digitCount(rest.*)];
+    if (whole.len == 0) return error.InvalidCharacter;
+
+    var tail = rest.*[whole.len..];
+    var fraction: []const u8 = "";
+    if (std.mem.startsWith(u8, tail, ".")) {
+        fraction = tail[1..][0..digitCount(tail[1..])];
+        if (fraction.len == 0) return error.InvalidCharacter;
+        tail = tail[1 + fraction.len ..];
+    }
+
+    const unit = for (duration_units) |unit| {
+        if (std.mem.startsWith(u8, tail, unit.name)) break unit;
+    } else return error.InvalidCharacter;
+    rest.* = tail[unit.name.len..];
+
+    const count = std.fmt.parseInt(u96, whole, 10) catch return error.Overflow;
+    const whole_ns = std.math.mul(u96, count, unit.ns) catch return error.Overflow;
+
+    return std.math.add(u96, whole_ns, fractionOf(unit.ns, fraction)) catch error.Overflow;
+}
+
+/// `unit_size` times `0.<digits>`, rounded down. It is exact for any number of
+/// digits, because it divides by 10 one digit at a time, from the last.
+fn fractionOf(unit_size: u96, digits: []const u8) u96 {
+    var result: u96 = 0;
+    var index = digits.len;
+    while (index > 0) {
+        index -= 1;
+        result = (@as(u96, digits[index] - '0') * unit_size + result) / 10;
+    }
+
+    return result;
+}
+
+/// The names of the units of `parseByteSize`.
+const byte_units = [_]struct { name: []const u8, unit: mem.ByteSize.Unit }{
+    .{ .name = "B", .unit = .b },
+    // `std` writes `kB`, and `KB` is also common.
+    .{ .name = "kB", .unit = .kb },
+    .{ .name = "KB", .unit = .kb },
+    .{ .name = "MB", .unit = .mb },
+    .{ .name = "GB", .unit = .gb },
+    .{ .name = "TB", .unit = .tb },
+    .{ .name = "PB", .unit = .pb },
+    .{ .name = "EB", .unit = .eb },
+    .{ .name = "KiB", .unit = .kib },
+    .{ .name = "MiB", .unit = .mib },
+    .{ .name = "GiB", .unit = .gib },
+    .{ .name = "TiB", .unit = .tib },
+    .{ .name = "PiB", .unit = .pib },
+    .{ .name = "EiB", .unit = .eib },
+};
+
+/// Parses a byte size, such as `512B`, `10MB` or `1.5GiB`.
+///
+/// ```zig
+/// const limit = try stdx.fmt.parseByteSize("64KiB"); // limit.bytes == 65_536
+/// ```
+///
+/// The text is a number and then a unit, with no space. `kB`, `MB`, `GB`, `TB`,
+/// `PB` and `EB` are powers of 1000. `KiB`, `MiB`, `GiB`, `TiB`, `PiB` and `EiB`
+/// are powers of 1024. `KB` is the same as `kB`. The text `0` needs no unit. A
+/// fraction of a byte is removed.
+///
+/// Errors:
+/// - `error.InvalidCharacter`: any other text, such as `64K`, `1kb` or `-1B`.
+/// - `error.Overflow`: the number of bytes does not fit in a `u64`.
+pub fn parseByteSize(text: []const u8) ParseByteSizeError!mem.ByteSize {
+    if (std.mem.eql(u8, text, "0")) return .{ .bytes = 0 };
+
+    const whole = text[0..digitCount(text)];
+    if (whole.len == 0) return error.InvalidCharacter;
+
+    var tail = text[whole.len..];
+    var fraction: []const u8 = "";
+    if (std.mem.startsWith(u8, tail, ".")) {
+        fraction = tail[1..][0..digitCount(tail[1..])];
+        if (fraction.len == 0) return error.InvalidCharacter;
+        tail = tail[1 + fraction.len ..];
+    }
+
+    const unit = for (byte_units) |entry| {
+        if (std.mem.eql(u8, tail, entry.name)) break entry.unit;
+    } else return error.InvalidCharacter;
+
+    const count = std.fmt.parseInt(u64, whole, 10) catch return error.Overflow;
+    const size = mem.ByteSize.of(count, unit) catch return error.Overflow;
+    const part: u64 = @intCast(fractionOf(@backingInt(unit), fraction));
+
+    return .{ .bytes = std.math.add(u64, size.bytes, part) catch return error.Overflow };
 }

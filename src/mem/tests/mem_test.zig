@@ -5,6 +5,36 @@ const testing = std.testing;
 const findLastNonZero = mem.findLastNonZero;
 const findWord = mem.findWord;
 const lines = mem.lines;
+const ByteSize = mem.ByteSize;
+
+test ByteSize {
+    const size: ByteSize = try .of(64, .kib);
+    var buffer: [16]u8 = undefined;
+
+    try testing.expectEqual(65_536, size.bytes);
+    try testing.expectEqualStrings("64KiB", try std.mem.print(&buffer, "{f}", .{size}));
+    try testing.expectError(error.Overflow, ByteSize.of(19, .eb));
+}
+
+test "ByteSize writes the largest unit that loses no byte" {
+    const cases = [_]struct { u64, []const u8 }{
+        .{ 0, "0B" },
+        .{ 999, "999B" },
+        .{ 1000, "1kB" },
+        .{ 1024, "1KiB" },
+        .{ 1500, "1500B" },
+        .{ 1_024_000, "1000KiB" },
+        .{ 10_000_000, "10MB" },
+        .{ std.math.maxInt(u64), "18446744073709551615B" },
+    };
+
+    for (cases) |case| {
+        var buffer: [32]u8 = undefined;
+        const size: ByteSize = .{ .bytes = case[0] };
+
+        try testing.expectEqualStrings(case[1], try std.mem.print(&buffer, "{f}", .{size}));
+    }
+}
 
 test lines {
     var iterator = lines("name\r\nada\n");

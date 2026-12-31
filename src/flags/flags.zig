@@ -7,6 +7,7 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const fmt = @import("../fmt/fmt.zig");
+const ByteSize = @import("../mem/mem.zig").ByteSize;
 
 pub const Options = struct {
     /// The name in the help text. `parse` uses the name of the executable.
@@ -366,6 +367,8 @@ const Parser = struct {
 
     /// Says which values are correct for `T`.
     fn valueHint(parser: *Parser, comptime T: type, text: []const u8, err: anyerror) Io.Writer.Error!void {
+        if (T == Io.Duration) return parser.hint("use a duration, such as 30s or 1h30m", .{});
+        if (T == ByteSize) return parser.hint("use a size, such as 512B or 64KiB", .{});
         if (comptime hasParse(T)) {
             return parser.hint("the value is not correct ({s})", .{@errorName(err)});
         }
@@ -416,12 +419,14 @@ const Parser = struct {
 
 fn convert(comptime T: type, text: [:0]const u8) !T {
     if (T == []const u8 or T == [:0]const u8) return text;
-    if (T == bool) return fmt.parseBool(text);
+    if (T == bool) return fmt.parseBool(text, .{});
+    if (T == Io.Duration) return fmt.parseDuration(text);
+    if (T == ByteSize) return fmt.parseByteSize(text);
     if (comptime hasParse(T)) return T.parse(text);
 
     return switch (@typeInfo(T)) {
         .int => fmt.parseDecimal(T, text),
-        .float => std.fmt.parseFloat(T, text),
+        .float => fmt.parseFloat(T, text),
         .@"enum" => std.meta.stringToEnum(T, text) orelse error.UnknownName,
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
         else => @compileError("flags: unsupported type " ++ @typeName(T)),
@@ -760,6 +765,7 @@ fn writeValue(writer: *Io.Writer, shown: anytype) Io.Writer.Error!void {
     const T = @TypeOf(shown);
 
     if (T == []const u8 or T == [:0]const u8) return writer.print(" (default: {s})", .{shown});
+    if (T == Io.Duration or T == ByteSize) return writer.print(" (default: {f})", .{shown});
 
     switch (@typeInfo(T)) {
         .int, .float => try writer.print(" (default: {d})", .{shown}),
@@ -774,6 +780,8 @@ fn writeValue(writer: *Io.Writer, shown: anytype) Io.Writer.Error!void {
 fn placeholder(comptime T: type) []const u8 {
     comptime {
         if (T == []const u8 or T == [:0]const u8) return "<text>";
+        if (T == Io.Duration) return "<duration>";
+        if (T == ByteSize) return "<size>";
         if (hasParse(T)) return "<value>";
 
         return switch (@typeInfo(T)) {

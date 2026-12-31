@@ -1,4 +1,4 @@
-//! Operations on slices and bytes that `std.mem` does not have. See mem.md.
+//! Operations on slices and bytes that `std.mem` does not have.
 //!
 //! `findWord` and `findLastNonZero` come from baskingspot/stdx. See THIRD_PARTY.md.
 
@@ -108,3 +108,82 @@ pub fn findLastNonZero(bytes: []const u8) ?usize {
 
     return null;
 }
+
+/// A number of bytes. `stdx.fmt.parseByteSize` reads one from text.
+///
+/// ```zig
+/// const limit: stdx.mem.ByteSize = try .of(64, .kib);
+/// std.debug.print("{f}\n", .{limit}); // 64KiB
+/// ```
+pub const ByteSize = struct {
+    bytes: u64,
+
+    /// Each value is the number of bytes in the unit.
+    pub const Unit = enum(u64) {
+        b = 1,
+        kb = 1000,
+        kib = 1024,
+        mb = 1000 * 1000,
+        mib = 1024 * 1024,
+        gb = 1000 * 1000 * 1000,
+        gib = 1024 * 1024 * 1024,
+        tb = 1000 * 1000 * 1000 * 1000,
+        tib = 1024 * 1024 * 1024 * 1024,
+        pb = 1000 * 1000 * 1000 * 1000 * 1000,
+        pib = 1024 * 1024 * 1024 * 1024 * 1024,
+        eb = 1000 * 1000 * 1000 * 1000 * 1000 * 1000,
+        eib = 1024 * 1024 * 1024 * 1024 * 1024 * 1024,
+    };
+
+    /// The size of `count` units.
+    ///
+    /// ```zig
+    /// const size: stdx.mem.ByteSize = try .of(10, .mb);
+    /// ```
+    ///
+    /// Errors:
+    /// - `error.Overflow`: the number of bytes does not fit in a `u64`.
+    pub fn of(count: u64, unit: Unit) error{Overflow}!ByteSize {
+        return .{ .bytes = try std.math.mul(u64, count, @backingInt(unit)) };
+    }
+
+    /// Writes the size with the largest unit that gives a whole number, so that
+    /// no byte is lost. `std` has `{B}` and `{Bi}` for a short, rounded form.
+    ///
+    /// ```zig
+    /// try size.format(writer); // or "{f}" in a format string
+    /// ```
+    pub fn format(size: ByteSize, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+        const units = std.enums.values(Unit);
+        var index = units.len;
+
+        while (index > 0) {
+            index -= 1;
+            const unit = units[index];
+            const unit_len = @backingInt(unit);
+            if (size.bytes >= unit_len and size.bytes % unit_len == 0) {
+                return writer.print("{d}{s}", .{ size.bytes / unit_len, unitName(unit) });
+            }
+        }
+
+        return writer.writeAll("0B");
+    }
+
+    fn unitName(unit: Unit) []const u8 {
+        return switch (unit) {
+            .b => "B",
+            .kb => "kB",
+            .kib => "KiB",
+            .mb => "MB",
+            .mib => "MiB",
+            .gb => "GB",
+            .gib => "GiB",
+            .tb => "TB",
+            .tib => "TiB",
+            .pb => "PB",
+            .pib => "PiB",
+            .eb => "EB",
+            .eib => "EiB",
+        };
+    }
+};

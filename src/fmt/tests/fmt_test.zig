@@ -3,28 +3,33 @@ const fmt = @import("../fmt.zig");
 
 const testing = std.testing;
 const parseBool = fmt.parseBool;
+const parseByteSize = fmt.parseByteSize;
+const ByteSize = @import("../../mem/mem.zig").ByteSize;
 const parseDecimal = fmt.parseDecimal;
+const parseDuration = fmt.parseDuration;
+const parseFloat = fmt.parseFloat;
+const Duration = std.Io.Duration;
 
 test parseBool {
-    try testing.expectEqual(true, try parseBool("True"));
-    try testing.expectEqual(false, try parseBool("0"));
-    try testing.expectError(error.InvalidCharacter, parseBool("yes"));
+    try testing.expectEqual(true, try parseBool("True", .{}));
+    try testing.expectEqual(false, try parseBool("0", .{}));
+    try testing.expectError(error.InvalidCharacter, parseBool("yes", .{}));
 }
 
 test "each spelling of a boolean" {
     for ([_][]const u8{ "true", "True", "t", "1" }) |text| {
-        try testing.expectEqual(true, try parseBool(text));
+        try testing.expectEqual(true, try parseBool(text, .{}));
     }
     for ([_][]const u8{ "false", "False", "f", "0" }) |text| {
-        try testing.expectEqual(false, try parseBool(text));
+        try testing.expectEqual(false, try parseBool(text, .{}));
     }
 }
 
 test "text that is not a boolean" {
-    const bad = [_][]const u8{ "", "TRUE", "FALSE", "T", "F", "tru", "truee", " true", "true ", "01", "2", "yes" };
+    const bad = [_][]const u8{ "", "tRue", "TRue", "fALSE", "tru", "truee", " true", "true ", "01", "2", "yes" };
 
     for (bad) |text| {
-        try testing.expectError(error.InvalidCharacter, parseBool(text));
+        try testing.expectError(error.InvalidCharacter, parseBool(text, .{}));
     }
 }
 
@@ -35,9 +40,9 @@ test "fuzz: parseBool accepts only its spellings" {
 fn fuzzBool(_: void, smith: *testing.Smith) !void {
     var buffer: [8]u8 = undefined;
     const text = buffer[0..smith.slice(&buffer)];
-    const value = parseBool(text) catch return;
+    const value = parseBool(text, .{}) catch return;
     // Each accepted text is a spelling of the value that came back.
-    const spellings: [4][]const u8 = if (value) .{ "true", "True", "t", "1" } else .{ "false", "False", "f", "0" };
+    const spellings: [6][]const u8 = if (value) .{ "1", "t", "T", "TRUE", "true", "True" } else .{ "0", "f", "F", "FALSE", "false", "False" };
 
     for (spellings) |spelling| {
         if (std.mem.eql(u8, text, spelling)) return;
@@ -86,4 +91,200 @@ fn fuzzParse(_: void, smith: *testing.Smith) !void {
     }
 
     try testing.expectEqual(std.fmt.parseInt(i32, text, 10), actual);
+}
+
+test parseFloat {
+    try testing.expectEqual(-12500, try parseFloat(f64, "-12.5e3"));
+    try testing.expectError(error.InvalidCharacter, parseFloat(f64, "nan"));
+    try testing.expectError(error.Overflow, parseFloat(f64, "1e999"));
+}
+
+test "the forms of a float" {
+    try testing.expectEqual(7, try parseFloat(f32, "007"));
+    try testing.expectEqual(0.25, try parseFloat(f32, "25E-2"));
+    try testing.expectEqual(100, try parseFloat(f32, "1e+2"));
+    try testing.expectEqual(0, try parseFloat(f64, "1e-999"));
+    try testing.expectError(error.Overflow, parseFloat(f32, "1e39"));
+    try testing.expectError(error.Overflow, parseFloat(f64, "-1e999"));
+}
+
+test "text that std.fmt.parseFloat accepts, and parseFloat does not" {
+    const bad = [_][]const u8{ "nan", "inf", "-Infinity", "0x1p4", "1_000.5", "+1.5", ".5", "5.", "" };
+    const more = [_][]const u8{ "-", "1e", "1e+", "1.e2", "1.5.5", " 1", "1 ", "--1" };
+
+    for (bad ++ more) |text| {
+        try testing.expectError(error.InvalidCharacter, parseFloat(f64, text));
+    }
+}
+
+test "fuzz: parseFloat as std.fmt.parseFloat, or an error" {
+    try testing.fuzz({}, fuzzFloat, .{});
+}
+
+fn fuzzFloat(_: void, smith: *testing.Smith) !void {
+    var buffer: [32]u8 = undefined;
+    const text = buffer[0..smith.slice(&buffer)];
+    const value = parseFloat(f64, text) catch return;
+
+    try testing.expect(std.math.isFinite(value));
+    try testing.expectEqual(try std.fmt.parseFloat(f64, text), value);
+}
+
+fn expectNanoseconds(expected: i96, text: []const u8) !void {
+    try testing.expectEqual(expected, (try parseDuration(text)).nanoseconds);
+}
+
+test parseDuration {
+    try testing.expectEqual(Duration.fromSeconds(90), try parseDuration("1m30s"));
+    try testing.expectEqual(Duration.fromMilliseconds(-1500), try parseDuration("-1.5s"));
+    try testing.expectError(error.InvalidCharacter, parseDuration("30"));
+}
+
+test "each unit of a duration" {
+    try expectNanoseconds(1, "1ns");
+    try expectNanoseconds(2_000, "2us");
+    try expectNanoseconds(2_000, "2\u{b5}s");
+    try expectNanoseconds(2_000, "2\u{3bc}s");
+    try expectNanoseconds(3 * std.time.ns_per_ms, "3ms");
+    try expectNanoseconds(4 * std.time.ns_per_s, "4s");
+    try expectNanoseconds(5 * std.time.ns_per_min, "5m");
+    try expectNanoseconds(6 * std.time.ns_per_hour, "6h");
+    try expectNanoseconds(2 * std.time.ns_per_day, "2d");
+    try expectNanoseconds(std.time.ns_per_week, "1w");
+    try expectNanoseconds(365 * std.time.ns_per_day, "1y");
+    try expectNanoseconds(0, "0");
+    try expectNanoseconds(0, "-0");
+}
+
+test "a fraction of a duration is exact, and rounds down" {
+    try expectNanoseconds(1, "1.9999999999999999999ns");
+    try expectNanoseconds(20 * std.time.ns_per_min - 1, "0.3333333333333333333h");
+    try expectNanoseconds(5400 * std.time.ns_per_s, "1.5h");
+}
+
+test "text that is not a duration" {
+    const bad = [_][]const u8{ "", "-", "s", "1", "00", "1x", "+1s", ".5s", "5.s", "1s ", " 1s", "1h30", "1S", "--1s" };
+
+    for (bad) |text| {
+        try testing.expectError(error.InvalidCharacter, parseDuration(text));
+    }
+}
+
+test "a duration that is too large" {
+    try testing.expectError(error.Overflow, parseDuration("999999999999999999999999999999ns"));
+    try testing.expectError(error.Overflow, parseDuration("9999999999999999999y"));
+    // Each part fits, and the sum does not.
+    try testing.expectError(error.Overflow, parseDuration("39614081257132168796771975167ns1ns"));
+}
+
+test "parseDuration reads what std.Io.Duration writes" {
+    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
+    const random = prng.random();
+
+    for (0..1000) |_| {
+        // `std` writes three decimals at most. From 1 s, it loses what is less
+        // than 1 ms, so use whole milliseconds.
+        const milliseconds = random.int(i64) >> random.int(u6);
+        const duration: Duration = .{ .nanoseconds = @as(i96, milliseconds) * std.time.ns_per_ms };
+        var buffer: [64]u8 = undefined;
+        const text = try std.mem.print(&buffer, "{f}", .{duration});
+
+        try testing.expectEqual(duration, try parseDuration(text));
+    }
+}
+
+test "fuzz: parseDuration gives a duration or an error" {
+    try testing.fuzz({}, fuzzDuration, .{});
+}
+
+fn fuzzDuration(_: void, smith: *testing.Smith) !void {
+    var buffer: [48]u8 = undefined;
+    _ = parseDuration(buffer[0..smith.slice(&buffer)]) catch return;
+}
+
+test "parseBool with ignore_case" {
+    const options: fmt.ParseBoolOptions = .{ .ignore_case = true };
+
+    for ([_][]const u8{ "tRuE", "TRUE", "T", "1" }) |text| {
+        try testing.expectEqual(true, try parseBool(text, options));
+    }
+    for ([_][]const u8{ "fAlSe", "FALSE", "F", "0" }) |text| {
+        try testing.expectEqual(false, try parseBool(text, options));
+    }
+    for ([_][]const u8{ "", "yes", "on", "tru", " true", "01" }) |text| {
+        try testing.expectError(error.InvalidCharacter, parseBool(text, options));
+    }
+}
+
+fn expectBytes(expected: u64, text: []const u8) !void {
+    try testing.expectEqual(expected, (try parseByteSize(text)).bytes);
+}
+
+test parseByteSize {
+    try expectBytes(65_536, "64KiB");
+    try expectBytes(1_500_000, "1.5MB");
+    try testing.expectError(error.InvalidCharacter, parseByteSize("64K"));
+}
+
+test "each unit of a byte size" {
+    try expectBytes(0, "0");
+    try expectBytes(7, "7B");
+    try expectBytes(1000, "1kB");
+    try expectBytes(1000, "1KB");
+    try expectBytes(1024, "1KiB");
+
+    var decimal: u64 = 1000;
+    var binary: u64 = 1024;
+    for ([_][]const u8{ "1MB", "1GB", "1TB", "1PB", "1EB" }, [_][]const u8{ "1MiB", "1GiB", "1TiB", "1PiB", "1EiB" }) |si, iec| {
+        decimal *= 1000;
+        binary *= 1024;
+        try expectBytes(decimal, si);
+        try expectBytes(binary, iec);
+    }
+}
+
+test "a fraction of a byte is removed" {
+    try expectBytes(1, "1.9B");
+    try expectBytes(1536, "1.5KiB");
+    try expectBytes(1023, "0.9999999999999999999KiB");
+}
+
+test "text that is not a byte size" {
+    const bad = [_][]const u8{ "", "B", "1", "00", "-1B", "+1B", "1 kB", "1kb", "1Kib", "1k", "1_000B", ".5kB", "5.kB", "1.B", "1BB", "0x1B" };
+
+    for (bad) |text| {
+        try testing.expectError(error.InvalidCharacter, parseByteSize(text));
+    }
+}
+
+test "a byte size that is too large" {
+    try expectBytes(std.math.maxInt(u64), "18446744073709551615B");
+    try testing.expectError(error.Overflow, parseByteSize("18446744073709551616B"));
+    try testing.expectError(error.Overflow, parseByteSize("19EB"));
+    // The whole part fits, and the fraction goes over the limit.
+    try testing.expectError(error.Overflow, parseByteSize("18.5EB"));
+}
+
+test "parseByteSize reads what ByteSize writes, with no loss" {
+    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
+    const random = prng.random();
+
+    for (0..1000) |index| {
+        // Every second size is a whole number of some unit.
+        var size: ByteSize = .{ .bytes = random.int(u64) >> random.int(u6) };
+        if (index % 2 == 0) size.bytes -= size.bytes % @backingInt(random.enumValue(ByteSize.Unit));
+        var buffer: [32]u8 = undefined;
+        const text = try std.mem.print(&buffer, "{f}", .{size});
+
+        try testing.expectEqual(size, try parseByteSize(text));
+    }
+}
+
+test "fuzz: parseByteSize gives a size or an error" {
+    try testing.fuzz({}, fuzzByteSize, .{});
+}
+
+fn fuzzByteSize(_: void, smith: *testing.Smith) !void {
+    var buffer: [32]u8 = undefined;
+    _ = parseByteSize(buffer[0..smith.slice(&buffer)]) catch return;
 }

@@ -65,6 +65,56 @@ test "parse reads each spelling of a boolean" {
     }
 }
 
+const Wait = struct {
+    timeout: std.Io.Duration = .fromSeconds(90),
+    ratio: f32 = 1,
+};
+
+test "parse reads a duration and a decimal number" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+
+    const args = try parse(Wait, arena.allocator(), &.{ "--timeout=1h30m", "--ratio=2.5" });
+
+    try testing.expectEqual(std.Io.Duration.fromSeconds(5400), args.timeout);
+    try testing.expectEqual(2.5, args.ratio);
+}
+
+test "parse refuses a bad duration and a number that is not finite" {
+    try expectMessage(Wait, &.{"--timeout=30"}, "error: bad value '30' for --timeout\nhint: use a duration, such as 30s or 1h30m");
+    try expectMessage(Wait, &.{"--ratio=nan"}, "error: bad value 'nan' for --ratio\nhint: use a number, such as 0.5");
+    try expectMessage(Wait, &.{"--timeout"}, "error: --timeout needs a value\nhint: write --timeout=<duration>");
+}
+
+test "the help of a duration shows its default" {
+    var buffer: [512]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+
+    try flags.writeHelp(Wait, &writer, .{});
+
+    try testing.expect(std.mem.find(u8, writer.buffered(), "--timeout=<duration>") != null);
+    try testing.expect(std.mem.find(u8, writer.buffered(), "(default: 1m30s)") != null);
+}
+
+const Limit = struct {
+    memory: @import("../../mem/mem.zig").ByteSize = .{ .bytes = 64 * 1024 * 1024 },
+};
+
+test "parse reads a byte size" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var buffer: [512]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+
+    const args = try parse(Limit, arena.allocator(), &.{"--memory=1.5GiB"});
+    try flags.writeHelp(Limit, &writer, .{});
+
+    try testing.expectEqual(1536 * 1024 * 1024, args.memory.bytes);
+    try testing.expect(std.mem.find(u8, writer.buffered(), "--memory=<size>") != null);
+    try testing.expect(std.mem.find(u8, writer.buffered(), "(default: 64MiB)") != null);
+    try expectMessage(Limit, &.{"--memory=64M"}, "error: bad value '64M' for --memory\nhint: use a size, such as 512B or 64KiB");
+}
+
 test "parse gives the defaults" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

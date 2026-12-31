@@ -49,10 +49,16 @@ Use 'greet --help' for more.
 | `header: []const []const u8 = &.{}`       | `--header=a --header=b`                         |
 | `version: std.SemanticVersion`            | each type with `parse([]const u8)`              |
 | `dry_run: bool = false`                   | `--dry-run`                                     |
+| `timeout: std.Io.Duration`                | `--timeout=1m30s`                               |
+| `memory: stdx.mem.ByteSize`               | `--memory=64MiB`                                |
 | `positional: struct { path: []const u8 }` | arguments without a name, in field order        |
 
 A `bool` value is one that [`stdx.fmt.parseBool`](../fmt/fmt.zig) accepts, such
 as `true`, `1`, `false` or `0`.
+
+A `std.Io.Duration` value is one that `stdx.fmt.parseDuration` accepts. A float
+value is one that `stdx.fmt.parseFloat` accepts, so `nan` and `inf` are errors.
+A `stdx.mem.ByteSize` value is one that `stdx.fmt.parseByteSize` accepts.
 
 A list in `positional` must be last, and it takes all the arguments that remain.
 After `--`, each argument is positional.

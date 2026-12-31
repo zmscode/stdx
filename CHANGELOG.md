@@ -23,7 +23,11 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A usage example in the doc comment of each public function of `stdx.math`.
 - `stdx.config` and `stdx.zon.writeTemplate`.
 - `stdx.testing.check` and `stdx.testing.Gen`.
-- `stdx.fmt.parseBool`.
+- `stdx.fmt.parseBool`, with an `ignore_case` option.
+- `stdx.fmt.parseFloat`, a strict float parser, and `stdx.fmt.parseDuration`.
+- `std.Io.Duration` flags in `stdx.flags`, such as `--timeout=1m30s`.
+- `stdx.mem.ByteSize`, `stdx.fmt.parseByteSize`, and byte size flags in
+  `stdx.flags`, such as `--memory=1.5GiB`.
 
 ### Changed
 
@@ -32,6 +36,8 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `stdx.zon.Document` refuses `+` and `_` in a list index.
 - `stdx.flags` accepts each boolean spelling of `stdx.fmt.parseBool`, such as
   `--verbose=1`.
+- `stdx.fmt.parseBool` also accepts `T`, `TRUE`, `F` and `FALSE`.
+- `stdx.flags` refuses `nan`, `inf`, hexadecimal, `+` and `_` in a float value.
 - The design notes of `stdx.fmt` are now comments in its source file.
 
 ### Removed
