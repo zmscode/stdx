@@ -103,13 +103,17 @@ test "a long message is cut at a character, and ends in dots" {
     try testing.expectEqualStrings("port=12...", internals.message(&buffer, "port={d}", .{1234567890}));
 }
 
-test "exportTo refuses a second file, and closeExport ends the export" {
+test "exportTo refuses a second export, and closeExport ends the export" {
     var tmp_dir = testing.tmpDir(.{});
     defer tmp_dir.cleanup();
     defer logx.closeExport();
 
     try logx.exportTo(testing.io, tmp_dir.dir, "first.log");
     if (logx.export_format != .none) {
+        // The same path must not wait for the lock that this process holds.
+        const again = logx.exportTo(testing.io, tmp_dir.dir, "first.log");
+        try testing.expectError(error.AlreadyExporting, again);
+
         const second = logx.exportTo(testing.io, tmp_dir.dir, "second.log");
         try testing.expectError(error.AlreadyExporting, second);
     }

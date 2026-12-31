@@ -78,6 +78,10 @@ var exported: ?struct {
     file: ExportFile(export_format),
 } = null;
 
+/// True from the start of `exportTo` until `closeExport`. It lets `exportTo`
+/// refuse a second export before it waits for a file lock.
+var export_claimed: std.atomic.Value(bool) = .init(false);
+
 /// The number of records that the export could not write to its file. A program can
 /// read it from any thread.
 pub var dropped: std.atomic.Value(u32) = .init(0);
@@ -236,12 +240,11 @@ fn writeExport(
 /// ```
 ///
 /// The file keeps the records of earlier runs. The call takes an exclusive lock on
-/// the file, so it blocks while another process exports to it. Do not call it a
-/// second time with the same path before `closeExport`. That call can block and not
-/// return.
+/// the file, so it blocks while another process exports to it.
 ///
 /// Errors:
-/// - `error.AlreadyExporting`: there is an export to another file.
+/// - `error.AlreadyExporting`: there is an export, or another thread starts one.
+///   The call does not open the file.
 /// - `error.NotAListFile`: a `.zon` export found a file in another layout.
 /// - The errors of opening a file.
 pub fn exportTo(
@@ -254,6 +257,11 @@ pub fn exportTo(
 ) ExportError!void {
     if (export_format == .none) return;
 
+    // Claimed before the file is opened: a second lock on the same file would
+    // wait for the one that this process holds.
+    if (export_claimed.swap(true, .acquire)) return error.AlreadyExporting;
+    errdefer export_claimed.store(false, .release);
+
     // Opened before the lock is taken: `open` waits for other processes.
     var file: ExportFile(export_format) = try .open(io, dir, path);
     errdefer file.close(io);
@@ -261,7 +269,6 @@ pub fn exportTo(
     _ = std.debug.lockStderr(&.{});
     defer std.debug.unlockStderr();
 
-    if (exported != null) return error.AlreadyExporting;
     exported = .{ .io = io, .file = file };
 }
 
@@ -276,8 +283,10 @@ pub fn closeExport() void {
     _ = std.debug.lockStderr(&.{});
     defer std.debug.unlockStderr();
 
-    if (exported) |*active| active.file.close(active.io);
+    const active = if (exported) |*it| it else return;
+    active.file.close(active.io);
     exported = null;
+    export_claimed.store(false, .release);
 }
 
 /// Writes one line, as `std.log` does, after the time. It escapes control bytes in

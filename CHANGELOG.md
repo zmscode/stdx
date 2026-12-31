@@ -119,6 +119,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- A second `stdx.log.exportTo` returns `error.AlreadyExporting`. With the path of
+  the first one, it no longer waits for ever.
 - The signatures on the docs pages have no comma after the last parameter.
 - In the sidebar of the docs pages, a click on the summary of a module opens the
   module, the same as a click on its name.

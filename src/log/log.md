@@ -76,6 +76,6 @@ that depends on `stdx` wrote to the terminal and both formats. Eight threads wro
 - The file has no rotation. One process writes it at a time.
 - A crash during a `.zon` write can leave the file unparseable. Use `.txt` to find a
   crash.
-- A second `exportTo` with the same path can block and not return.
+- There is one export at a time.
 - `Throttle` is for one thread. It is not a token bucket.
 - There is no span timer for tracing.
