@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- A close button on the docs pages. It stops the server of `zig build docs` and
+  closes the tab, when the browser permits that.
 - In the docs pages: the overview of a module, from `<module>.md` beside its
   root file. `src/math/math.md` is the first one.
 - `stdx.math`:
@@ -91,6 +93,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- The signatures on the docs pages have no comma after the last parameter.
+- In the sidebar of the docs pages, a click on the summary of a module opens the
+  module, the same as a click on its name.
 - The path at the top of a docs page no longer repeats the module name.
 - The docs pages give the title of a private function a "private" label.
 - `stdx.zon` syncs a new file before it replaces the old one.

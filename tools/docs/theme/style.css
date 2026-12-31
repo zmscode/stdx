@@ -335,6 +335,27 @@
 	opacity: 0.75;
 }
 
+#close {
+	position: fixed;
+	top: 8px;
+	right: 20px;
+	z-index: 10;
+	background: var(--panel);
+	color: var(--ink);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	padding: 0.1em 0.6em;
+	font: 18px/1.3 var(--sans);
+	cursor: pointer;
+}
+#close:hover {
+	background: var(--raised);
+}
+#stopped {
+	margin: 20vh auto;
+	text-align: center;
+}
+
 /* The source of a page, which opens on a click. */
 :root #sectSource h2 {
 	cursor: pointer;

@@ -2,7 +2,8 @@
 //! browser. `zig build docs` runs it.
 //!
 //! `docs --dir=<pages> [--port=<number>] [--no-open-browser]`: the server stops on
-//! Ctrl-C. A browser cannot read the pages from a file, so they need a server.
+//! Ctrl-C, or the close button of a page. A browser cannot read the pages from a
+//! file, so they need a server.
 //!
 //! It listens on 127.0.0.1 and serves only the four files that Zig makes and the
 //! files in `theme/`. It also serves the overview of a module, which is
@@ -220,6 +221,60 @@ fn serveConnection(
     }
 }
 
+/// Tells if a request is the one of the close button, which stops the server.
+///
+/// Returns `true` only for `POST /quit` with the header `x-stdx-docs: quit`. A page
+/// from a different site cannot send that header, because the server refuses the
+/// browser's permission request.
+pub fn isQuit(
+    /// The method of the request.
+    method: std.http.Method,
+    /// The path of the request.
+    target: []const u8,
+    /// The headers of the request.
+    headers: []const std.http.Header,
+) bool {
+    if (method != .POST or !std.mem.eql(u8, target, "/quit")) return false;
+    for (headers) |header| {
+        if (!std.ascii.eqlIgnoreCase(header.name, "x-stdx-docs")) continue;
+
+        return std.mem.eql(u8, header.value, "quit");
+    }
+
+    return false;
+}
+
+/// Answers the close button, then stops the program with status 0.
+///
+/// Errors:
+/// - An error of the connection or of the standard output, when the answer or
+///   the message cannot be written.
+fn quit(
+    /// Writes the message to the terminal.
+    io: Io,
+    /// The request of the close button.
+    request: *std.http.Server.Request,
+) !noreturn {
+    try request.respond("stopped\n", .{ .keep_alive = false });
+    var out = Io.File.stdout().writerStreaming(io, &.{});
+    try out.interface.writeAll("docs: stopped from the browser\n");
+    std.process.exit(0);
+}
+
+/// Reads the headers of a request into `buffer`. Returns the part that it filled.
+fn headersOf(
+    /// A request whose body was not read yet.
+    request: *const std.http.Server.Request,
+    /// Gets the headers. It drops each header that does not fit.
+    buffer: []std.http.Header,
+) []const std.http.Header {
+    var iterator = request.iterateHeaders();
+    var count: usize = 0;
+    while (count < buffer.len) : (count += 1) buffer[count] = iterator.next() orelse break;
+
+    return buffer[0..count];
+}
+
 /// Sends the file that a request asks for, or status 404.
 fn respond(
     gpa: std.mem.Allocator,
@@ -228,6 +283,10 @@ fn respond(
     source: ?Io.Dir,
     request: *std.http.Server.Request,
 ) !void {
+    var headers: [64]std.http.Header = undefined;
+    if (isQuit(request.head.method, request.head.target, headersOf(request, &headers))) {
+        try quit(io, request);
+    }
     if (overviewName(request.head.target)) |name| {
         return sendOverview(gpa, io, source, name, request);
     }

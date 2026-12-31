@@ -128,6 +128,12 @@ function moduleItem({ name, href }) {
 	const link = el("a", { href, textContent: name });
 	const about = el("span", { className: "about", textContent: found ? summaryOf(found.index) : "" });
 	const item = el("details", { className: "module" }, el("summary", {}, link, about));
+	// The summary text does the same as the name: it shows the page of the module.
+	about.addEventListener("click", (event) => {
+		event.preventDefault();
+		item.open = true;
+		link.click();
+	});
 	if (found) {
 		const file = zigText(zig().decl_fqn(found.index));
 		publicNames.set(file, href.slice(1));
@@ -361,6 +367,26 @@ function markPrivate(signature) {
 	document.getElementById("hdrName").classList.toggle("private", isPrivate);
 }
 
+// Zig puts a signature of many lines on one line, and keeps the comma after the
+// last parameter and the space after `(`. This removes both from the page.
+function tidySignature(element) {
+	const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+	const nodes = [];
+	while (walker.nextNode()) nodes.push(walker.currentNode);
+	const text = nodes.map((node) => node.data).join("");
+	const extra = new Set();
+	for (const match of text.matchAll(/(?<=\()\s+|,\s*(?=\))/g)) {
+		for (let at = 0; at < match[0].length; at += 1) extra.add(match.index + at);
+	}
+	if (extra.size === 0) return;
+	let start = 0;
+	for (const node of nodes) {
+		const characters = node.data.split("");
+		node.data = characters.filter((_, at) => !extra.has(start + at)).join("");
+		start += characters.length;
+	}
+}
+
 function themePicker() {
 	const picker = el(
 		"select",
@@ -407,7 +433,26 @@ function arrows() {
 	return el("div", { id: "arrows" }, back, forward);
 }
 
+// The close button stops the server of `zig build docs`, then closes the tab. A
+// browser can refuse to close a tab that a script did not open, so the page then
+// says that the reader can close it.
+function closeButton() {
+	const button = el("button", { id: "close", textContent: "×", title: "Stop the server and close" });
+	button.ariaLabel = button.title;
+	button.addEventListener("click", async () => {
+		const headers = { "x-stdx-docs": "quit" };
+		const answer = await fetch("/quit", { method: "POST", headers }).catch(() => null);
+		window.close();
+		const text = answer?.ok
+			? "The docs server stopped. You can close this tab."
+			: "The docs server does not answer. You can close this tab.";
+		document.body.replaceChildren(el("p", { id: "stopped", textContent: text }));
+	});
+	return button;
+}
+
 root.dataset.theme = savedTheme();
+document.body.append(closeButton());
 const list = el("ul", {});
 const sidebar = el(
 	"div",
@@ -438,7 +483,10 @@ addEventListener("hashchange", showOverview);
 const heading = document.querySelector("#hdrName > span");
 // Zig writes the heading again after each change of page.
 const signature = document.getElementById("fnProto");
-new MutationObserver(() => markPrivate(signature)).observe(signature, {
+new MutationObserver(() => {
+	tidySignature(signature);
+	markPrivate(signature);
+}).observe(signature, {
 	childList: true,
 	subtree: true,
 	attributes: true,

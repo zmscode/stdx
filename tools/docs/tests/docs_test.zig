@@ -30,6 +30,14 @@ test "overviewName accepts only the name of a module" {
     for (refused) |target| try testing.expectEqual(null, docs.overviewName(target));
 }
 
+test "isQuit accepts only the request of the close button" {
+    const marked = [_]std.http.Header{.{ .name = "X-Stdx-Docs", .value = "quit" }};
+    try testing.expect(docs.isQuit(.POST, "/quit", &marked));
+    try testing.expect(!docs.isQuit(.GET, "/quit", &marked));
+    try testing.expect(!docs.isQuit(.POST, "/", &marked));
+    try testing.expect(!docs.isQuit(.POST, "/quit", &.{}));
+}
+
 test "withTheme adds the theme at the end of the head" {
     const page = try docs.withTheme(testing.allocator, "<head><title>a</title></head><body>");
     defer testing.allocator.free(page);
