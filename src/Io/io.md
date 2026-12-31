@@ -20,8 +20,8 @@ Writers and terminals that `std.Io` does not have.
 
 ### Terminals
 
-- [`Terminal`](Terminal/terminal.zig): styles, hyperlinks, the clipboard and the
-  window size. See [terminal.md](Terminal/terminal.md).
+- [`Terminal`](Terminal/terminal.zig): styles, hyperlinks, the clipboard, the
+  screen, raw mode and the window size. See [terminal.md](Terminal/terminal.md).
 
 ## Example
 

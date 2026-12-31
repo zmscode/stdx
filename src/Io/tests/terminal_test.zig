@@ -113,3 +113,68 @@ test "windowSize of a regular file is null" {
 
     try testing.expectEqual(null, try terminal.windowSize(testing.io, file));
 }
+
+fn expectControl(comptime function: anytype, args: anytype, expected: []const u8) !void {
+    var fixed: Fixed = .{};
+    try @call(.auto, function, .{fixed.start(.escape_codes)} ++ args);
+    try testing.expectEqualStrings(expected, fixed.writer.buffered());
+
+    // Without escape codes, nothing comes out.
+    try @call(.auto, function, .{fixed.start(.no_color)} ++ args);
+    try testing.expectEqualStrings("", fixed.writer.buffered());
+}
+
+test "moveCursor" {
+    try expectControl(terminal.moveCursor, .{terminal.Position{}}, "\x1b[1;1H");
+    try expectControl(terminal.moveCursor, .{terminal.Position{ .row = 2, .column = 4 }}, "\x1b[3;5H");
+    try expectControl(
+        terminal.moveCursor,
+        .{terminal.Position{ .row = 65535, .column = 65535 }},
+        "\x1b[65536;65536H",
+    );
+}
+
+test "moveCursorBy" {
+    try expectControl(terminal.moveCursorBy, .{ .up, 1 }, "\x1b[1A");
+    try expectControl(terminal.moveCursorBy, .{ .down, 2 }, "\x1b[2B");
+    try expectControl(terminal.moveCursorBy, .{ .right, 3 }, "\x1b[3C");
+    try expectControl(terminal.moveCursorBy, .{ .left, 4 }, "\x1b[4D");
+    try expectControl(terminal.moveCursorBy, .{ .up, 0 }, "");
+}
+
+test "cursor visibility" {
+    try expectControl(terminal.hideCursor, .{}, "\x1b[?25l");
+    try expectControl(terminal.showCursor, .{}, "\x1b[?25h");
+}
+
+test "clear" {
+    try expectControl(terminal.clear, .{.screen}, "\x1b[2J");
+    try expectControl(terminal.clear, .{.screen_end}, "\x1b[J");
+    try expectControl(terminal.clear, .{.line}, "\x1b[2K");
+    try expectControl(terminal.clear, .{.line_end}, "\x1b[K");
+}
+
+test "alternate screen" {
+    try expectControl(terminal.enterAlternateScreen, .{}, "\x1b[?1049h");
+    try expectControl(terminal.leaveAlternateScreen, .{}, "\x1b[?1049l");
+}
+
+test "windowSizeOr gives the fallback for a regular file" {
+    var directory = testing.tmpDir(.{});
+    defer directory.cleanup();
+    const file = try directory.dir.createFile(testing.io, "plain", .{});
+    defer file.close(testing.io);
+
+    const size = try terminal.windowSizeOr(testing.io, file, .standard);
+
+    try testing.expectEqual(terminal.Size.standard, size);
+}
+
+test "RawMode refuses a regular file" {
+    var directory = testing.tmpDir(.{});
+    defer directory.cleanup();
+    const file = try directory.dir.createFile(testing.io, "plain", .{});
+    defer file.close(testing.io);
+
+    try testing.expectError(error.NotATerminal, terminal.RawMode.enable(testing.io, file, .{}));
+}

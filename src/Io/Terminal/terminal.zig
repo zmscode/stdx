@@ -1,5 +1,5 @@
-//! Styles, links, the clipboard and the window size of a terminal. See
-//! terminal.md.
+//! Text styles, links, the clipboard, the screen, raw mode and the window size of
+//! a terminal. See terminal.md.
 //!
 //! The functions that write take a `std.Io.Terminal`, which holds the writer and
 //! tells if it can read escape codes.
@@ -17,6 +17,8 @@
 const builtin = @import("builtin");
 const std = @import("std");
 const Io = std.Io;
+
+pub const RawMode = @import("RawMode.zig");
 
 /// One of the 16 colours that each colour terminal has. The user selects how each
 /// one looks.
@@ -101,6 +103,41 @@ pub const Size = struct {
     rows: u16,
     /// The number of cells in one line.
     columns: u16,
+
+    /// 24 rows of 80 columns, the classic size.
+    pub const standard: Size = .{ .rows = 24, .columns = 80 };
+};
+
+/// A cell of the screen. The first row and the first column are 0.
+pub const Position = struct {
+    /// The line, from the top.
+    row: u16 = 0,
+    /// The cell, from the left.
+    column: u16 = 0,
+};
+
+/// Where `moveCursorBy` goes.
+pub const Direction = enum {
+    /// To the line above.
+    up,
+    /// To the line below.
+    down,
+    /// To the next cell.
+    right,
+    /// To the cell before.
+    left,
+};
+
+/// What `clear` removes.
+pub const Area = enum {
+    /// All of the screen.
+    screen,
+    /// From the cursor to the end of the screen.
+    screen_end,
+    /// All of the line of the cursor.
+    line,
+    /// From the cursor to the end of its line.
+    line_end,
 };
 
 /// The errors of `writeStyled`.
@@ -280,6 +317,172 @@ pub fn copyToClipboard(
     try terminal.writer.writeAll("\x1b]52;c;");
     try std.base64.standard.Encoder.encodeWriter(terminal.writer, text);
     try terminal.writer.writeByte(0x07);
+}
+
+/// Moves the cursor to a cell. As each function for the screen, it writes nothing
+/// when the mode of `terminal` is not `escape_codes`.
+///
+/// ```zig
+/// try stdx.Io.Terminal.moveCursor(terminal, .{ .row = 2, .column = 4 });
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn moveCursor(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+    /// The cell. The terminal keeps the cursor inside the screen.
+    position: Position,
+) Io.Writer.Error!void {
+    if (terminal.mode != .escape_codes) return;
+
+    // The escape code counts from 1.
+    try terminal.writer.print("\x1b[{d};{d}H", .{
+        @as(u32, position.row) + 1,
+        @as(u32, position.column) + 1,
+    });
+}
+
+/// Moves the cursor from where it is. It stops at the edge of the screen.
+///
+/// ```zig
+/// try stdx.Io.Terminal.moveCursorBy(terminal, .up, 1);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn moveCursorBy(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+    /// The way to go.
+    direction: Direction,
+    /// The number of cells or lines. 0 does nothing.
+    count: u16,
+) Io.Writer.Error!void {
+    // A terminal reads 0 in the escape code as 1.
+    if (terminal.mode != .escape_codes or count == 0) return;
+
+    const final: u8 = switch (direction) {
+        .up => 'A',
+        .down => 'B',
+        .right => 'C',
+        .left => 'D',
+    };
+    try terminal.writer.print("\x1b[{d}{c}", .{ count, final });
+}
+
+/// Hides the cursor. Call `showCursor` before the program ends.
+///
+/// ```zig
+/// try stdx.Io.Terminal.hideCursor(terminal);
+/// defer stdx.Io.Terminal.showCursor(terminal) catch {};
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn hideCursor(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?25l");
+}
+
+/// Shows the cursor again.
+///
+/// ```zig
+/// try stdx.Io.Terminal.showCursor(terminal);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn showCursor(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?25h");
+}
+
+/// Removes text from the screen. The cursor does not move.
+///
+/// ```zig
+/// // Write a new progress line over the old one.
+/// try terminal.writer.writeByte('\r');
+/// try stdx.Io.Terminal.clear(terminal, .line);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn clear(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+    /// What to remove.
+    area: Area,
+) Io.Writer.Error!void {
+    try writeControl(terminal, switch (area) {
+        .screen => "\x1b[2J",
+        .screen_end => "\x1b[J",
+        .line => "\x1b[2K",
+        .line_end => "\x1b[K",
+    });
+}
+
+/// Changes to a second, empty screen. The text of the first one stays. Call
+/// `leaveAlternateScreen` before the program ends.
+///
+/// ```zig
+/// try stdx.Io.Terminal.enterAlternateScreen(terminal);
+/// defer stdx.Io.Terminal.leaveAlternateScreen(terminal) catch {};
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn enterAlternateScreen(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?1049h");
+}
+
+/// Goes back to the first screen. Flush the writer to send it.
+///
+/// ```zig
+/// try stdx.Io.Terminal.leaveAlternateScreen(terminal);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn leaveAlternateScreen(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?1049l");
+}
+
+/// Writes an escape code that has no text, if the terminal reads it.
+fn writeControl(terminal: Io.Terminal, code: []const u8) Io.Writer.Error!void {
+    if (terminal.mode == .escape_codes) try terminal.writer.writeAll(code);
+}
+
+/// Gets the size of the window of `file`, or `fallback` when there is none, such
+/// as for a pipe.
+///
+/// ```zig
+/// const size = try stdx.Io.Terminal.windowSizeOr(io, .stdout(), .standard);
+/// ```
+///
+/// Returns the size of the window, or `fallback`.
+///
+/// Errors:
+/// - `error.Canceled`: the task was canceled.
+pub fn windowSizeOr(
+    /// Does the request.
+    io: Io,
+    /// Usually stdout or stderr.
+    file: Io.File,
+    /// The size to use without a window, such as `.standard`.
+    fallback: Size,
+) Io.Cancelable!Size {
+    return try windowSize(io, file) orelse fallback;
 }
 
 /// Gets the size of the terminal window of `file`. The size changes when the user
