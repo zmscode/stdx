@@ -1,5 +1,6 @@
 const std = @import("std");
 const math = @import("../math.zig");
+const testingx = @import("../../testing/testing.zig");
 const testing = std.testing;
 const Complex = std.math.Complex(f64);
 
@@ -37,20 +38,19 @@ test "Histogram percentiles are exact for small values" {
 }
 
 test "Histogram keeps the error limit for all of u64" {
-    var prng: std.Random.DefaultPrng = .init(1);
-    const random = prng.random();
+    try testingx.check({}, checkErrorLimit, .{});
+}
 
-    for (0..2000) |_| {
-        const value = random.int(u64) >> random.int(u6);
-        var histogram: math.Histogram(5) = .{};
-        var other: math.Histogram(5) = .{};
-        histogram.add(value);
-        other.add(std.math.maxInt(u64));
-        histogram.merge(&other);
-        const found = histogram.percentile(50).?;
+fn checkErrorLimit(_: void, gen: *testingx.Gen) !void {
+    const value = gen.value(u64) >> gen.value(u6);
+    var histogram: math.Histogram(5) = .{};
+    var other: math.Histogram(5) = .{};
+    histogram.add(value);
+    other.add(std.math.maxInt(u64));
+    histogram.merge(&other);
+    const found = histogram.percentile(50).?;
 
-        try testing.expect(found >= value and found - value <= value / 32);
-    }
+    try testing.expect(found >= value and found - value <= value / 32);
 }
 
 test "MovingAverage and RateCounter" {
@@ -68,14 +68,19 @@ test "MovingAverage and RateCounter" {
 }
 
 test "SlidingExtreme agrees with a full search" {
-    var prng: std.Random.DefaultPrng = .init(2);
+    try testingx.check({}, checkSlidingExtreme, .{ .runs = 100 });
+}
+
+fn checkSlidingExtreme(_: void, gen: *testingx.Gen) !void {
     var values: [500]u8 = undefined;
     var smallest: math.SlidingExtreme(u8, 7, .smallest) = .{};
     var largest: math.SlidingExtreme(u8, 7, .largest) = .{};
     try testing.expectEqual(null, smallest.get());
 
     for (&values, 0..) |*value, index| {
-        value.* = prng.random().uintLessThan(u8, 20);
+        if (!gen.more()) break;
+
+        value.* = gen.intRangeAtMost(u8, 0, 19);
         smallest.add(value.*);
         largest.add(value.*);
         const window = values[index -| 6 .. index + 1];
@@ -157,17 +162,20 @@ test "mulDiv" {
 }
 
 test "select agrees with a sort" {
-    var prng: std.Random.DefaultPrng = .init(4);
+    try testingx.check({}, checkSelect, .{});
+}
+
+fn checkSelect(_: void, gen: *testingx.Gen) !void {
     var items: [200]u16 = undefined;
+    var len: usize = 0;
+    while (len < items.len and gen.more()) : (len += 1) items[len] = gen.intRangeAtMost(u16, 0, 29);
+    var sorted = items;
+    std.mem.sort(u16, sorted[0..len], {}, std.sort.asc(u16));
+    // A rank of `len` is past the end.
+    const rank = gen.index(len + 1);
+    const expected: ?u16 = if (rank < len) sorted[rank] else null;
 
-    for (1..items.len) |len| {
-        for (items[0..len]) |*item| item.* = prng.random().uintLessThan(u16, 30);
-        var sorted = items;
-        std.mem.sort(u16, sorted[0..len], {}, std.sort.asc(u16));
-        const rank = prng.random().uintLessThan(usize, len);
-
-        try testing.expectEqual(sorted[rank], math.select(u16, items[0..len], rank));
-    }
+    try testing.expectEqual(expected, math.select(u16, items[0..len], rank));
 }
 
 test "prefixSums and Fenwick give the same range sums" {
@@ -388,7 +396,8 @@ test "mulDiv example" {
 
 test "select example" {
     var latencies = [_]u32{ 30, 10, 50, 20, 40 };
-    try std.testing.expectEqual(30, math.select(u32, &latencies, 2)); // the median
+    try std.testing.expectEqual(30, math.select(u32, &latencies, 2).?); // the median
+    try std.testing.expectEqual(null, math.select(u32, &latencies, 5));
 }
 
 test "prefixSums example" {

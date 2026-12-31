@@ -20,6 +20,7 @@
 //! Limits: no rotation, and no conversion between two setups.
 
 const std = @import("std");
+const debug = @import("../debug/debug.zig");
 
 /// Which way the `y` axis points. It decides which edge is the top.
 ///
@@ -230,7 +231,7 @@ pub fn Geometry(
             ) Rect {
                 switch (options.negative_size) {
                     .assert => {
-                        std.debug.assert(width >= 0 and height >= 0);
+                        debug.assert(width >= 0 and height >= 0, "size is {d} by {d}, and it cannot be negative", .{ width, height });
 
                         return make(x, y, width, height);
                     },

@@ -12,6 +12,7 @@
 //! minimum, maximum, square root or number parsing. Measure them first.
 
 const std = @import("std");
+const debug = @import("../debug/debug.zig");
 
 /// The sum of the values.
 ///
@@ -40,7 +41,7 @@ pub fn sum(comptime T: type, values: []const T) T {
 ///
 /// The order of the additions is not that of a simple loop, as for `sum`.
 pub fn dot(comptime T: type, left: []const T, right: []const T) T {
-    std.debug.assert(left.len == right.len);
+    debug.assert(left.len == right.len, "lengths are {d} and {d}", .{ left.len, right.len });
 
     const lanes = laneCount(T);
     const Block = @Vector(lanes, T);

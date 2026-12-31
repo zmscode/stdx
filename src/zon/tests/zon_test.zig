@@ -2,6 +2,7 @@ const std = @import("std");
 const zon = @import("../zon.zig");
 
 const testing = std.testing;
+const testingx = @import("../../testing/testing.zig");
 const Document = zon.Document;
 
 const Config = struct {
@@ -235,33 +236,35 @@ fn expectList(document: *const Document, expected: []const u32) !void {
 }
 
 test "random edits of a list match a model" {
-    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
-    const random = prng.random();
+    // Each run parses the document after each edit, so 1,000 runs take seconds.
+    try testingx.check({}, checkListEdits, .{ .runs = 50 });
+}
 
-    for ([_][]const u8{ ".{}", ".{ 7 }", ".{ 7, }", ".{\n    7\n}", ".{\n    7, // x\n    // y\n}" }) |start| {
-        var document: Document = try .init(testing.allocator, start);
-        defer document.deinit();
-        var model: std.ArrayList(u32) = .empty;
-        defer model.deinit(testing.allocator);
-        if (document.has("0")) try model.append(testing.allocator, 7);
+fn checkListEdits(_: void, gen: *testingx.Gen) !void {
+    const starts = [_][]const u8{ ".{}", ".{ 7 }", ".{ 7, }", ".{\n    7\n}", ".{\n    7, // x\n    // y\n}" };
+    var document: Document = try .init(testing.allocator, starts[gen.index(starts.len)]);
+    defer document.deinit();
+    var model: std.ArrayList(u32) = .empty;
+    defer model.deinit(testing.allocator);
+    if (document.has("0")) try model.append(testing.allocator, 7);
 
-        for (0..200) |step| {
-            var buffer: [16]u8 = undefined;
-            const index = random.uintLessThan(usize, model.items.len + 1);
-            const path = try std.fmt.bufPrint(&buffer, "{d}", .{index});
+    var step: u32 = 0;
+    while (gen.more()) : (step += 1) {
+        var buffer: [16]u8 = undefined;
+        const index = gen.index(model.items.len + 1);
+        const path = try std.fmt.bufPrint(&buffer, "{d}", .{index});
 
-            if (index == model.items.len) {
-                try document.append("", @as(u32, @intCast(step)));
-                try model.append(testing.allocator, @intCast(step));
-            } else if (random.boolean()) {
-                try document.remove(path);
-                _ = model.orderedRemove(index);
-            } else {
-                try document.set(path, @as(u32, @intCast(step)));
-                model.items[index] = @intCast(step);
-            }
-            try expectList(&document, model.items);
+        if (index == model.items.len) {
+            try document.append("", step);
+            try model.append(testing.allocator, step);
+        } else if (gen.value(bool)) {
+            try document.remove(path);
+            _ = model.orderedRemove(index);
+        } else {
+            try document.set(path, step);
+            model.items[index] = step;
         }
+        try expectList(&document, model.items);
     }
 }
 

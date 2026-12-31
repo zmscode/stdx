@@ -22,6 +22,7 @@
 //! value, then use `merge` where the type has it.
 
 const std = @import("std");
+const debug = @import("../debug/debug.zig");
 
 /// The count, range, mean and spread of a stream of finite numbers.
 ///
@@ -57,7 +58,7 @@ pub const Summary = struct {
         /// The value. It must be finite, or the program stops.
         value: f64,
     ) void {
-        std.debug.assert(std.math.isFinite(value));
+        debug.assert(std.math.isFinite(value), "value is {d}, not finite", .{value});
 
         summary.count += 1;
         summary.min = @min(summary.min, value);
@@ -229,7 +230,7 @@ pub fn Histogram(
             /// From 0 to 100, such as 99. Other values stop the program.
             percent: f64,
         ) ?u64 {
-            std.debug.assert(percent >= 0 and percent <= 100);
+            debug.assert(percent >= 0 and percent <= 100, "percent is {d}, not 0 to 100", .{percent});
             if (histogram.count == 0) return null;
 
             const wanted: u64 = @ceil(asFloat(histogram.count) * percent / 100);
@@ -312,7 +313,7 @@ pub const MovingAverage = struct {
         /// The new value.
         sample: f64,
     ) void {
-        std.debug.assert(average.weight > 0 and average.weight <= 1);
+        debug.assert(average.weight > 0 and average.weight <= 1, "weight is {d}, not above 0 and at most 1", .{average.weight});
 
         const old = average.value orelse sample;
         average.value = old + average.weight * (sample - old);

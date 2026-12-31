@@ -25,6 +25,8 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
+const debug = @import("../debug/debug.zig");
+const sort = @import("../sort/sort.zig");
 /// A complex number, the item type of `fft`.
 const Complex = std.math.Complex(f64);
 
@@ -124,66 +126,33 @@ pub fn mulDiv(
 }
 
 /// Finds the value that would be at `rank` after a sort, without a full sort
-/// (quickselect). The usual time is linear, and it is never quadratic.
+/// (`stdx.sort.select`). The usual time is linear, and it is never quadratic.
 ///
-/// Returns that value. It also changes the order of `items`.
+/// Returns that value, or `null` when `rank` is not an index of `items`. It also
+/// changes the order of `items`.
 ///
 /// ```zig
-/// var latencies = [_]u32{ 30, 10, 50, 20, 40 };
-/// const result = stdx.math.select(u32, &latencies, 2); // 30 // the median
+/// // Find the median of response times without a full sort.
+/// var times = [_]u32{ 80, 12, 15, 900, 14 };
+/// // Rank 0 is the smallest, so the median of 5 values has rank 2.
+/// const median = stdx.math.select(u32, &times, 2).?;
+/// std.debug.assert(median == 15);
+/// // The slice now has a new order: smaller values are before rank 2.
+/// std.debug.assert(times[0] <= median and times[1] <= median);
+/// // There is no sixth value.
+/// std.debug.assert(stdx.math.select(u32, &times, 5) == null);
 /// ```
 pub fn select(
     /// A type that `<` can compare.
     comptime T: type,
     /// The values. They must not contain NaN, because NaN has no order.
     items: []T,
-    /// 0 for the smallest value. It must be less than `items.len`.
+    /// 0 for the smallest value.
     rank: usize,
-) T {
-    assert(rank < items.len);
+) ?T {
+    if (rank >= items.len) return null;
 
-    var random: std.Random.DefaultPrng = .init(items.len);
-    var start: usize = 0;
-    var end: usize = items.len;
-
-    for (0..2 * (std.math.log2(items.len) + 1)) |_| {
-        const pivot = items[random.random().intRangeLessThan(usize, start, end)];
-        const equal = partition(T, items[start..end], pivot);
-
-        if (rank < start + equal.start) {
-            end = start + equal.start;
-        } else if (rank >= start + equal.end) {
-            start += equal.end;
-        } else {
-            return pivot;
-        }
-    }
-    std.mem.sort(T, items[start..end], {}, std.sort.asc(T));
-
-    return items[rank];
-}
-
-/// Puts the items below the pivot first and those above it last. Returns the
-/// range of the items that are equal to it.
-fn partition(comptime T: type, items: []T, pivot: T) struct { start: usize, end: usize } {
-    var low: usize = 0;
-    var index: usize = 0;
-    var high: usize = items.len;
-
-    while (index < high) {
-        if (items[index] < pivot) {
-            std.mem.swap(T, &items[low], &items[index]);
-            low += 1;
-            index += 1;
-        } else if (items[index] > pivot) {
-            high -= 1;
-            std.mem.swap(T, &items[high], &items[index]);
-        } else {
-            index += 1;
-        }
-    }
-
-    return .{ .start = low, .end = high };
+    return sort.select(T, items, rank, {}, std.sort.asc(T));
 }
 
 /// Fills `sums[i]` with the sum of the first `i` values. Then the sum of
@@ -207,7 +176,7 @@ pub fn prefixSums(
     /// Receives the sums. It must be one longer than `values`. The caller owns it.
     sums: []T,
 ) error{Overflow}!void {
-    assert(sums.len == values.len + 1);
+    debug.assert(sums.len == values.len + 1, "sums has {d} items, not {d}", .{ sums.len, values.len + 1 });
 
     sums[0] = 0;
     for (values, sums[0..values.len], sums[1..]) |value, before, *after| {
@@ -275,7 +244,7 @@ pub fn Fenwick(
             /// The amount to add. It can be negative for a signed `T`.
             delta: T,
         ) void {
-            assert(index < fenwick.tree.len);
+            debug.assert(index < fenwick.tree.len, "index is {d} and the length is {d}", .{ index, fenwick.tree.len });
 
             var at = index + 1;
             while (at <= fenwick.tree.len) : (at += at & (~at +% 1)) fenwick.tree[at - 1] += delta;
@@ -296,7 +265,7 @@ pub fn Fenwick(
             /// The number of values to add, from the start. At most the number of values.
             end: usize,
         ) T {
-            assert(end <= fenwick.tree.len);
+            debug.assert(end <= fenwick.tree.len, "end is {d} and the length is {d}", .{ end, fenwick.tree.len });
 
             var result: T = 0;
             var at = end;
@@ -322,7 +291,7 @@ pub fn Fenwick(
             /// The index after the last one.
             end: usize,
         ) T {
-            assert(start <= end);
+            debug.assert(start <= end, "start {d} is after end {d}", .{ start, end });
 
             return fenwick.prefix(end) - fenwick.prefix(start);
         }
@@ -425,7 +394,7 @@ pub fn inverseLerp(
     /// The value to place.
     x: T,
 ) T {
-    assert(start != end);
+    debug.assert(start != end, "start and end are both {d}", .{start});
 
     return (x - start) / (end - start);
 }
@@ -661,7 +630,7 @@ pub fn powMod(
     /// The result is less than this. It must not be 0.
     modulus: u64,
 ) u64 {
-    assert(modulus != 0);
+    debug.assert(modulus != 0, "modulus is 0", .{});
 
     var result: u64 = 1 % modulus;
     var square = base % modulus;
@@ -693,7 +662,7 @@ pub fn inverseMod(
     /// Must be larger than 1.
     modulus: u64,
 ) ?u64 {
-    assert(modulus > 1);
+    debug.assert(modulus > 1, "modulus is {d}, not larger than 1", .{modulus});
 
     var remainder: [2]i128 = .{ modulus, value % modulus };
     var factor: [2]i128 = .{ 0, 1 };
@@ -985,7 +954,7 @@ pub fn integrate(
     /// The number of parts. It must be even and not 0.
     interval_count: usize,
 ) f64 {
-    assert(interval_count > 0 and interval_count % 2 == 0);
+    debug.assert(interval_count > 0 and interval_count % 2 == 0, "interval_count is {d}, not even and above 0", .{interval_count});
 
     const step = (high - low) / @as(f64, @floatFromInt(interval_count));
     var total: CompensatedSum(f64) = .{ .sum = function(context, low) + function(context, high) };

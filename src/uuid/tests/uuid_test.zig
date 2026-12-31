@@ -1,5 +1,6 @@
 const std = @import("std");
 const Uuid = @import("../Uuid.zig");
+const testingx = @import("../../testing/testing.zig");
 
 // The types already rule out wrong lengths and field widths. The tests cover
 // what they cannot: the values, the order and the text that is refused.
@@ -41,14 +42,14 @@ test "a later v7 is greater, whatever the random bits" {
 }
 
 test "parse reads back what toText writes" {
-    var prng: std.Random.DefaultPrng = .init(std.testing.random_seed);
+    try testingx.check({}, checkRoundTrip, .{});
+}
 
-    for (0..1000) |_| {
-        const id = Uuid.fromInt(prng.random().int(u128));
+fn checkRoundTrip(_: void, gen: *testingx.Gen) !void {
+    const id = Uuid.fromInt(gen.value(u64) | @as(u128, gen.value(u64)) << 64);
 
-        for ([_]std.fmt.Case{ .lower, .upper }) |case| {
-            try std.testing.expect(id.eql(try Uuid.parse(&id.toText(case))));
-        }
+    for ([_]std.fmt.Case{ .lower, .upper }) |case| {
+        try std.testing.expect(id.eql(try Uuid.parse(&id.toText(case))));
     }
 }
 
