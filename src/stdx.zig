@@ -2,6 +2,7 @@
 
 const std = @import("std");
 
+pub const config = @import("config/config.zig");
 pub const debug = @import("debug/debug.zig");
 pub const flags = @import("flags/flags.zig");
 pub const fmt = @import("fmt/fmt.zig");
@@ -19,6 +20,7 @@ pub const zon = @import("zon/zon.zig");
 test {
     std.testing.refAllDecls(@This());
 
+    _ = @import("config/config_test.zig");
     _ = @import("debug/debug_test.zig");
     _ = @import("flags/flags_test.zig");
     _ = @import("fmt/fmt_test.zig");

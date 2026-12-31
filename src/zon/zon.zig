@@ -41,6 +41,10 @@ pub const ReadError = ParseError || Io.Dir.ReadFileAllocError;
 pub const WriteError = Io.Dir.StatFileError || Io.Dir.CreateFileAtomicError ||
     Io.File.Writer.Error || Io.File.SyncError || Io.File.Atomic.ReplaceError;
 
+/// What making a new file can return.
+pub const CreateError = Io.Dir.CreateFileAtomicError || Io.File.Writer.Error ||
+    Io.File.SyncError || Io.File.Atomic.LinkError;
+
 /// A value and the memory that it points into.
 pub fn Parsed(comptime T: type) type {
     return struct {
@@ -161,6 +165,21 @@ pub fn writeBytes(io: Io, dir: Io.Dir, path: []const u8, bytes: []const u8) Writ
     // Without this, a power failure can leave the new file empty or incomplete.
     try atomic.file.sync(io);
     try atomic.replace(io);
+}
+
+/// As `writeBytes`, but for a new file: `error.PathAlreadyExists` if there is one.
+/// For a default config that the user then edits.
+///
+/// ```
+/// try stdx.zon.writeTemplate(io, .cwd(), "app.zon", ".{\n    // .port = 80,\n}\n");
+/// ```
+pub fn writeTemplate(io: Io, dir: Io.Dir, path: []const u8, text: []const u8) CreateError!void {
+    var atomic = try dir.createFileAtomic(io, path, .{ .make_path = true });
+    defer atomic.deinit(io);
+
+    try atomic.file.writeStreamingAll(io, text);
+    try atomic.file.sync(io);
+    try atomic.link(io);
 }
 
 /// A file that is replaced keeps its permissions.

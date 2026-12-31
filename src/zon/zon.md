@@ -9,6 +9,7 @@ Reading, writing and editing `.zon` files. `std.zon` does the parsing and the pr
 | Load a config into a struct                 | `read`, or `readIfExists` when the file is optional |
 | Parse text you already have                 | `parse`                                             |
 | Save a value you built                      | `write`                                             |
+| Make a new file from text, such as defaults | `writeTemplate`                                     |
 | Change one setting in a file a person wrote | `Document`                                          |
 | Add records to a file over time             | `ListFile`                                          |
 
