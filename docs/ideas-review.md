@@ -101,9 +101,10 @@ the input parser and the cell buffer.
 | `fastmem` | Done as our own `copy`, `move` and `set`, with no dependency. Faster for short lengths only | M |
 | `Owned`, `Borrowed` | Zig cannot enforce them. They are names only | |
 | Handles | Done: `stdx.mem.SlotMap`, with a fixed number of slots | M |
-| String key and value list | `std.StringArrayHashMapUnmanaged` and an arena do most of this | S |
-| More allocators | `std` has arena, fixed buffer, memory pool and debug allocators | |
-| `Shared(T)` | Wait for a use | M |
+| String key and value list | Done: `stdx.heap.Dict`. `std.BufMap` has no order and frees old values | S |
+| More allocators | Done: startup-only, counting, size class pool and bump arena | M |
+| Arena for lifetimes | Done: `stdx.heap.ScopeArenaAllocator`. The `toolsx memory` part is open | S |
+| `Shared(T)`, retain and release | Rejected | |
 
 ## stdx.fmt, log, shell, http
 

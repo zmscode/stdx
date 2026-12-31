@@ -15,7 +15,6 @@
 - [ ] enforce better memory management techniques
     - [ ] more use of read-only functions
     - [ ] avoid pointers to pointers and function pointers where possible
-    - [ ] (?) make operations that share resources explicit, and have retain/release functions
     - [ ] enforce a memory policy via compile time reflection
 
 ### docs
@@ -123,12 +122,9 @@
 
 ### `stdx.heap`
 
-- [ ] add additonal Allocators that can suit a multitude of more circumstances
-- [ ] a simple / easier interface for a basic string KV list
 - [ ] (?)(*) add an improved arena allocator that helps enforce lifetimes
     - [ ] (*) possibility to interact with `toolsx memory`
 - [ ] (?) investigate implementations of the following:
-    - [ ] `Shared(T)` explicit ownership sharing
     - [ ] `Pool(T)` controlled object allocation and reuse
 
 ### `stdx.http` (maybe `stdx.net` ?)
@@ -198,6 +194,14 @@
     - from: `stdx.mem`
     - the result is `stdx.mem.SlotMap`
     - done: 2027-01-01 10:28 +1100, commit `b73f738f`
+- [x] add additonal Allocators that can suit a multitude of more circumstances
+    - from: `stdx.heap`
+    - `StartupAllocator`, `CountingAllocator`, `SizeClassPool` and `BumpArenaAllocator`
+    - done: 2027-01-01 10:47 +1100, commits `e1832588` and `141da346`
+- [x] a simple / easier interface for a basic string KV list
+    - from: `stdx.heap`
+    - the result is `stdx.heap.Dict`
+    - done: 2027-01-01 10:44 +1100, commits `b9f22ec1` and `599fb3dc`
 
 ## rejected
 
@@ -207,3 +211,7 @@
     - from: module structure
 - a `constants.zig` for each module containing the module specific constants
     - from: module structure
+- `Shared(T)` explicit ownership sharing
+    - from: `stdx.heap`
+- (?) make operations that share resources explicit, and have retain/release functions
+    - from: project level, "enforce better memory management techniques"
