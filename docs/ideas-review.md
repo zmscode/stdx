@@ -26,7 +26,7 @@ A size is S, M, L or XL.
 | List all errors of a module | Compile-time reflection can do it. Named error sets already tell the reader | M |
 | Memory rules | Make them `toolsx lint` rules. Reflection cannot read the body of a function | M |
 | `types.zig`, `errors.zig`, `constants.zig` | Drop. A file for each subject is easier to read | |
-| Turn modules off in `config.zon` | Drop. Zig does not compile the code that you do not use | |
+| Turn modules off in `config.zon` | Now a permissions rule, in the ideas of `toolsx` | |
 
 ## Docs
 

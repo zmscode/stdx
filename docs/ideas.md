@@ -18,10 +18,6 @@
     - [ ] (?) make operations that share resources explicit, and have retain/release functions
     - [ ] enforce a memory policy via compile time reflection
 
-### module struture
-
-- [ ] (?) enable/disable whole `stdx` modules from a `config.zon` - might need to interact with `build.zig` ... (not sure?)
-
 ### docs
 
 - [ ] refresh the design of the `toolsx docs`
