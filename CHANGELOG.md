@@ -31,6 +31,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.Io.Terminal.RawMode`, and functions for the cursor, clearing the screen
   and the alternate screen.
 - `stdx.Io.Terminal.windowSizeOr` and `Size.standard`.
+- `stdx.os`: `TerminalGuard`, `ResizeWatcher`, `folderPath`, `folderPathFor`
+  and `openWithDefaultApp`.
+- A `.resize` event of `Input`, when its `resize` field is set.
 - `stdx.Io.Terminal.Input` and `Parser`, which read keys, mouse actions and
   pasted text, with `Modifiers` for Shift, Alt, Ctrl and Super.
 - `enableMouse`, `enablePaste` and `enableExtendedKeys` in `stdx.Io.Terminal`,
@@ -163,6 +166,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- On Windows, `Input` reads non-ASCII keys correctly, and the Escape time limit
+  works. `RawMode` makes the console read UTF-8 output.
 - `stdx.math.inverseFft` leaves the samples as they were when it returns
   `error.InvalidLength`.
 - `stdx.math.Matrix.inverse` returns `null` when rounding hid that a matrix has no

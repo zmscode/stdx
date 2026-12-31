@@ -232,6 +232,9 @@ pub const Event = union(enum) {
     key: Key,
     /// The mouse, after `enableMouse`.
     mouse: Mouse,
+    /// The window has a new size, when `Input.resize` is set. Get it with
+    /// `windowSizeOr`.
+    resize,
     /// A part of a paste, after `enablePaste`. It can end in the middle of a
     /// UTF-8 character.
     text: []const u8,

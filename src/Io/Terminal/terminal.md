@@ -103,7 +103,7 @@ while (try input.next(io)) |event| switch (event) {
         if (key.is(.up)) selected -|= 1;
     },
     .mouse => |mouse| if (mouse.action == .press) click(mouse.position),
-    .text, .unknown => {},
+    .text, .resize, .unknown => {},
 };
 ```
 
@@ -123,8 +123,9 @@ screen functions count rows and columns from 0.
 time limit of the Escape key. Arrow keys also start with the Escape byte, so only
 time tells them apart.
 
-There is no event for a new window size, because it needs a signal handler for
-the whole process. Call `windowSizeOr` before you draw.
+A `.resize` event comes only when you set `Input.resize` to a
+`stdx.os.ResizeWatcher`, because it takes a signal for the whole process. A
+`stdx.os.TerminalGuard` puts the terminal back when a signal ends the program.
 
 A full terminal interface does not belong in `stdx`. The parts to make one do.
 
@@ -137,10 +138,11 @@ A full terminal interface does not belong in `stdx`. The parts to make one do.
 - It cannot change the size of text.
 - Without extended keys, Ctrl-I is Tab, Ctrl-M is Enter, and Super does not come.
 - The system and the terminal take many shortcuts with Super.
-- Where the system cannot wait with a time limit, such as perhaps Windows, an
-  escape code must come in one read.
+- With an `Io` that cannot wait with a time limit, an escape code must come in
+  one read. On Windows, `Input` waits for the console itself.
+- On Windows, `RawMode` makes the console read UTF-8. Without it, the console can
+  show other characters for non-ASCII output.
 - A panic or `std.process.exit` does not run `defer`, so the terminal stays as it
-  is.
+  is. `stdx.os.TerminalGuard` covers signals only.
 - The screen functions write nothing to the old Windows console.
-- It does not tell you when the window changes.
 - The tests compile for Windows and Linux, but did not run there.

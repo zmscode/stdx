@@ -8,13 +8,16 @@
 //! var input: stdx.Io.Terminal.Input = .init(.stdin(), &buffer);
 //! while (try input.next(io)) |event| switch (event) {
 //!     .key => |key| if (key.is(.ctrl('c'))) break,
-//!     .mouse, .text, .unknown => {},
+//!     .mouse, .text, .resize, .unknown => {},
 //! };
 //! ```
 
 const std = @import("std");
 const Io = std.Io;
 const input_parser = @import("input_parser.zig");
+const builtin = @import("builtin");
+const ResizeWatcher = @import("../../os/ResizeWatcher.zig");
+const windows_console = @import("../../os/windows_console.zig");
 
 const Input = @This();
 
@@ -39,6 +42,13 @@ at_end: bool = false,
 /// How long to wait for the rest of an escape code. After this time, a lone
 /// Escape byte is the Escape key. A slow connection can need more.
 escape_timeout: Io.Duration = .fromMilliseconds(50),
+/// Set it to get `.resize` events. It must live as long as the reader.
+resize: ?*ResizeWatcher = null,
+/// Joins the two UTF-16 units of one character on Windows.
+decoder: windows_console.Utf16Decoder = .{},
+
+/// How often `next` looks for a new window size while no key comes.
+const resize_interval: Io.Duration = .fromMilliseconds(100);
 
 /// Makes a reader of events. It does not change the terminal.
 ///
@@ -80,6 +90,9 @@ pub fn next(
 ) NextError!?input_parser.Event {
     // lint:allow unbounded_loops: it waits for the user. Each turn uses or adds bytes.
     while (true) {
+        if (input.resize) |watcher| {
+            if (try watcher.changed(io)) return .resize;
+        }
         const rest = input.buffer[input.start..input.end];
         if (input.parser.parse(rest)) |parsed| {
             input.start += parsed.len;
@@ -90,9 +103,20 @@ pub fn next(
             if (rest.len == 0) return null;
             return input.giveUp(rest);
         }
-        if (try input.fill(io) == .timeout) return input.giveUp(input.buffer[0..input.end]);
+        const filled = try input.fill(io);
+        if (filled == .code_timeout) return input.giveUp(input.buffer[0..input.end]);
     }
 }
+
+/// What `fill` did.
+const Filled = enum {
+    /// It added bytes, or found the end of the file.
+    read,
+    /// The rest of an escape code did not come in time.
+    code_timeout,
+    /// No key came. It is time to look for a new window size.
+    idle,
+};
 
 /// Reads `rest` as it is, because no more of it comes.
 fn giveUp(input: *Input, rest: []const u8) ?input_parser.Event {
@@ -103,7 +127,7 @@ fn giveUp(input: *Input, rest: []const u8) ?input_parser.Event {
 }
 
 /// Moves the bytes to the start of the buffer, and reads more after them.
-fn fill(input: *Input, io: Io) NextError!enum { read, timeout } {
+fn fill(input: *Input, io: Io) NextError!Filled {
     const len = input.end - input.start;
     @memmove(input.buffer[0..len], input.buffer[input.start..input.end]);
     input.start = 0;
@@ -111,17 +135,39 @@ fn fill(input: *Input, io: Io) NextError!enum { read, timeout } {
     // `parse` waits for less than `buffer_len_min` bytes, so there is room.
     std.debug.assert(len < input.buffer.len);
 
-    var parts: [1][]u8 = .{input.buffer[len..]};
-    const operation: Io.Operation = .{ .file_read_streaming = .{ .file = input.file, .data = &parts } };
     // A paste can stop in the middle, so only an escape code has a time limit.
     const is_waiting_for_code = len > 0 and !input.parser.in_paste;
-    const result = if (is_waiting_for_code)
-        io.operateTimeout(operation, .{ .duration = .{
-            .raw = input.escape_timeout,
-            .clock = .awake,
-        } }) catch |err| switch (err) {
+    var timeout: ?Io.Duration = null;
+    if (input.resize != null) timeout = resize_interval;
+    if (is_waiting_for_code) timeout = input.escape_timeout;
+    const late: Filled = if (is_waiting_for_code) .code_timeout else .idle;
+
+    if (builtin.os.tag == .windows) {
+        const room = input.buffer[len..];
+        switch (try windows_console.read(io, input.file.handle, room, timeout, &input.decoder)) {
+            .count => |count| {
+                input.end += count;
+                return .read;
+            },
+            .timeout => return late,
+            // A pipe or a file: read it as any other file.
+            .not_console => {},
+        }
+    }
+
+    return input.readFile(io, timeout, late);
+}
+
+/// Reads after the bytes in the buffer. `late` is the result when no byte comes
+/// before `timeout`.
+fn readFile(input: *Input, io: Io, timeout: ?Io.Duration, late: Filled) NextError!Filled {
+    var parts: [1][]u8 = .{input.buffer[input.end..]};
+    const operation: Io.Operation = .{ .file_read_streaming = .{ .file = input.file, .data = &parts } };
+    const result = if (timeout) |limit|
+        io.operateTimeout(operation, .{ .duration = .{ .raw = limit, .clock = .awake } }) catch |err| switch (err) {
+            error.Timeout => return late,
             // Without a way to wait, the bytes that came together are the code.
-            error.Timeout, error.ConcurrencyUnavailable => return .timeout,
+            error.ConcurrencyUnavailable => if (late == .code_timeout) return late else try io.operate(operation),
             error.Canceled => return error.Canceled,
         }
     else

@@ -13,6 +13,7 @@ pub const shell = @import("shell/shell.zig");
 pub const simd = @import("simd/simd.zig");
 pub const sort = @import("sort/sort.zig");
 pub const mem = @import("mem/mem.zig");
+pub const os = @import("os/os.zig");
 pub const testing = @import("testing/testing.zig");
 pub const time = @import("time/civil.zig");
 pub const Uuid = @import("uuid/Uuid.zig");
@@ -32,6 +33,7 @@ test {
     _ = @import("log/tests/throttle_test.zig");
     _ = @import("math/tests/math_test.zig");
     _ = @import("mem/tests/mem_test.zig");
+    _ = @import("os/tests/os_test.zig");
     _ = @import("shell/tests/shell_test.zig");
     _ = @import("simd/tests/simd_test.zig");
     _ = @import("sort/tests/sort_test.zig");

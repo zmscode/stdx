@@ -11,6 +11,7 @@ const builtin = @import("builtin");
 const std = @import("std");
 const Io = std.Io;
 const windows = std.os.windows;
+const windows_console = @import("../../os/windows_console.zig");
 
 const RawMode = @This();
 
@@ -42,14 +43,20 @@ file: Io.File,
 saved: Saved,
 
 const Saved = switch (builtin.os.tag) {
-    .windows => windows.DWORD,
+    .windows => struct {
+        /// The input mode of the console.
+        mode: windows.DWORD,
+        /// The code page of the output.
+        output_code_page: u32,
+    },
     .wasi => void,
     // lint:allow switch_else: each other system is a POSIX system.
     else => std.posix.termios,
 };
 
 /// Puts the terminal of `file` in raw mode. Output does not change, so `\n`
-/// still starts a new line.
+/// still starts a new line. On Windows the console also reads output as UTF-8
+/// until `disable`.
 ///
 /// A panic or `std.process.exit` does not run `defer`. The terminal then stays in
 /// raw mode, and the user can type `reset` to repair it.
@@ -95,7 +102,8 @@ pub fn disable(
 ) void {
     switch (builtin.os.tag) {
         .windows => {
-            var request = windows.CONSOLE.USER_IO.SET_MODE(raw.saved);
+            windows_console.setOutputCodePage(raw.saved.output_code_page);
+            var request = windows.CONSOLE.USER_IO.SET_MODE(raw.saved.mode);
             // Only a canceled task fails here, and the caller cannot repair it.
             _ = request.operate(io, raw.file) catch {};
         },
@@ -162,5 +170,7 @@ fn enableWindows(io: Io, file: Io.File, options: Options) EnableError!RawMode {
         else => |status| return windows.unexpectedStatus(status),
     }
 
-    return .{ .file = file, .saved = get.Data };
+    const output_code_page = windows_console.useUtf8Output();
+
+    return .{ .file = file, .saved = .{ .mode = get.Data, .output_code_page = output_code_page } };
 }

@@ -17,6 +17,7 @@ API can change.
 | `stdx.log`     | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/log.md)               |
 | `stdx.math`    | Statistics, calculations, small matrices and quaternions                                                 | [math.md](src/math/math.md)            |
 | `stdx.mem`     | A line iterator, a whole word search, a last non-zero byte search and byte sizes                         | [mem.zig](src/mem/mem.zig)             |
+| `stdx.os`      | Terminal restore on signals, window resize, program folders and open in the default app                  | [os.md](src/os/os.md)                  |
 | `stdx.shell`   | Quote any bytes as one word for a shell                                                                  | [shell.zig](src/shell/shell.zig)       |
 | `stdx.simd`    | Sum, dot product and byte search with SIMD                                                               | [simd.zig](src/simd/simd.zig)          |
 | `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.zig](src/sort/sort.zig)          |
