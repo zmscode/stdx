@@ -12,8 +12,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.heap.Dict`, strings by key. It keeps its own copies and the order of the
   keys, and `getAs` reads a value as a number, a boolean or an enum.
 - `stdx.heap.StartupAllocator`, which refuses new memory after `lock`.
-- `stdx.heap.CountingAllocator`, which counts live and peak bytes and can set a
-  limit.
+- `stdx.heap.CountingAllocator`, which counts allocations and live and peak
+  bytes, and can set a limit.
 - `stdx.heap.SizeClassPool`, byte blocks of fixed sizes from one buffer.
 - `stdx.heap.BumpArenaAllocator`, an arena for one thread. On an Apple M6, a
   small allocation is about 3 times faster than with `std.heap.ArenaAllocator`.

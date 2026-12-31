@@ -1,4 +1,5 @@
-//! An allocator that counts the memory in use, and can set a limit on it.
+//! An allocator that counts allocations and the memory in use, and can set a
+//! limit on it.
 //!
 //! ```zig
 //! var counting: stdx.heap.CountingAllocator = .initLimit(gpa, 64 * 1024 * 1024);
@@ -23,6 +24,8 @@ live: std.atomic.Value(usize),
 peak: std.atomic.Value(usize),
 /// Read it with `refusedCount`.
 refused: std.atomic.Value(usize),
+/// Read it with `allocationCount`.
+allocations: std.atomic.Value(usize),
 
 /// A counter on top of `child`, with no limit.
 ///
@@ -57,6 +60,7 @@ pub fn initLimit(
         .live = .init(0),
         .peak = .init(0),
         .refused = .init(0),
+        .allocations = .init(0),
     };
 }
 
@@ -112,6 +116,23 @@ pub fn refusedCount(
     return counting.refused.load(.monotonic);
 }
 
+/// The number of allocations that succeeded since `init`. It never goes down.
+///
+/// A change of size by `resize` or `remap` is not an allocation. A `realloc`
+/// that moves the memory with a new allocation is one.
+///
+/// ```zig
+/// const before = counting.allocationCount();
+/// for (0..runs) |_| try parse(counting.allocator(), text);
+/// const per_run = (counting.allocationCount() - before) / runs;
+/// ```
+pub fn allocationCount(
+    /// The counter.
+    counting: *const CountingAllocator,
+) usize {
+    return counting.allocations.load(.monotonic);
+}
+
 /// Sets the peak to the live bytes, to measure the next part of a program.
 ///
 /// ```zig
@@ -152,6 +173,7 @@ fn alloc(context: *anyopaque, len: usize, alignment: Alignment, return_address: 
     if (counting.reserve(len)) {
         if (counting.child.rawAlloc(len, alignment, return_address)) |memory| {
             counting.updatePeak();
+            _ = counting.allocations.fetchAdd(1, .monotonic);
             return memory;
         }
         counting.release(len);

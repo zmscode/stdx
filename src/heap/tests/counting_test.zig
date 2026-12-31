@@ -37,6 +37,22 @@ test "the limit refuses a request and a growth" {
     try testing.expectEqual(1, counting.refusedCount());
 }
 
+test "allocations are counted, and changes of size and failures are not" {
+    // The last allocation of a fixed buffer changes its size in place.
+    var buffer: [256]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
+    var counting: CountingAllocator = .initLimit(fixed.allocator(), 64);
+    const gpa = counting.allocator();
+
+    const memory = try gpa.alloc(u8, 32);
+    try testing.expect(gpa.resize(memory, 16));
+    try testing.expectError(error.OutOfMemory, gpa.alloc(u8, 64));
+    gpa.free(memory[0..16]);
+    gpa.destroy(try gpa.create(u64));
+
+    try testing.expectEqual(2, counting.allocationCount());
+}
+
 test "a failure of the child does not change the live bytes" {
     var failing: testing.FailingAllocator = .init(testing.allocator, .{ .fail_index = 0 });
     var counting: CountingAllocator = .init(failing.allocator());

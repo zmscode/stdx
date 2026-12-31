@@ -20,7 +20,8 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 
 ### `CountingAllocator`
 
-- Use it to measure the peak memory of a task, or to give a task a budget.
+- Use it to measure the peak memory and the allocations of a task, or to give
+  a task a budget.
 - Use `std.testing.allocator` to find leaks in a test.
 - Use `std.heap.DebugAllocator` to find the source of a leak.
 
