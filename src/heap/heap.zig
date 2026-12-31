@@ -14,9 +14,15 @@
 //! defer startup.unlock();
 //! ```
 
+/// An arena for one thread, with no atomic operations.
+pub const BumpArenaAllocator = @import("BumpArenaAllocator.zig");
 /// Counts live and peak bytes, and can set a limit.
 pub const CountingAllocator = @import("CountingAllocator.zig");
 /// Strings by key, with their own copies, in the order of insertion.
 pub const Dict = @import("Dict.zig");
+/// An arena over a buffer, with scopes and checked references.
+pub const ScopeArenaAllocator = @import("ScopeArenaAllocator.zig");
+/// Byte blocks of fixed sizes from one buffer.
+pub const SizeClassPool = @import("SizeClassPool.zig").SizeClassPool;
 /// Permits allocation until you lock it.
 pub const StartupAllocator = @import("StartupAllocator.zig");
