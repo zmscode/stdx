@@ -1,5 +1,6 @@
 const std = @import("std");
-const BoundedWriter = @import("../BoundedWriter.zig");
+const stdx_io = @import("../io.zig");
+const BoundedWriter = stdx_io.BoundedWriter;
 
 const testing = std.testing;
 
@@ -166,4 +167,169 @@ fn fuzzWrites(context: void, smith: *testing.Smith) !void {
 
 test "fuzz: the writer stays below its limit" {
     try testing.fuzz({}, fuzzWrites, .{});
+}
+
+test "allocPrint" {
+    const text = try stdx_io.allocPrint(testing.allocator, .b(8), "{d} items", .{3});
+    defer testing.allocator.free(text);
+
+    try testing.expectEqualStrings("3 items", text);
+    try testing.expectError(
+        error.LimitExceeded,
+        stdx_io.allocPrint(testing.allocator, .b(6), "{d} items", .{3}),
+    );
+}
+
+fn truncating(size_max: usize) BoundedWriter {
+    return .initOptions(testing.allocator, .{
+        .size_max = .{ .bytes = size_max },
+        .on_full = .truncate,
+    });
+}
+
+fn expectCut(size_max: usize, text: []const u8, expected: []const u8) !void {
+    var out = truncating(size_max);
+    defer out.deinit();
+
+    try out.writeAll(text);
+
+    try testing.expectEqualStrings(expected, out.written());
+}
+
+test "truncate" {
+    try expectCut(8, "12345678", "12345678");
+    try expectCut(8, "123456789", "12345...");
+    try expectCut(3, "abcd", "...");
+    try expectCut(2, "abcd", "..");
+    try expectCut(0, "abcd", "");
+    // The cut is in the middle of a character of 2 bytes and of 4 bytes.
+    try expectCut(6, "ab\u{e9}cde", "ab...");
+    try expectCut(8, "ab\u{1F600}cde", "ab...");
+}
+
+test "a truncated writer drops later writes" {
+    var out = truncating(8);
+    defer out.deinit();
+
+    try out.writeAll("ab");
+    try out.print("\u{e9}\u{e9}\u{e9}\u{e9}", .{});
+    try testing.expect(out.truncated);
+    const cut = "ab\u{e9}...";
+    try testing.expectEqualStrings(cut, out.written());
+
+    // There is a free byte below the limit, but no text can follow the marker.
+    try out.writeByte('x');
+    try out.writeAll("y");
+    try out.print("{d} {d:>6.2}", .{ 12345, 1.5 });
+    try out.writer.splatByteAll('-', 4);
+    try testing.expectEqualStrings(cut, out.written());
+
+    out.clearRetainingCapacity();
+    try out.writeAll("new");
+    try testing.expectEqualStrings("new", out.written());
+}
+
+test "truncate through print of numbers" {
+    var out = truncating(6);
+    defer out.deinit();
+
+    try out.print("{d}{d:>9.3}", .{ 1234, 2.5 });
+
+    try testing.expectEqualStrings("123...", out.written()[0..6]);
+}
+
+test "toOwnedSlice of a truncated writer" {
+    var out = truncating(5);
+    defer out.deinit();
+    try out.writeAll("abcdefgh");
+
+    const text = try out.toOwnedSlice();
+    defer testing.allocator.free(text);
+
+    try testing.expectEqualStrings("ab...", text);
+    try testing.expect(!out.truncated);
+}
+
+test "writeJson and writeZon" {
+    var out: BoundedWriter = .init(testing.allocator, .b(64));
+    defer out.deinit();
+
+    try out.writeJson(.{ .id = 7 });
+    try out.writeByte(' ');
+    try out.writeZon(.{ .port = 80 });
+
+    try testing.expectEqualStrings("{\"id\":7} .{ .port = 80 }", out.written());
+}
+
+test "a value that does not fit is not cut" {
+    var out = truncating(12);
+    defer out.deinit();
+    try out.writeAll("ok");
+
+    try testing.expectError(error.LimitExceeded, out.writeJson(.{ .name = "a long name" }));
+    try testing.expectError(error.LimitExceeded, out.writeZon(.{ .name = "a long name" }));
+
+    try testing.expectEqualStrings("ok", out.written());
+    try testing.expectEqual(.truncate, out.on_full);
+}
+
+test "writeAllOrFlush and printOrFlush send whole rows" {
+    var sent: [64]u8 = undefined;
+    var destination: std.Io.Writer = .fixed(&sent);
+    var page: BoundedWriter = .init(testing.allocator, .b(10));
+    defer page.deinit();
+
+    try page.writeAllOrFlush(&destination, "aaaa\n");
+    try page.writeAllOrFlush(&destination, "bbbb\n");
+    try testing.expectEqualStrings("", destination.buffered());
+
+    try page.printOrFlush(&destination, "{s}\n", .{"cccc"});
+    try testing.expectEqualStrings("aaaa\nbbbb\n", destination.buffered());
+    try testing.expectEqualStrings("cccc\n", page.written());
+
+    try page.flushTo(&destination);
+    try testing.expectEqualStrings("aaaa\nbbbb\ncccc\n", destination.buffered());
+    try testing.expectEqualStrings("", page.written());
+}
+
+test "a row over the limit changes nothing" {
+    var sent: [64]u8 = undefined;
+    var destination: std.Io.Writer = .fixed(&sent);
+    var page = truncating(4);
+    defer page.deinit();
+    try page.writeAll("ab");
+
+    try testing.expectError(error.LimitExceeded, page.writeAllOrFlush(&destination, "abcde"));
+    try testing.expectError(error.LimitExceeded, page.printOrFlush(&destination, "{d}", .{12345}));
+
+    try testing.expectEqualStrings("ab", page.written());
+    try testing.expectEqualStrings("", destination.buffered());
+}
+
+test "a destination that fails keeps the text" {
+    var sent: [1]u8 = undefined;
+    var destination: std.Io.Writer = .fixed(&sent);
+    var page: BoundedWriter = .init(testing.allocator, .b(4));
+    defer page.deinit();
+    try page.writeAll("abcd");
+
+    try testing.expectError(error.WriteFailed, page.writeAllOrFlush(&destination, "e"));
+
+    try testing.expectEqualStrings("abcd", page.written());
+}
+
+fn fuzzTruncate(context: void, smith: *testing.Smith) !void {
+    _ = context;
+    const size_max = smith.valueRangeAtMost(u8, 0, 24);
+    var out = truncating(size_max);
+    defer out.deinit();
+
+    for (0..16) |_| {
+        try out.writer.splatByteAll(smith.value(u8), smith.valueRangeAtMost(u8, 0, 12));
+        try testing.expect(out.written().len <= size_max);
+    }
+}
+
+test "fuzz: a truncating writer stays below its limit" {
+    try testing.fuzz({}, fuzzTruncate, .{});
 }

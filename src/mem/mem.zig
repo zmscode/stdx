@@ -147,6 +147,96 @@ pub const ByteSize = struct {
         return .{ .bytes = try std.math.mul(u64, count, @backingInt(unit)) };
     }
 
+    /// A size in bytes that the program knows when it is compiled. It needs no
+    /// `try`, because a size that is too large stops the build. Use `of` for a
+    /// number from a user.
+    ///
+    /// ```zig
+    /// const header: stdx.mem.ByteSize = .b(512);
+    /// ```
+    pub fn b(
+        /// The number of bytes.
+        comptime count: u64,
+    ) ByteSize {
+        return constant(count, .b);
+    }
+
+    /// `count` units of 1000 bytes, as `b` does for bytes.
+    ///
+    /// ```zig
+    /// const size: stdx.mem.ByteSize = .kb(64);
+    /// ```
+    pub fn kb(
+        /// The number of units.
+        comptime count: u64,
+    ) ByteSize {
+        return constant(count, .kb);
+    }
+
+    /// `count` units of 1024 bytes.
+    ///
+    /// ```zig
+    /// const size: stdx.mem.ByteSize = .kib(4);
+    /// ```
+    pub fn kib(
+        /// The number of units.
+        comptime count: u64,
+    ) ByteSize {
+        return constant(count, .kib);
+    }
+
+    /// `count` units of 1000 kB.
+    ///
+    /// ```zig
+    /// const size: stdx.mem.ByteSize = .mb(10);
+    /// ```
+    pub fn mb(
+        /// The number of units.
+        comptime count: u64,
+    ) ByteSize {
+        return constant(count, .mb);
+    }
+
+    /// `count` units of 1024 KiB.
+    ///
+    /// ```zig
+    /// const size: stdx.mem.ByteSize = .mib(1);
+    /// ```
+    pub fn mib(
+        /// The number of units.
+        comptime count: u64,
+    ) ByteSize {
+        return constant(count, .mib);
+    }
+
+    /// `count` units of 1000 MB.
+    ///
+    /// ```zig
+    /// const size: stdx.mem.ByteSize = .gb(2);
+    /// ```
+    pub fn gb(
+        /// The number of units.
+        comptime count: u64,
+    ) ByteSize {
+        return constant(count, .gb);
+    }
+
+    /// `count` units of 1024 MiB.
+    ///
+    /// ```zig
+    /// const size: stdx.mem.ByteSize = .gib(2);
+    /// ```
+    pub fn gib(
+        /// The number of units.
+        comptime count: u64,
+    ) ByteSize {
+        return constant(count, .gib);
+    }
+
+    fn constant(comptime count: u64, comptime unit: Unit) ByteSize {
+        return comptime of(count, unit) catch @compileError("the size does not fit in a u64");
+    }
+
     /// Writes the size with the largest unit that gives a whole number, so that
     /// no byte is lost. `std` has `{B}` and `{Bi}` for a short, rounded form.
     ///

@@ -13,7 +13,10 @@ Writers and terminals that `std.Io` does not have.
 ### Writers
 
 - [`BoundedWriter`](BoundedWriter.zig): a writer that grows up to `size_max`
-  bytes.
+  bytes. `print`, `writeAll`, `writeByte`, `writeJson` and `writeZon` add to it.
+- `printOrFlush`, `writeAllOrFlush` and `flushTo`: send the text on in place of
+  a failure.
+- [`allocPrint`](io.zig): formatted text in new memory, with a limit.
 
 ### Terminals
 
@@ -24,7 +27,7 @@ Writers and terminals that `std.Io` does not have.
 
 ```zig
 // A request handler collects a reply, which can have at most 1 MiB.
-var reply: stdx.Io.BoundedWriter = .init(gpa, try .of(1, .mib));
+var reply: stdx.Io.BoundedWriter = .init(gpa, .mib(1));
 defer reply.deinit();
 
 for (names) |name| {
@@ -32,13 +35,27 @@ for (names) |name| {
     try reply.print("{s}\n", .{name});
 }
 send(reply.written());
+
+// A preview for a log, which ends in "..." when the message is long.
+var preview: stdx.Io.BoundedWriter = .initOptions(gpa, .{ .size_max = .b(80), .on_full = .truncate });
+defer preview.deinit();
+try preview.writeAll(message);
+
+// Rows that go out in pages of at most 4 KiB. No row is in two pages.
+var page: stdx.Io.BoundedWriter = .init(gpa, .kib(4));
+defer page.deinit();
+for (rows) |row| try page.printOrFlush(&stdout.interface, "{d},{s}\n", .{ row.id, row.name });
+try page.flushTo(&stdout.interface);
 ```
 
 ## Design
 
 `BoundedWriter` never makes its buffer longer than `size_max`. Thus a write that
 fits in the buffer needs no check of the limit. A write that does not fit adds
-nothing.
+nothing, unless `on_full` is `.truncate`.
+
+A cut does not split a UTF-8 character. `writeJson` and `writeZon` never cut,
+because a part of a value cannot be read.
 
 `print`, `writeAll` and `writeByte` of `BoundedWriter` return the cause of a
 failure. Code that takes a `*std.Io.Writer` uses the `writer` field. `std` permits
@@ -49,5 +66,5 @@ only `error.WriteFailed` there, so the `err` field holds the cause.
 - Through the `writer` field, one call of `print` can be more than one write. Thus
   it can leave a part of its text. The `print` of `BoundedWriter` does not.
 - A reader that streams into a full writer can return `error.WriteFailed` before
-  it finds its own end.
+  it finds its own end. This also occurs when `on_full` is `.truncate`.
 - There is no bounded reader. `std.Io.Reader.limited` does that work.

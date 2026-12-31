@@ -12,6 +12,12 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.Io.BoundedWriter`, a writer that keeps its bytes in memory, up to a
   `stdx.mem.ByteSize` limit. Its `print`, `writeAll` and `writeByte` add all or nothing, and return
   `error.LimitExceeded` or `error.OutOfMemory`.
+- On `BoundedWriter`: `writeJson`, `writeZon`, the `.truncate` option of
+  `initOptions`, and `printOrFlush`, `writeAllOrFlush` and `flushTo`, which send
+  the text on when it is full.
+- `stdx.Io.allocPrint`, with a limit on the text.
+- `stdx.mem.ByteSize.b`, `kb`, `kib`, `mb`, `mib`, `gb` and `gib`, for sizes
+  that need no `try`.
 - `stdx.Io.Terminal`: `writeStyled` for 16, 256 and 24-bit colours, bold,
   italic and underline, `writeHyperlink`, `copyToClipboard` and `windowSize`.
 - `docs/ideas.md`, the list of ideas, and `docs/ideas-review.md`, a review of it.

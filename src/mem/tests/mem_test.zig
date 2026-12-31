@@ -156,3 +156,20 @@ fn fuzzFindLastNonZero(_: void, smith: *testing.Smith) !void {
 
     try testing.expectEqual(std.mem.findLastNone(u8, bytes, &.{0}), mem.findLastNonZero(bytes));
 }
+
+test "ByteSize constants" {
+    const Size = mem.ByteSize;
+    const expected = [_]struct { Size, u64 }{
+        .{ .b(512), 512 },
+        .{ .kb(2), 2000 },
+        .{ .kib(4), 4096 },
+        .{ .mb(3), 3_000_000 },
+        .{ .mib(1), 1 << 20 },
+        .{ .gb(2), 2_000_000_000 },
+        .{ .gib(2), 2 << 30 },
+    };
+
+    for (expected) |case| {
+        try std.testing.expectEqual(case[1], case[0].bytes);
+    }
+}
