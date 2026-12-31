@@ -4,7 +4,8 @@ const config = @import("../config.zig");
 const log = @import("../../log/log.zig");
 
 const testing = std.testing;
-const Config = config.Config;
+
+const LogSettings = struct { log_level: std.log.Level = .info };
 
 const Settings = struct {
     port: u16 = 80,
@@ -25,10 +26,6 @@ const text =
 
 const App = config.File(Settings, text);
 
-test "the default text of stdx agrees with Config" {
-    try config.File(Config, config.default_zon).expectTemplate(testing.allocator);
-}
-
 test "a template agrees with a type that has a nested struct" {
     try App.expectTemplate(testing.allocator);
 }
@@ -46,10 +43,9 @@ test "writeDefault makes a file and does not replace one" {
     defer tmp_dir.cleanup();
     const dir = tmp_dir.dir;
 
-    try config.writeDefault(testing.io, dir, "a/config.zon");
+    try App.writeDefault(testing.io, dir, "a/config.zon");
     var buffer: [1024]u8 = undefined;
-    try testing.expectEqualStrings(config.default_zon, try dir.readFile(testing.io, "a/config.zon", &buffer));
-    try testing.expectError(error.PathAlreadyExists, config.writeDefault(testing.io, dir, "a/config.zon"));
+    try testing.expectEqualStrings(text, try dir.readFile(testing.io, "a/config.zon", &buffer));
     try testing.expectError(error.PathAlreadyExists, App.writeDefault(testing.io, dir, "a/config.zon"));
 }
 
@@ -85,7 +81,7 @@ test "apply sets the level of stdx.log" {
     const before = log.getLevel();
     defer log.setLevel(before);
 
-    config.apply(Config{ .log_level = .err });
+    config.apply(LogSettings{ .log_level = .err });
 
     try testing.expectEqual(.err, log.getLevel());
 }
@@ -94,7 +90,7 @@ test "show writes text that reads back as the same settings" {
     var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
 
-    try config.show(&out.writer, Config{});
+    try config.show(&out.writer, LogSettings{});
     try testing.expectEqualStrings(".{\n    .log_level = .info,\n}\n", out.written());
 
     out.clearRetainingCapacity();

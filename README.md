@@ -9,7 +9,7 @@ API can change.
 
 | Module         | What it does                                                                                             | Notes                                  |
 | -------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `stdx.config`  | A config type, and a default `config.zon` with each setting commented out                                | [config.md](src/config/config.md)      |
+| `stdx.config`  | The `config.zon` file of your own settings type, and the flags on top of it                              | [config.md](src/config/config.md)      |
 | `stdx.debug`   | Assertions with a message, checked in every build mode                                                   | [debug.md](src/debug/debug.md)         |
 | `stdx.flags`   | Command line flags and commands from a type, with `--help`                                               | [flags.md](src/flags/flags.md)         |
 | `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.zig](src/fmt/fmt.zig)             |

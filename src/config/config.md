@@ -15,7 +15,6 @@ The settings of a program, in a `config.zon` file that a person can edit.
 - `override` puts the flags that the user gave on top of the settings.
 - `show` writes the settings in use.
 - `apply` gives the log level to `stdx.log`.
-- `Config`, `default_zon` and `writeDefault` are for the settings of `stdx` only.
 
 ## Example
 
@@ -85,5 +84,3 @@ test {
   that is on more than one line.
 - `override` reads only the top level of the settings.
 - `apply` sets the log level and nothing else.
-- `Config` has no setting for `stdx.flags`. The program selects how its command
-  line works, not a file of the user.

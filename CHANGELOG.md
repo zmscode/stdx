@@ -125,6 +125,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Removed
 
+- `stdx.config.Config`, `default_zon` and the top-level `writeDefault`. Declare
+  a `log_level` field in your own settings type, and use `stdx.config.File`.
 - `docs/stdx-report.md`. `THIRD_PARTY.md` still records the code that we took.
 
 - The notes files of `stdx.mem`, `stdx.shell`, `stdx.sort` and `stdx.testing`.

@@ -24,48 +24,6 @@ const Allocator = std.mem.Allocator;
 const log = @import("../log/log.zig");
 const zon = @import("../zon/zon.zig");
 
-/// The settings that `stdx` itself can use. A setting that the file leaves out
-/// keeps its default.
-///
-/// ```zig
-/// const settings: stdx.config.Config = .{ .log_level = .warn };
-/// ```
-pub const Config = struct {
-    /// For `stdx.log.setLevel`.
-    log_level: std.log.Level = .info,
-};
-
-/// The text of a new `config.zon` for `Config`. Each setting is a comment with its
-/// default.
-pub const default_zon =
-    \\// Each setting shows its default. To change one, remove its `//` and edit it.
-    \\.{
-    \\    // The least important level to log: .err, .warn, .info or .debug.
-    \\    // .log_level = .info,
-    \\}
-    \\
-;
-
-/// Makes a `config.zon` with `default_zon`. It does not replace a file.
-///
-/// ```zig
-/// try stdx.config.writeDefault(io, .cwd(), "config.zon");
-/// ```
-///
-/// Errors:
-/// - `error.PathAlreadyExists`: there is a file at `path`.
-/// - The other errors of `stdx.zon.writeTemplate`: the file system refused.
-pub fn writeDefault(
-    /// Does the file operations.
-    io: Io,
-    /// The directory that `path` starts from.
-    dir: Io.Dir,
-    /// The name of the new file.
-    path: []const u8,
-) zon.CreateError!void {
-    try zon.writeTemplate(io, dir, path, default_zon);
-}
-
 /// What `File.expectTemplate` can return.
 pub const TemplateError = zon.ParseError || zon.Document.Error || error{
     /// The text gives a setting a value that is not its default.
@@ -74,7 +32,7 @@ pub const TemplateError = zon.ParseError || zon.Document.Error || error{
     SettingNotShown,
 };
 
-/// The config file of your own settings type.
+/// The config file of a settings type.
 ///
 /// ```zig
 /// const App = stdx.config.File(Settings, @embedFile("default.zon"));
