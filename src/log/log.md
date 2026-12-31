@@ -15,9 +15,9 @@ default output does not have.
 
 - `logFn`: the backend. Set it as `std_options.logFn`.
 - `setLevel` and `getLevel`: the level at run time.
-- `setStream` and `getStream`: stderr, the start value, or stdout.
+- `setStream` and `getStream`: stderr, the start value, stdout, or the file only.
 - `Settings`: the `log` section of `config.zon`. Its `apply` sends the records to
-  stdout, and to the file of `path` also.
+  the file of `path` only, or to stdout without a `path`.
 - `exportTo` and `closeExport`: the copy in a file.
 - `export_format` and `Format`: the file format of this build.
 - `dropped`: the number of records that the file did not get.
@@ -82,5 +82,7 @@ that depends on `stdx` wrote to the terminal and both formats. Eight threads wro
 - There is one export at a time.
 - On stdout, the records mix with the output of the program.
 - `Settings.path` needs a build with `-Dlog_export=txt` or `zon`.
+- With a `path`, the screen shows no record, also no error. A record that the file
+  does not get goes to stdout.
 - `Throttle` is for one thread. It is not a token bucket.
 - There is no span timer for tracing.

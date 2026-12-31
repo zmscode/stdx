@@ -140,6 +140,85 @@ pub const Area = enum {
     line_end,
 };
 
+/// If the output of a program has colour.
+pub const ColorMode = enum(u8) {
+    /// Colour on a terminal. `NO_COLOR` and `CLICOLOR_FORCE` change that.
+    auto,
+    /// Colour, also in a pipe or a file, and with `NO_COLOR`.
+    always,
+    /// No colour.
+    never,
+};
+
+/// What `setColorMode` set last.
+var color_mode: std.atomic.Value(ColorMode) = .init(.auto);
+
+/// Selects the colour of the whole program. It works from any thread.
+///
+/// It changes `detectMode` and `stdx.log`. It does not change `std`, such as a
+/// panic trace, or a `std.Io.Terminal` that the program makes itself.
+///
+/// ```zig
+/// // The user gave `--color=never`.
+/// stdx.Io.Terminal.setColorMode(.never);
+/// ```
+pub fn setColorMode(
+    /// The new mode.
+    mode: ColorMode,
+) void {
+    color_mode.store(mode, .monotonic);
+}
+
+/// Gives the mode that `setColorMode` set last.
+///
+/// ```zig
+/// const before = stdx.Io.Terminal.getColorMode();
+/// defer stdx.Io.Terminal.setColorMode(before);
+/// ```
+///
+/// Returns the mode of the program. It starts at `.auto`.
+pub fn getColorMode() ColorMode {
+    return color_mode.load(.monotonic);
+}
+
+/// Tells how to write colour to `file`, with the mode of the program. Use it to
+/// make a `std.Io.Terminal`.
+///
+/// ```zig
+/// const file: std.Io.File = .stdout();
+/// var out = file.writerStreaming(io, &buffer);
+/// const terminal: std.Io.Terminal = .{
+///     .writer = &out.interface,
+///     .mode = try stdx.Io.Terminal.detectMode(io, file),
+/// };
+/// ```
+///
+/// It takes the lock on stderr for a moment, to read the environment. Do not call
+/// it while you write to a locked stderr.
+///
+/// Returns the mode for `file`.
+///
+/// Errors:
+/// - `error.Canceled`: a cancel request.
+pub fn detectMode(
+    /// Asks the system about the file.
+    io: Io,
+    /// The file that gets the text.
+    file: Io.File,
+) Io.Cancelable!Io.Terminal.Mode {
+    const preference = getColorMode();
+    if (preference == .never) return .no_color;
+
+    // The first lock on stderr reads `NO_COLOR` and `CLICOLOR_FORCE`.
+    _ = std.debug.lockStderr(&.{});
+    std.debug.unlockStderr();
+    const environ: Io.Threaded.Environ.Exist =
+        if (std.Options.debug_threaded_io) |threaded| threaded.environ.exist else .{};
+    const forced = preference == .always;
+
+    return .detect(io, file, !forced and environ.NO_COLOR, forced or environ.CLICOLOR_FORCE);
+}
+
 /// The errors of `writeStyled`.
 pub const StyleError = Io.Terminal.SetColorError;
 

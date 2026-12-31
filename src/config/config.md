@@ -12,8 +12,10 @@ The settings of a program, in a `config.zon` file that a person can edit.
 
 - [`File`](config.zig) makes the functions for your own settings type:
   `writeDefault`, `load` and `expectTemplate`.
-- A chunk is a section that `stdx` owns. Now that is `stdx.log.Settings`. `File`
-  adds its text to a new file.
+- A chunk is a section that `stdx` owns: `stdx.log.Settings` and `Interface`.
+  `File` adds its text to a new file.
+- `Interface` is the `interface` section, with `color`: `.auto`, `.always` or
+  `.never`. It is at the top of a new file.
 - `override` puts the flags that the user gave on top of the settings.
 - `show` writes the settings in use.
 - `apply` gives each chunk of `stdx` to its module.
@@ -22,6 +24,8 @@ The settings of a program, in a `config.zon` file that a person can edit.
 
 ```zig
 const Settings = struct {
+    // The colour of the output.
+    interface: stdx.config.Interface = .{},
     port: u16 = 8080,
     // The section of `stdx.log`: `level` and `path`.
     log: stdx.log.Settings = .{},
@@ -40,6 +44,8 @@ const Args = struct {
     port: ?u16 = null,
     // `--log-level` changes `log.level`.
     log_level: ?std.log.Level = null,
+    // `--color` changes `interface.color`.
+    color: ?stdx.Io.Terminal.ColorMode = null,
     // Makes a new file.
     init: bool = false,
     // Shows the settings in use.
@@ -81,6 +87,8 @@ test {
   reaches each user who did not change the setting.
 - A chunk is in the module that uses it. A program can make its own: a struct
   with a `template`. `File` adds its text, and the program applies it.
+- For colour, a flag wins over `.always` or `.never` in the file. Those win over
+  `NO_COLOR` and `CLICOLOR_FORCE`. With `.auto`, those and the terminal decide.
 - A flag must be optional. The default of a flag would hide the value of the file.
 
 ## Limits

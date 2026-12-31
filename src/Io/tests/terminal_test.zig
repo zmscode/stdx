@@ -24,6 +24,20 @@ fn expectStyled(style: terminal.Style, expected: []const u8) !void {
     try testing.expectEqualStrings(expected, fixed.writer.buffered());
 }
 
+test "detectMode follows the colour mode of the program" {
+    const before = terminal.getColorMode();
+    defer terminal.setColorMode(before);
+    var tmp_dir = testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    const file = try tmp_dir.dir.createFile(testing.io, "out", .{});
+    defer file.close(testing.io);
+
+    terminal.setColorMode(.never);
+    try testing.expectEqual(.no_color, try terminal.detectMode(testing.io, file));
+    terminal.setColorMode(.always);
+    try testing.expectEqual(.escape_codes, try terminal.detectMode(testing.io, file));
+}
+
 test "writeStyled" {
     try expectStyled(.{}, "x");
     try expectStyled(.{ .bold = true }, "\x1b[0;1mx\x1b[0m");

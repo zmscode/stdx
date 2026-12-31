@@ -2,6 +2,7 @@ const std = @import("std");
 const zon = @import("../../zon/zon.zig");
 const config = @import("../config.zig");
 const log = @import("../../log/log.zig");
+const terminal = @import("../../Io/Terminal/terminal.zig");
 
 const testing = std.testing;
 
@@ -85,6 +86,28 @@ test "File adds a section for a chunk" {
     try testing.expectEqualStrings(text, App.default_text);
 }
 
+test "File puts the interface section at the top" {
+    const Both = struct { port: u16 = 80, log: log.Settings = .{}, interface: config.Interface = .{} };
+    const BothApp = config.File(Both, "// Mine.\n.{\n    // .port = 80,\n}\n");
+
+    try BothApp.expectTemplate(testing.allocator);
+    try testing.expect(std.mem.startsWith(u8, BothApp.default_text, "// Mine.\n.{\n    .interface = .{\n"));
+    const port = std.mem.indexOf(u8, BothApp.default_text, ".port").?;
+    try testing.expect(std.mem.indexOf(u8, BothApp.default_text, ".log = ").? > port);
+}
+
+test "the color flag and apply set the colour of the program" {
+    const before = terminal.getColorMode();
+    defer terminal.setColorMode(before);
+    var settings: struct { interface: config.Interface = .{} } = .{};
+    const flags: struct { color: ?terminal.ColorMode = null } = .{ .color = .never };
+
+    config.override(&settings, flags);
+    try config.apply(testing.io, .cwd(), settings);
+
+    try testing.expectEqual(.never, terminal.getColorMode());
+}
+
 test "a flag named for a section changes its field" {
     var settings: Sectioned = .{};
     const flags: struct { log_level: ?std.log.Level = null, log_path: ?[]const u8 = null } =
@@ -127,7 +150,12 @@ test "apply opens the file of the path, or tells why it cannot" {
         try testing.expectEqual(stream, log.getStream());
     } else {
         try result;
-        try tmp_dir.dir.access(testing.io, "app.log", .{});
+        try testing.expectEqual(.file, log.getStream());
+        // The file gets the record, so nothing goes to stdout.
+        log.logFn(.warn, .default, "to the file", .{});
+        var buffer: [1024]u8 = undefined;
+        const written = try tmp_dir.dir.readFile(testing.io, "app.log", &buffer);
+        try testing.expect(std.mem.indexOf(u8, written, "to the file") != null);
         try testing.expectError(error.AlreadyExporting, config.apply(testing.io, tmp_dir.dir, settings));
     }
 }

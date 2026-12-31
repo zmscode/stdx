@@ -15,6 +15,7 @@
 const std = @import("std");
 const Io = std.Io;
 const ListFile = @import("../zon/zon.zig").ListFile;
+const terminal_module = @import("../Io/Terminal/terminal.zig");
 const Time = @import("../time/Time.zig");
 const rfc3339 = @import("../time/rfc3339.zig");
 
@@ -79,6 +80,9 @@ pub const Stream = enum(u8) {
     stderr,
     /// Standard output, where the records mix with the output of the program.
     stdout,
+    /// The file of the export only. A record that the file does not get goes to
+    /// stdout.
+    file,
 };
 
 /// The section of `config.zon` for this module. Put it in your settings type, and
@@ -92,14 +96,14 @@ pub const Stream = enum(u8) {
 pub const Settings = struct {
     /// The least important level to write.
     level: std.log.Level = .info,
-    /// The file that also gets each record, or `null` for no file.
+    /// The file that gets the records, or `null` for stdout.
     path: ?[]const u8 = null,
 
     /// The lines of this section in a new config file.
     pub const template =
         \\// The least important level to log: .err, .warn, .info or .debug.
         \\// .level = .info,
-        \\// Records go to stdout. This file also gets them. null means no file.
+        \\// The file that gets the records. null sends them to stdout.
         \\// .path = null,
         \\
     ;
@@ -110,7 +114,7 @@ pub const Settings = struct {
         ExportDisabled,
     };
 
-    /// Sets the level, sends the records to stdout and opens the file of `path`.
+    /// Sets the level. Sends the records to the file of `path`, or to stdout.
     ///
     /// ```zig
     /// const settings: stdx.log.Settings = .{ .level = .warn };
@@ -138,7 +142,7 @@ pub const Settings = struct {
             try exportTo(io, dir, path);
         }
         setLevel(settings.level);
-        setStream(.stdout);
+        setStream(if (settings.path == null) .stdout else .file);
     }
 };
 
@@ -302,6 +306,9 @@ fn write(
     /// The message.
     message: []const u8,
 ) void {
+    // Before the lock, because `detectMode` takes it too.
+    const forced = forcedMode();
+
     var buffer: [256]u8 = undefined;
     const stderr = std.debug.lockStderr(&buffer);
     defer std.debug.unlockStderr();
@@ -314,13 +321,34 @@ fn write(
         .message = message,
     };
 
-    // The lock on stderr also keeps the lines of stdout whole.
+    // The lock on stderr also keeps the lines of stdout and of the file whole.
     switch (getStream()) {
-        // A failure to write to stderr has nowhere to be reported.
-        .stderr => writeLine(stderr.terminal(), .clock, entry) catch {},
-        .stdout => writeStdout(entry),
+        .stderr => {
+            var terminal = stderr.terminal();
+            if (forced) |mode| terminal.mode = mode;
+            // A failure to write to stderr has nowhere to be reported.
+            writeLine(terminal, .clock, entry) catch {};
+            _ = writeExport(entry);
+        },
+        .stdout => {
+            writeStdout(entry);
+            _ = writeExport(entry);
+        },
+        .file => if (!writeExport(entry)) writeStdout(entry),
     }
-    writeExport(entry);
+}
+
+/// Returns the terminal mode of stderr when the program selected a colour mode,
+/// or `null` to keep the one of `std`.
+fn forcedMode() ?Io.Terminal.Mode {
+    if (terminal_module.getColorMode() == .auto) return null;
+
+    const io = std.Options.debug_io;
+    const previous = io.swapCancelProtection(.blocked);
+    defer _ = io.swapCancelProtection(previous);
+
+    // Cancel protection leaves no error.
+    return terminal_module.detectMode(io, .stderr()) catch unreachable;
 }
 
 /// Writes a record to stdout. The caller holds the lock on stderr. A cancel
@@ -333,12 +361,9 @@ fn writeStdout(
     const previous = io.swapCancelProtection(.blocked);
     defer _ = io.swapCancelProtection(previous);
 
-    // `lockStderr` read `NO_COLOR` and `CLICOLOR_FORCE` into this.
-    const environ: Io.Threaded.Environ.Exist =
-        if (std.Options.debug_threaded_io) |threaded| threaded.environ.exist else .{};
     const file: Io.File = .stdout();
-    const mode = Io.Terminal.Mode.detect(io, file, environ.NO_COLOR, environ.CLICOLOR_FORCE) catch
-        .no_color;
+    // Cancel protection leaves no error.
+    const mode = terminal_module.detectMode(io, file) catch unreachable;
 
     var buffer: [256]u8 = undefined;
     // Streaming, so that a redirected file keeps what it has.
@@ -350,17 +375,23 @@ fn writeStdout(
 
 /// Writes a record to the export, if there is one. The caller holds the lock on
 /// stderr. A cancel request cannot stop the write.
+///
+/// Returns `true` when the file got the record.
 fn writeExport(
     /// The record.
     entry: Entry,
-) void {
-    const active = if (exported) |*it| it else return;
+) bool {
+    const active = if (exported) |*it| it else return false;
     const previous = active.io.swapCancelProtection(.blocked);
     defer _ = active.io.swapCancelProtection(previous);
 
     active.file.write(active.io, entry) catch {
         _ = dropped.fetchAdd(1, .monotonic);
+
+        return false;
     };
+
+    return true;
 }
 
 /// Adds each later record to a file also, in the format of `export_format`. With

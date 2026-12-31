@@ -26,6 +26,32 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const log = @import("../log/log.zig");
 const zon = @import("../zon/zon.zig");
+const terminal = @import("../Io/Terminal/terminal.zig");
+
+/// The `interface` section of `config.zon`: how the program looks to the person
+/// who runs it. Put it in your settings type, and `File` adds its text at the top
+/// of a new file.
+///
+/// ```zig
+/// const Settings = struct { interface: stdx.config.Interface = .{} };
+/// ```
+///
+/// A program cannot change these defaults. To force a value, call the function of
+/// its module after `apply`, such as `stdx.Io.Terminal.setColorMode`.
+pub const Interface = struct {
+    /// If the output has colour.
+    color: terminal.ColorMode = .auto,
+
+    /// The lines of this section in a new config file.
+    pub const template =
+        \\// Colour in the output: .auto, .always or .never.
+        \\// .color = .auto,
+        \\
+    ;
+
+    /// `File` puts this section before the settings of the program.
+    pub const at_top = true;
+};
 
 /// What `File.expectTemplate` can return.
 pub const TemplateError = zon.ParseError || zon.Document.Error || error{
@@ -174,7 +200,8 @@ fn isSame(
     return true;
 }
 
-/// Returns `text` with a section for each chunk of `T`, before the last `}`.
+/// Returns `text` with a section for each chunk of `T`. A chunk with `at_top`
+/// goes after the first `.{`, and each other one before the last `}`.
 /// Stops the build when `T` changes the default of a chunk.
 fn withChunks(
     /// The settings type.
@@ -185,7 +212,8 @@ fn withChunks(
     comptime {
         @setEvalBranchQuota(100_000);
         const info = @typeInfo(T).@"struct";
-        var sections: []const u8 = "";
+        var top: []const u8 = "";
+        var bottom: []const u8 = "";
 
         for (info.field_names, info.field_types) |name, Field| {
             if (!isChunk(Field)) continue;
@@ -195,17 +223,34 @@ fn withChunks(
                 @compileError("config: '" ++ name ++ "' changes a default of " ++ @typeName(Field));
             }
 
-            sections = sections ++ "    ." ++ name ++ " = .{\n";
-            var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, Field.template, "\n"), '\n');
-            while (lines.next()) |line| sections = sections ++ "        " ++ line ++ "\n";
-            sections = sections ++ "    },\n";
+            const section = sectionText(name, Field.template);
+            if (@hasDecl(Field, "at_top")) top = top ++ section else bottom = bottom ++ section;
         }
-        if (sections.len == 0) return text;
+        if (top.len + bottom.len == 0) return text;
 
+        const open = std.mem.find(u8, "\n" ++ text, "\n.{\n") orelse
+            @compileError("config: start the text with '.{' on its own line");
         const end = std.mem.findLast(u8, text, "\n}") orelse
             @compileError("config: end the text with '}' on its own line");
+        const body = open + ".{\n".len;
 
-        return text[0 .. end + 1] ++ sections ++ text[end + 1 ..];
+        return text[0..body] ++ top ++ text[body .. end + 1] ++ bottom ++ text[end + 1 ..];
+    }
+}
+
+/// Returns one section of a new file.
+fn sectionText(
+    /// The name of the field.
+    comptime name: []const u8,
+    /// The `template` of the chunk.
+    comptime template: []const u8,
+) []const u8 {
+    comptime {
+        var section: []const u8 = "    ." ++ name ++ " = .{\n";
+        var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, template, "\n"), '\n');
+        while (lines.next()) |line| section = section ++ "        " ++ line ++ "\n";
+
+        return section ++ "    },\n";
     }
 }
 
@@ -264,7 +309,7 @@ fn expectShown(
     }
 }
 
-/// Gives each chunk of `stdx` to its module. Now that is `stdx.log.Settings`.
+/// Gives each chunk of `stdx` to its module: `stdx.log.Settings` and `Interface`.
 ///
 /// ```zig
 /// try stdx.config.apply(io, .cwd(), parsed.value);
@@ -273,7 +318,8 @@ fn expectShown(
 ///
 /// It finds a chunk by its type, not its name. A type with no chunk of `stdx`, or
 /// with two of one type, stops the build. For the effects, see
-/// `stdx.log.Settings.apply`.
+/// `stdx.log.Settings.apply` and `stdx.Io.Terminal.setColorMode`. An error
+/// changes nothing.
 ///
 /// Errors: see `stdx.log.Settings.ApplyError`.
 pub fn apply(
@@ -284,18 +330,37 @@ pub fn apply(
     /// The settings struct.
     settings: anytype,
 ) log.Settings.ApplyError!void {
-    const info = @typeInfo(@TypeOf(settings)).@"struct";
-    const log_name = comptime name: {
+    const log_name = comptime chunkName(@TypeOf(settings), log.Settings);
+    const interface_name = comptime chunkName(@TypeOf(settings), Interface);
+    if (log_name == null and interface_name == null) {
+        @compileError("config: there is no chunk to apply");
+    }
+
+    // The log first, because only it can fail.
+    if (log_name) |name| try @field(settings, name).apply(io, dir);
+    if (interface_name) |name| terminal.setColorMode(@field(settings, name).color);
+}
+
+/// Returns the name of the field of `T` with the type `Chunk`, or `null`. Stops
+/// the build when there are two.
+fn chunkName(
+    /// The settings type.
+    comptime T: type,
+    /// The type of a chunk.
+    comptime Chunk: type,
+) ?[]const u8 {
+    comptime {
+        const info = @typeInfo(T).@"struct";
         var found: ?[]const u8 = null;
+
         for (info.field_names, info.field_types) |name, Field| {
-            if (Field != log.Settings) continue;
-            if (found != null) @compileError("config: there are two stdx.log.Settings");
+            if (Field != Chunk) continue;
+            if (found != null) @compileError("config: there are two " ++ @typeName(Chunk));
             found = name;
         }
-        break :name found orelse @compileError("config: there is no chunk to apply");
-    };
 
-    try @field(settings, log_name).apply(io, dir);
+        return found;
+    }
 }
 
 /// Puts the flags that the user gave on top of the settings.
@@ -307,8 +372,8 @@ pub fn apply(
 /// ```
 ///
 /// A flag changes the setting of the same name when its value is not null. A flag
-/// `<section>_<field>` changes that field of that section. Other flags have no
-/// effect here. A flag for a setting must be optional, or the build stops: a
+/// `<section>_<field>` changes that field of that section. The flag `color` also
+/// changes the colour of an `Interface`. Other flags have no effect here. A flag for a setting must be optional, or the build stops: a
 /// default would hide the value of the file. A name that fits two settings also
 /// stops the build. Strings are not copied, so the flags must live as long as the
 /// settings.
@@ -363,7 +428,9 @@ fn targetOf(
             if (@typeInfo(Section) != .@"struct") continue;
 
             for (@typeInfo(Section).@"struct".field_names) |field| {
-                if (!std.mem.eql(u8, name, section ++ "_" ++ field)) continue;
+                const is_color = Section == Interface and std.mem.eql(u8, name, "color") and
+                    std.mem.eql(u8, field, "color");
+                if (!is_color and !std.mem.eql(u8, name, section ++ "_" ++ field)) continue;
                 if (found != null) @compileError("config: the flag '" ++ name ++ "' fits two settings");
                 found = .{ .section = section, .field = field };
             }
