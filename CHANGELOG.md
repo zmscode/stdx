@@ -105,6 +105,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Removed
 
+- The notes files of `stdx.log`, `stdx.mem`, `stdx.shell`, `stdx.sort` and
+  `stdx.testing`.
 - `stdx.config.Config` has no `assignment_separator`. Set it in
   `stdx.flags.Options`.
 - `stdx.fmt.eql` and `stdx.fmt.findScalar`. Use `std.mem`.

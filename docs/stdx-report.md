@@ -23,7 +23,7 @@ Take ideas and small files, not modules. "Two real users" is more important than
 | 3     | `testing.expectFile` (snapshot test)              | zig-patterns            | Write our own                 |
 | 4     | `time`: RFC 3339 text and a civil `Date`          | baskingspot             | Copy one file, then change it |
 | 5     | A log rate limiter                                | baskingspot             | Copy one file, then change it |
-| 6     | `mem.lines`                                       | our `mem.md`            | Write our own                 |
+| 6     | `mem.lines`                                       | our `mem` notes               | Write our own                 |
 
 ## Do now
 
@@ -109,7 +109,7 @@ This is not a token bucket. For request limits, see `07-algorithms/11-rate-limit
 
 ### 6. `mem.lines`
 
-This is already first in [mem.md](src/mem/mem.md). Files in `gui`, `rakali` and `phozphor` split on `\n` by hand.
+`stdx.mem.lines` now does this. Files in `gui`, `rakali` and `phozphor` split on `\n` by hand.
 Some of them can need only `splitScalar`. Check them first.
 
 ## Take when a project needs it

@@ -1,4 +1,4 @@
-//! Tests on random inputs that make a failed input shorter. See testing.md.
+//! Tests on random inputs that make a failed input shorter.
 //!
 //! Each decision that `Gen` makes is one integer, a choice. The list of choices
 //! is the run. A replay of the list repeats the run, and `shrink` edits the list.

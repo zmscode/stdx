@@ -1,4 +1,4 @@
-//! Selection of the n-th smallest item, which `std.sort` does not have. See sort.md.
+//! Selection of the n-th smallest item, which `std.sort` does not have.
 //!
 //! Adapted from baskingspot/stdx. See THIRD_PARTY.md.
 

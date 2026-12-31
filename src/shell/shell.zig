@@ -1,4 +1,4 @@
-//! Shell words from any bytes, for a program that writes shell text. See shell.md.
+//! Shell words from any bytes, for a program that writes shell text.
 //!
 //! Adapted from baskingspot/stdx. The `.bash` and `.fish` byte classes are those
 //! of direnv. See THIRD_PARTY.md.

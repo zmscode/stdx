@@ -1,4 +1,4 @@
-//! Test helpers that `std.testing` does not have. See testing.md.
+//! Test helpers that `std.testing` does not have.
 //!
 //! Call these from a test only: they use `std.testing.allocator`.
 
