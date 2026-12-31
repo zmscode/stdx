@@ -70,7 +70,9 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
     - "Example": one realistic task in a `zig` code block, with comments
     - "Design": why the module is as it is
     - "Limits": what the module does not do
-4. Use a `##` heading for each item after the first. Use only headings,
+4. Use a `##` heading for each item after the first. In "What is in it", a `###`
+   heading and its list make one card on the page. The card shows the names, and
+   each name has its line as a tooltip. Use only headings,
    paragraphs, lists, links, inline code and code blocks. `src/math/math.md` is
    the model.
 5. In the `//!` comment of the root file, give the first line of the overview and

@@ -69,6 +69,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- The overview of `stdx.math` groups its names, so the docs pages of `toolsx` show
+  them as cards.
 - `AGENTS.md` tells agents to commit after each change, and to move `main`.
 - `stdx.math.isPrime` uses the Baillie-PSW test, which is about 25 times as fast
   for a large prime. Its results are the same.

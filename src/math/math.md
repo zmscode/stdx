@@ -13,7 +13,7 @@ Use it when `std.math` is not enough:
 
 ## What is in it
 
-Measurements and streams of data:
+### Measurements
 
 - `Summary`: count, smallest, largest, mean and spread.
 - `Histogram`: percentiles, such as the p99 of a latency.
@@ -22,7 +22,7 @@ Measurements and streams of data:
 - `HyperLogLog` and `CountMin`: approximate counts in a small memory.
 - `LinearFit`: the line through a set of points.
 
-Calculations:
+### Calculations
 
 - `mulDiv`, `powMod`, `inverseMod`, `isPrime`: whole numbers without overflow.
 - `select`, `prefixSums`, `Fenwick`, `reduce`: ranks, sums of ranges and indexes.
@@ -31,7 +31,7 @@ Calculations:
 - `inverseLerp`, `remap`, `smoothstep`: change one range into another.
 - `mortonEncode2` and its family: one index for a point in a grid.
 
-Graphics:
+### Graphics
 
 - `Matrix`, `Quaternion`, `dot`, `cross`, `length`, `normalize`: vectors and turns.
 - `Geometry`: points, sizes and rectangles.
