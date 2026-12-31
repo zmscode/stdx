@@ -106,11 +106,9 @@
 
 ### `stdx.mem`
 
-- [ ] add capability similar to this: [fastmem](https://github.com/baskingspot/fastmem) (and enforce it in `AGENTS.md`)
 - [ ] (?) potentially add an `Owned(T)`/`Borrowed(T)` type system
     - [ ] design an API around the use of this system
     - [ ] maybe a `BorrowedMutable(T)` type also
-- [ ] (?) investigate a handle system over the use of raw pointers
 
 ### `stdx.fmt`
 
@@ -192,6 +190,14 @@
 - [x] (?) handle mouse interactivity
     - from: `stdx.Io.Terminal`
     - done: 2027-01-01 10:03 +1100, commit `85e458f2`
+- [x] add capability similar to this: [fastmem](https://github.com/baskingspot/fastmem)
+    - from: `stdx.mem`
+    - our own `copy`, `move` and `set`. `AGENTS.md` does not require them
+    - done: 2027-01-01 10:28 +1100, commit `b73f738f`
+- [x] (?) investigate a handle system over the use of raw pointers
+    - from: `stdx.mem`
+    - the result is `stdx.mem.SlotMap`
+    - done: 2027-01-01 10:28 +1100, commit `b73f738f`
 
 ## rejected
 
