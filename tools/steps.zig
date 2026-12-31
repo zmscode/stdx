@@ -113,6 +113,9 @@ pub fn addDocs(b: *std.Build, stdx: *std.Build.Dependency, options: DocsOptions)
 
     const run = b.addRunArtifact(b.addExecutable(.{ .name = "docs", .root_module = module }));
     run.addPrefixedDirectoryArg("--dir=", object.getEmittedDocs());
+    if (options.module.root_source_file) |root| {
+        run.addPrefixedDirectoryArg("--source=", root.dirname());
+    }
     run.addPassthruArgs();
     // The server runs until Ctrl-C, so its output cannot wait for the end.
     run.stdio = .inherit;

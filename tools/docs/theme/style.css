@@ -265,6 +265,65 @@
 	font-size: 0.9em;
 }
 
+/* A function page: the signature, then its parameters, then the text. */
+:root section:has(> #fnProto:not(.hidden)) {
+	display: flex;
+	flex-direction: column;
+}
+:root section:has(> #fnProto:not(.hidden)) > :is(#status, #hdrName, #fnProto) {
+	order: -2;
+}
+:root section:has(> #fnProto:not(.hidden)) > #sectParams {
+	order: -1;
+}
+
+/* One row for each parameter: its type, then what it is. */
+:root #sectParams h2 {
+	margin-top: 1em;
+}
+:root #listParams {
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	overflow: hidden;
+}
+:root #listParams > div {
+	display: grid;
+	grid-template-columns: minmax(0, 20em) minmax(0, 1fr);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+}
+:root #listParams > div + div {
+	border-top: 1px solid var(--line);
+}
+:root #listParams pre {
+	border: 0;
+	border-radius: 0;
+	padding: 0.45em 0.8em;
+	white-space: pre-wrap;
+}
+:root #listParams .fieldDocs {
+	border: 0;
+	border-radius: 0;
+	padding: 0.3em 0.9em;
+	font-size: 0.93em;
+}
+:root #listParams .fieldDocs p {
+	margin: 0;
+}
+:root #sectFnErrors.empty {
+	display: none;
+}
+:root #sectFnErrors.described :is(#tableFnErrors, #fnErrorsAnyError) {
+	display: none;
+}
+
+/* The overview of a module takes the place of its short comment. */
+:root section.has-overview > #tldDocs {
+	display: none;
+}
+
 /* The source of a page, which opens on a click. */
 :root #sectSource h2 {
 	cursor: pointer;

@@ -1,0 +1,75 @@
+# stdx.math
+
+Calculations, statistics, matrices and geometry that `std` does not have.
+
+## When to use it
+
+Use it when `std.math` is not enough:
+
+- You measure something and want percentiles, not only an average.
+- A multiplication can overflow before you divide.
+- You add many floats and the small ones must not get lost.
+- You move, rotate or place things on a screen.
+
+## What is in it
+
+Measurements and streams of data:
+
+- `Summary`: count, smallest, largest, mean and spread.
+- `Histogram`: percentiles, such as the p99 of a latency.
+- `MovingAverage` and `RateCounter`: the current level and the current rate.
+- `SlidingExtreme`, `Reservoir`, `TopK`: the last values, a sample, the most frequent.
+- `HyperLogLog` and `CountMin`: approximate counts in a small memory.
+- `LinearFit`: the line through a set of points.
+
+Calculations:
+
+- `mulDiv`, `powMod`, `inverseMod`, `isPrime`: whole numbers without overflow.
+- `select`, `prefixSums`, `Fenwick`, `reduce`: ranks, sums of ranges and indexes.
+- `Fixed` and `CompensatedSum`: exact steps and more precise sums.
+- `bisect`, `newton`, `integrate`, `fft`: numerical methods.
+- `inverseLerp`, `remap`, `smoothstep`: change one range into another.
+- `mortonEncode2` and its family: one index for a point in a grid.
+
+Graphics:
+
+- `Matrix`, `Quaternion`, `dot`, `cross`, `length`, `normalize`: vectors and turns.
+- `Geometry`: points, sizes and rectangles.
+
+## Example
+
+A server records how long each request takes, then reports on them.
+
+```zig
+// A histogram uses a fixed memory, however many values it gets.
+var latency: stdx.math.Histogram(5) = .{};
+var summary: stdx.math.Summary = .{};
+
+// Times in milliseconds. One request is much slower than the others.
+for ([_]u64{ 12, 11, 13, 12, 250 }) |time| {
+    latency.add(time);
+    summary.add(@floatFromInt(time));
+}
+
+// The mean hides the slow request in a number that no request had.
+const mean = summary.mean; // 59.6
+
+// The median shows the usual case, and p99 shows the worst one.
+const usual = latency.percentile(50).?; // 12
+const worst = latency.percentile(99).?; // 250, at most 1 part in 32 too high
+
+// Progress in percent: 3 of 4 reports are ready.
+const percent = try stdx.math.mulDiv(u64, 3, 100, 4, .down); // 75
+```
+
+## Design
+
+No function allocates, and no type has a lock. Each type has a size that the
+compiler knows, so it can live in a global or on the stack. With many threads,
+give each thread its own value and merge them at the end.
+
+## Limits
+
+- For `clamp`, `lerp`, `sqrt` and sorting, use `std`.
+- Matrices have a fixed size. For large matrices, use a linear algebra library.
+- There is no span timer for tracing. It can fit `stdx.time` better.

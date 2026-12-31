@@ -53,6 +53,7 @@ fn addDocs(b: *std.Build, options: *std.Build.Step.Options, module: *std.Build.M
 
     const server = b.addRunArtifact(b.addExecutable(.{ .name = "docs", .root_module = server_module }));
     server.addPrefixedDirectoryArg("--dir=", object.getEmittedDocs());
+    server.addPrefixedDirectoryArg("--source=", b.path("src"));
     server.addPassthruArgs();
     // The server runs until Ctrl-C, so its output cannot wait for the end.
     server.stdio = .inherit;

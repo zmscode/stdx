@@ -129,7 +129,9 @@ function moduleItem({ name, href }) {
 	const about = el("span", { className: "about", textContent: found ? summaryOf(found.index) : "" });
 	const item = el("details", { className: "module" }, el("summary", {}, link, about));
 	if (found) {
-		publicNames.set(zigText(zig().decl_fqn(found.index)), href.slice(1));
+		const file = zigText(zig().decl_fqn(found.index));
+		publicNames.set(file, href.slice(1));
+		overviews.set(href.slice(1), file.split(".")[1]);
 		item.append(...memberGroups(membersOf(found), href.slice(1)));
 	}
 	return el("li", {}, item);
@@ -227,7 +229,7 @@ function highlight(block) {
 // Code with no colour has no child elements. A link or a coloured block has some.
 // Inline code gets colour too. A `bash` block is not Zig.
 function highlightDocs() {
-	const areas = "#tldDocs, .fieldDocs, #listFns, #listFnErrors, #listParams, #listFields";
+	const areas = "#tldDocs, #errorCauses, .fieldDocs, #listFns, #listFnErrors, #listParams, #listFields";
 	for (const code of document.querySelectorAll(`:is(${areas}) code`)) {
 		if (done.has(code) || code.firstElementChild || /language-(?!zig)/.test(code.className))
 			continue;
@@ -237,6 +239,107 @@ function highlightDocs() {
 }
 // A block with no token stays plain text, so remember it, or the observer loops.
 const done = new WeakSet();
+
+// Zig lists the names of the errors, and the doc comment tells their causes. This
+// moves that list of the comment to the "Errors" part, so it shows one time.
+function moveErrors(causes) {
+	const section = document.getElementById("sectFnErrors");
+	if (causes.dataset.page !== location.hash) {
+		causes.replaceChildren();
+		causes.dataset.page = location.hash;
+		section.classList.remove("described", "empty");
+	}
+	const title = [...document.querySelectorAll("#tldDocs > p")].find(
+		(p) => p.textContent.trim() === "Errors:",
+	);
+	const list = title?.nextElementSibling;
+	if (list?.tagName === "UL") {
+		causes.replaceChildren(list);
+		title.remove();
+		section.classList.remove("hidden");
+	}
+	const names = [...document.querySelectorAll("#listFnErrors dt")];
+	const anyError = !document.getElementById("fnErrorsAnyError").classList.contains("hidden");
+	// Keep the names of Zig if the comment leaves one out.
+	const all = names.every((name) => causes.textContent.includes(name.textContent.trim()));
+	section.classList.toggle("described", causes.childElementCount > 0 && all);
+	// Zig shows the part for some functions that return no error.
+	section.classList.toggle("empty", causes.childElementCount === 0 && !names.length && !anyError);
+}
+
+// The overview of a module is a Markdown file beside its sources. This shows it
+// in place of the short comment of the root file.
+const overviews = new Map(); // public name of a module -> its directory
+const texts = new Map(); // directory -> promise of the text, or null
+
+async function showOverview() {
+	const box = document.getElementById("overview");
+	const section = box.parentElement;
+	const page = publicName(location.hash.slice(1));
+	const directory = overviews.get(page);
+	if (directory && !texts.has(directory)) {
+		const get = fetch(`/overview/${directory}.md`);
+		texts.set(directory, get.then((answer) => (answer.ok ? answer.text() : null)));
+	}
+	const text = directory ? await texts.get(directory) : null;
+	// The reader can go to a different page during the wait.
+	if (publicName(location.hash.slice(1)) !== page) return;
+	section.classList.toggle("has-overview", Boolean(text));
+	box.replaceChildren(...(text ? markdown(text, page) : []));
+}
+
+// The inline parts of a line. A name of the module becomes a link to it.
+function inline(line, module) {
+	return line.split(/(`[^`]+`|\[[^\]]+\]\((?:#|https?:)[^)\s]*\))/).map((part) => {
+		const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+		if (link) return el("a", { href: link[2], textContent: link[1] });
+		if (part.length < 3 || !part.startsWith("`")) return part;
+		const code = el("code", {});
+		const name = part.slice(1, -1);
+		if (/^\w+$/.test(name) && resolve(`${module}.${name}`)) {
+			code.append(el("a", { href: `#${module}.${name}`, textContent: name }));
+		} else {
+			code.textContent = name;
+		}
+		return code;
+	});
+}
+
+// The Markdown that an overview uses: headings, paragraphs, lists and code blocks.
+function markdown(text, module) {
+	const blocks = [];
+	const lines = text.split("\n");
+	const starts = /^(```|#{1,3} |- |$)/;
+	for (let at = 0; at < lines.length; at += 1) {
+		const line = lines[at];
+		const heading = line.match(/^(#{1,3}) (.*)/);
+		if (line.startsWith("```")) {
+			const code = [];
+			while (++at < lines.length && !lines[at].startsWith("```")) code.push(lines[at]);
+			const block = el("code", { textContent: code.join("\n") });
+			if (line === "```zig") highlight(block);
+			blocks.push(el("pre", {}, block));
+		} else if (heading) {
+			// The page has its title already, so the first level is not shown.
+			if (heading[1].length > 1) {
+				blocks.push(el(`h${heading[1].length}`, {}, ...inline(heading[2], module)));
+			}
+		} else if (line.startsWith("- ")) {
+			const items = [line.slice(2)];
+			while (/^(- |  )/.test(lines[at + 1] ?? "")) {
+				const next = lines[++at];
+				if (next.startsWith("- ")) items.push(next.slice(2));
+				else items[items.length - 1] += ` ${next.trim()}`;
+			}
+			blocks.push(el("ul", {}, ...items.map((item) => el("li", {}, ...inline(item, module)))));
+		} else if (line !== "") {
+			const words = [line];
+			while (at + 1 < lines.length && !starts.test(lines[at + 1])) words.push(lines[++at]);
+			blocks.push(el("p", {}, ...inline(words.join(" "), module)));
+		}
+	}
+	return blocks;
+}
 
 function themePicker() {
 	const picker = el(
@@ -292,7 +395,7 @@ const sidebar = el(
 	el(
 		"header",
 		{},
-		el("a", { className: "home", href: "#", textContent: "API docs" }),
+		el("a", { className: "home", href: "#", textContent: "docs" }),
 		themePicker(),
 	),
 	document.getElementById("search"),
@@ -304,6 +407,14 @@ new MutationObserver(highlightDocs).observe(document.querySelector("section"), {
 	childList: true,
 	subtree: true,
 });
+const causes = el("div", { id: "errorCauses" });
+document.querySelector("#sectFnErrors > h2").after(causes);
+new MutationObserver(() => moveErrors(causes)).observe(document.querySelector("section"), {
+	childList: true,
+	subtree: true,
+});
+document.getElementById("tldDocs").before(el("div", { id: "overview" }));
+addEventListener("hashchange", showOverview);
 const heading = document.querySelector("#hdrName > span");
 // Zig writes the heading again after each change of page.
 new MutationObserver(() => nameHeading(heading)).observe(heading, {
@@ -322,6 +433,10 @@ const shown = new Promise((done) => {
 });
 Promise.all([modules(), shown]).then(([found]) => {
 	list.append(...found.map(moduleItem));
+	// The title has the name of the package, such as `stdx.docs`.
+	const name = found[0]?.href.slice(1).split(".")[0];
+	if (name) document.querySelector("#sidebar .home").textContent = `${name}.docs`;
 	markActive(list);
+	showOverview();
 	nameHeading(document.querySelector("#hdrName > span"));
 });

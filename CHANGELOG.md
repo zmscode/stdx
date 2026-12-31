@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- In the docs pages: the overview of a module, from `<module>.md` beside its
+  root file. `src/math/math.md` is the first one.
 - `stdx.math`:
     - Statistics: `Summary`, `Histogram`, `MovingAverage`, `RateCounter`,
       `SlidingExtreme`, `Reservoir`, `TopK`, `HyperLogLog`, `CountMin` and
@@ -56,6 +58,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- The usage examples of `stdx.math` show realistic tasks, with comments.
+- The docs pages show the causes of the errors of a function under "Errors", and
+  the parameters directly below the signature. The title is `stdx.docs`.
+- The style guide asks for an overview file for each module.
 - `stdx.flags` refuses `+` and `_` in an integer value.
 - `stdx.zon.Document` refuses `+` and `_` in a list index.
 - Each tool has its own directory in `tools/`.

@@ -61,11 +61,20 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
 
 1. Start each file with a `//!` comment.
 2. In the first line, tell what the file is for. Use one sentence.
-3. In the root file of a module, also give these items:
-    - the problem that the module solves
-    - the main declarations, and when to use each one
-    - a short example in a `zig` code block
-    - the limits, and what the module does not do
+3. Give each module an overview in `<module>.md`, beside its root file
+   (`src/math/math.md`). `zig build docs` shows it when a reader selects the
+   module. Give these items, in this order:
+    - what the module is for, after the `# stdx.<module>` title
+    - "When to use it": the problems that the module solves
+    - "What is in it": each main declaration, and when to use it
+    - "Example": one realistic task in a `zig` code block, with comments
+    - "Design": why the module is as it is
+    - "Limits": what the module does not do
+4. Use a `##` heading for each item after the first. Use only headings,
+   paragraphs, lists, links, inline code and code blocks. `src/math/math.md` is
+   the model.
+5. In the `//!` comment of the root file, give the first line of the overview and
+   the name of the `.md` file.
 
 ### Declarations
 
@@ -110,7 +119,8 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
 3. Do not put an example test in a source file. The compiler does not check a code
    block, so read it again when the type changes.
 4. Test each public function in the `_test.zig` file.
-5. Show the usual use first. Keep each example short.
+5. Show the usual use first. Give the example a realistic task.
+6. Explain the example with comments: the problem, each step and the result.
 
 This is the pattern:
 
@@ -148,11 +158,9 @@ pub fn clampIndex(
 
 ### Design notes
 
-Each file describes itself. Do not add an `.md` file for a module.
-
-Put design decisions in the `//!` comment of the file that they apply to: why,
-what you rejected and what you measured. Some older modules still have an `.md`
-file. Move its content into the source when you document that module.
+Put the design decisions of a module in the "Design" part of its overview: why,
+what you rejected and what you measured. Put a decision about one declaration in
+its `///` comment. Do not copy the API list of the doc comments into other files.
 
 To read the pages, run `zig build docs`. It builds them, serves them on this
 computer and opens them.

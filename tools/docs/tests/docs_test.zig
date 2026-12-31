@@ -21,6 +21,15 @@ test "route finds the files of the theme" {
     try testing.expectEqual(null, docs.route("/fonts/OFL-mono.txt"));
 }
 
+test "overviewName accepts only the name of a module" {
+    try testing.expectEqualStrings("math", docs.overviewName("/overview/math.md").?);
+    const refused = [_][]const u8{
+        "/overview/.md",      "/overview/../build.md", "/overview/a/b.md",
+        "/overview/math.zig", "/math.md",
+    };
+    for (refused) |target| try testing.expectEqual(null, docs.overviewName(target));
+}
+
 test "withTheme adds the theme at the end of the head" {
     const page = try docs.withTheme(testing.allocator, "<head><title>a</title></head><body>");
     defer testing.allocator.free(page);

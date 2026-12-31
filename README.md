@@ -14,7 +14,7 @@ API can change.
 | `stdx.flags` | Command line flags and commands from a type, with `--help` | [flags.md](src/flags/flags.md) |
 | `stdx.fmt` | Strict parsing of integers, floats, booleans, durations and byte sizes | [fmt.zig](src/fmt/fmt.zig) |
 | `stdx.log` | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/log.md) |
-| `stdx.math` | Statistics, calculations, small matrices and quaternions | [math.zig](src/math/math.zig) |
+| `stdx.math` | Statistics, calculations, small matrices and quaternions | [math.md](src/math/math.md) |
 | `stdx.mem` | A line iterator, a whole word search, a last non-zero byte search and byte sizes | [mem.md](src/mem/mem.md) |
 | `stdx.shell` | Quote any bytes as one word for a shell | [shell.md](src/shell/shell.md) |
 | `stdx.simd` | Sum, dot product and byte search with SIMD | [simd.zig](src/simd/simd.zig) |

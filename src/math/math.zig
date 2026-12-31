@@ -1,27 +1,6 @@
 //! Calculations, statistics, matrices and geometry that `std` does not have.
 //!
-//! Use it for work that needs more than `std.math`. Examples are percentiles of
-//! a latency, a sum that loses less precision and a rectangle on a screen.
-//!
-//! The main declarations:
-//! - Statistics: `Summary` and `Histogram` for measurements. `RateCounter`,
-//!   `TopK`, `HyperLogLog` and `CountMin` for streams.
-//! - Calculations: `mulDiv`, `select`, `Fenwick`, `Fixed`, `isPrime`, `fft`.
-//! - Graphics: `Matrix`, `Quaternion` and `Geometry`.
-//!
-//! ```zig
-//! var latency: stdx.math.Histogram(5) = .{};
-//! latency.add(1200); // nanoseconds
-//! const p99 = latency.percentile(99);
-//!
-//! const percent = try stdx.math.mulDiv(u64, done, 100, total, .down);
-//! ```
-//!
-//! Limits:
-//! - No function allocates, and no type has a lock. With many threads, give each
-//!   thread its own value and then merge them.
-//! - For `clamp`, `lerp`, `sqrt` and sorting, use `std`.
-//! - There is no span timer for tracing. It can fit `stdx.time` better.
+//! The overview of the module is in `math.md`, beside this file.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -95,8 +74,15 @@ pub const DivisionError = error{
 /// - `error.Overflow`: the result does not fit in `T`.
 ///
 /// ```zig
-/// _ = try stdx.math.mulDiv(u64, 100, 1, 3, .down); // 33
-/// _ = try stdx.math.mulDiv(u64, 100, 1, 3, .up); // 34
+/// // A download has 3 of 7 gigabytes. What percent is that?
+/// const gigabyte = 1 << 30;
+/// const done: u64 = 3 * gigabyte;
+/// const total: u64 = 7 * gigabyte;
+/// // `done * 100 / total` can overflow for large counts. `mulDiv` cannot.
+/// const percent = try stdx.math.mulDiv(u64, done, 100, total, .down);
+/// std.debug.assert(percent == 42); // 42.857, rounded down
+/// // The last argument selects the rounding.
+/// std.debug.assert(try stdx.math.mulDiv(u64, done, 100, total, .nearest) == 43);
 /// ```
 pub fn mulDiv(
     /// An unsigned whole number type.
@@ -164,9 +150,14 @@ pub fn select(
 /// - `error.Overflow`: a sum of whole numbers does not fit in `T`.
 ///
 /// ```zig
-/// var sums: [4]u32 = undefined;
-/// try stdx.math.prefixSums(u32, &.{ 5, 1, 4 }, &sums);
-/// const result = sums[3] - sums[1]; // 5
+/// // Sales for each day. You want the total of many ranges of days.
+/// const sales = [_]u32{ 5, 2, 8, 1 };
+/// // `sums` has one item more than the values. `sums[0]` is 0.
+/// var sums: [sales.len + 1]u32 = undefined;
+/// try stdx.math.prefixSums(u32, &sales, &sums);
+/// std.debug.assert(sums[4] == 16);
+/// // The total of day 1 and day 2 is one subtraction.
+/// std.debug.assert(sums[3] - sums[1] == 10);
 /// ```
 pub fn prefixSums(
     /// A whole number or float type.
@@ -304,8 +295,11 @@ pub fn Fenwick(
 /// Returns a number from 0 to `len - 1`, or 0 when `len` is 0.
 ///
 /// ```zig
-/// const hash = std.hash.Wyhash.hash(0, "user-42");
-/// const result = stdx.math.reduce(hash, 16) < 16; // true
+/// // Select 1 of 3 workers for a hash, without the slow `%` operator.
+/// const hash: u64 = 0xC000_0000_0000_0000; // 3/4 of the largest u64
+/// // The result is the hash, scaled to the range 0 to 2.
+/// const worker = stdx.math.reduce(hash, 3);
+/// std.debug.assert(worker == 2);
 /// ```
 pub fn reduce(
     /// A hash value, as from `std.hash.Wyhash`.
@@ -382,7 +376,11 @@ pub fn CompensatedSum(
 /// or above 1.
 ///
 /// ```zig
-/// const result = stdx.math.inverseLerp(f32, 0, 8, 2); // 0.25
+/// // A slider goes from 20 to 30 degrees. Where is 25 on it?
+/// const position = stdx.math.inverseLerp(f32, 20, 30, 25);
+/// std.debug.assert(position == 0.5); // 0 is the start, 1 is the end
+/// // A value outside the range gives a result outside 0 to 1.
+/// std.debug.assert(stdx.math.inverseLerp(f32, 20, 30, 40) == 2);
 /// ```
 pub fn inverseLerp(
     /// A float type.
@@ -405,8 +403,11 @@ pub fn inverseLerp(
 /// `from`. It does not limit the result to the range.
 ///
 /// ```zig
-/// // A sensor value from 0 to 1023 as volts from 0 to 5.
-/// const result = stdx.math.remap(f64, 511.5, .{ 0, 1023 }, .{ 0, 5 }); // about 2.5
+/// // Change a sensor reading from 0..1023 into a voltage from 0..5.
+/// const reading: f64 = 511.5;
+/// // The ranges are pairs of start and end.
+/// const volts = stdx.math.remap(f64, reading, .{ 0, 1023 }, .{ 0, 5 });
+/// std.debug.assert(volts == 2.5);
 /// ```
 pub fn remap(
     /// A float type.
@@ -426,8 +427,12 @@ pub fn remap(
 /// Returns 0 up to `start`, 1 from `end`, and a smooth curve between them.
 ///
 /// ```zig
-/// _ = stdx.math.smoothstep(f32, 0, 10, 5); // 0.5
-/// _ = stdx.math.smoothstep(f32, 0, 10, 99); // 1
+/// // Fade a menu in between second 1 and second 3, with a soft start and end.
+/// const half = stdx.math.smoothstep(f32, 1, 3, 2);
+/// std.debug.assert(half == 0.5); // the middle of the time
+/// // Before the start it is 0, and after the end it is 1.
+/// std.debug.assert(stdx.math.smoothstep(f32, 1, 3, 0) == 0);
+/// std.debug.assert(stdx.math.smoothstep(f32, 1, 3, 9) == 1);
 /// ```
 pub fn smoothstep(
     /// A float type.
@@ -620,7 +625,10 @@ pub fn Fixed(
 /// Returns `base` to the power of `exponent`, modulo `modulus`. It cannot overflow.
 ///
 /// ```zig
-/// const result = stdx.math.powMod(4, 13, 497); // 445
+/// // The last three digits of 7 to the power of 100.
+/// // The full number does not fit in any integer type, so reduce at each step.
+/// const digits = stdx.math.powMod(7, 100, 1000);
+/// std.debug.assert(digits == 1);
 /// ```
 pub fn powMod(
     /// The number to multiply.
@@ -653,8 +661,12 @@ fn mulMod(a: u64, b: u64, modulus: u64) u64 {
 /// factor.
 ///
 /// ```zig
-/// _ = stdx.math.inverseMod(3, 7).?; // 5 // 3 * 5 = 15 = 1 (mod 7)
-/// _ = stdx.math.inverseMod(2, 4); // null
+/// // Modular arithmetic has no `/`. To divide by 3 modulo 11, multiply by the
+/// // inverse of 3: the number that gives 1 when you multiply it by 3.
+/// const inverse = stdx.math.inverseMod(3, 11).?;
+/// std.debug.assert(inverse == 4); // 3 * 4 = 12, and 12 mod 11 is 1
+/// // There is no inverse when the two numbers share a factor.
+/// std.debug.assert(stdx.math.inverseMod(6, 9) == null);
 /// ```
 pub fn inverseMod(
     /// The number to invert.
@@ -687,8 +699,10 @@ pub fn inverseMod(
 /// Returns `true` for a prime number, and `false` for 0, 1 and all other numbers.
 ///
 /// ```zig
-/// _ = stdx.math.isPrime(97); // true
-/// _ = stdx.math.isPrime(91); // false
+/// // Find the first prime that is at least 1000, for a hash table size.
+/// var size: u64 = 1000;
+/// while (!stdx.math.isPrime(size)) size += 1;
+/// std.debug.assert(size == 1009);
 /// ```
 pub fn isPrime(
     /// The number to test.
@@ -727,7 +741,11 @@ fn isStrongProbablePrime(value: u64, base: u64, odd: u64, twos: u6) bool {
 /// Returns the code. `x` has the lowest bit.
 ///
 /// ```zig
-/// const result = stdx.math.mortonEncode2(0b10, 0b01); // 0b0110
+/// // Give each cell of a 2D grid one index. Cells that are near each other in the
+/// // grid mostly have indexes that are near each other, which helps the cache.
+/// const index = stdx.math.mortonEncode2(3, 5); // x, y
+/// // The bits of x and y take turns: x = 011, y = 101.
+/// std.debug.assert(index == 0b100111);
 /// ```
 pub fn mortonEncode2(
     /// The first coordinate.
@@ -741,7 +759,10 @@ pub fn mortonEncode2(
 /// Reverses `mortonEncode2`. Returns `x` and `y`, in that order.
 ///
 /// ```zig
-/// const result = stdx.math.mortonDecode2(0b0110); // [2]u32{ 2, 1 }
+/// // Get the cell back from its index.
+/// const index = stdx.math.mortonEncode2(3, 5);
+/// const cell = stdx.math.mortonDecode2(index);
+/// std.debug.assert(cell[0] == 3 and cell[1] == 5); // x, then y
 /// ```
 pub fn mortonDecode2(
     /// A code from `mortonEncode2`.
@@ -753,7 +774,10 @@ pub fn mortonDecode2(
 /// Mixes the bits of three coordinates into one number. Returns the code.
 ///
 /// ```zig
-/// const result = stdx.math.mortonEncode3(1, 1, 1); // 0b111
+/// // Give each cell of a 3D grid, such as a block of voxels, one index.
+/// const index = stdx.math.mortonEncode3(1, 0, 1); // x, y, z
+/// // One bit for each axis, with x in the lowest place.
+/// std.debug.assert(index == 0b101);
 /// ```
 pub fn mortonEncode3(
     /// The first coordinate.
@@ -769,7 +793,10 @@ pub fn mortonEncode3(
 /// Reverses `mortonEncode3`. Returns `x`, `y` and `z`, in that order.
 ///
 /// ```zig
-/// const result = stdx.math.mortonDecode3(0b101); // [3]u21{ 1, 0, 1 }
+/// // Get the voxel back from its index.
+/// const index = stdx.math.mortonEncode3(7, 2, 9);
+/// const voxel = stdx.math.mortonDecode3(index);
+/// std.debug.assert(voxel[0] == 7 and voxel[1] == 2 and voxel[2] == 9);
 /// ```
 pub fn mortonDecode3(
     /// A code from `mortonEncode3`.
@@ -829,12 +856,21 @@ fn gather3(code: u63) u21 {
 /// - `error.NoSignChange`: the function has the same sign at `low` and `high`.
 ///
 /// ```zig
-/// const f = struct {
-///     fn square(target: f64, x: f64) f64 {
+/// // Find the square root of 9: the `x` where `x * x - 9` is zero.
+/// const curve = struct {
+///     // The first argument is your context. Here it is the number to take the
+///     // root of. It lets one function serve many problems.
+///     fn value(target: f64, x: f64) f64 {
 ///         return x * x - target;
 ///     }
-/// }.square;
-/// const result = try stdx.math.bisect(@as(f64, 9), f, 0, 10, 1e-12); // about 3
+/// };
+/// // At x = 0 the value is -9, and at x = 10 it is 91. The signs differ, so a zero
+/// // is between them. `bisect` halves this range until it is 1e-12 wide.
+/// const root = try stdx.math.bisect(@as(f64, 9), curve.value, 0, 10, 1e-12);
+/// std.debug.assert(@abs(root - 3) < 1e-9);
+/// // From 4 to 10 the value is always positive, so there is nothing to find.
+/// const none = stdx.math.bisect(@as(f64, 9), curve.value, 4, 10, 1e-12);
+/// std.debug.assert(none == error.NoSignChange);
 /// ```
 pub fn bisect(
     /// A value that goes to each call of `function`.
@@ -875,15 +911,19 @@ pub fn bisect(
 /// - `error.NoConvergence`: no result after 100 steps, or a step is not finite.
 ///
 /// ```zig
-/// const f = struct {
+/// // Find the square root of 9 with fewer steps than `bisect`.
+/// const curve = struct {
 ///     fn value(target: f64, x: f64) f64 {
 ///         return x * x - target;
 ///     }
+///     // Newton's method also needs the slope of the curve, its derivative.
 ///     fn slope(_: f64, x: f64) f64 {
 ///         return 2 * x;
 ///     }
 /// };
-/// const result = try stdx.math.newton(@as(f64, 9), f.value, f.slope, 1, 1e-12); // about 3
+/// // Start with a guess of 1. Each step follows the slope toward zero.
+/// const root = try stdx.math.newton(@as(f64, 9), curve.value, curve.slope, 1, 1e-12);
+/// std.debug.assert(@abs(root - 3) < 1e-9);
 /// ```
 pub fn newton(
     /// A value that goes to each call.
@@ -913,8 +953,11 @@ pub fn newton(
 /// Returns the area, or 0 for fewer than 2 samples.
 ///
 /// ```zig
-/// // Power in watts each second gives energy in joules.
-/// const result = stdx.math.integrateSamples(&.{ 10, 10, 10, 10 }, 1); // 30
+/// // A meter reads the power of a device each 2 seconds.
+/// const watts = [_]f64{ 10, 20, 20, 10 };
+/// // The area below the readings is the energy. It joins them with straight lines.
+/// const joules = stdx.math.integrateSamples(&watts, 2);
+/// std.debug.assert(joules == 100); // 30 + 40 + 30
 /// ```
 pub fn integrateSamples(
     /// The values, in order.
@@ -935,12 +978,16 @@ pub fn integrateSamples(
 /// Returns the area. More intervals give a smaller error.
 ///
 /// ```zig
-/// const f = struct {
-///     fn line(_: void, x: f64) f64 {
-///         return 2 * x;
+/// // The area below `x * x` from 0 to 3. The exact answer is 9.
+/// const curve = struct {
+///     // The context is not necessary here, so the function ignores it.
+///     fn value(_: void, x: f64) f64 {
+///         return x * x;
 ///     }
-/// }.line;
-/// const result = stdx.math.integrate({}, f, 0, 3, 10); // about 9
+/// };
+/// // More intervals give a better result. Simpson's rule is exact for this curve.
+/// const area = stdx.math.integrate({}, curve.value, 0, 3, 2);
+/// std.debug.assert(@abs(area - 9) < 1e-12);
 /// ```
 pub fn integrate(
     /// A value that goes to each call.
@@ -975,12 +1022,17 @@ pub fn integrate(
 /// - `error.InvalidLength`: the length is 0 or not a power of two.
 ///
 /// ```zig
+/// // Which frequency is in a signal?
 /// const Complex = std.math.Complex(f64);
-/// var signal: [4]Complex = @splat(.init(1, 0));
+/// // 8 samples of a wave that makes 2 full cycles. The length is a power of two.
+/// var signal: [8]Complex = undefined;
+/// for (&signal, [_]f64{ 1, 0, -1, 0, 1, 0, -1, 0 }) |*sample, value| {
+///     sample.* = .init(value, 0);
+/// }
 /// try stdx.math.fft(&signal);
-/// // A constant signal has only the frequency 0.
-/// _ = signal[0].re; // 4
-/// _ = signal[1].re; // 0
+/// // Item k tells how much of the signal makes k cycles. Item 2 is large.
+/// std.debug.assert(@abs(signal[2].magnitude() - 4) < 1e-9);
+/// std.debug.assert(signal[1].magnitude() < 1e-9);
 /// ```
 pub fn fft(
     /// The samples. The function changes them.
@@ -1018,11 +1070,15 @@ pub fn fft(
 /// - `error.InvalidLength`: the length is 0 or not a power of two.
 ///
 /// ```zig
+/// // Change a signal to frequencies and back.
 /// const Complex = std.math.Complex(f64);
-/// var data = [_]Complex{ .init(4, 0), .init(0, 0) };
+/// var data = [_]Complex{ .init(1, 0), .init(2, 0), .init(3, 0), .init(4, 0) };
+/// try stdx.math.fft(&data);
+/// // Item 0 is now the sum of the samples. You can change frequencies here.
+/// std.debug.assert(data[0].re == 10);
 /// try stdx.math.inverseFft(&data);
-/// _ = data[0].re; // 2
-/// _ = data[1].re; // 2
+/// // The samples are back, with a small rounding error.
+/// std.debug.assert(@abs(data[1].re - 2) < 1e-12);
 /// ```
 pub fn inverseFft(
     /// The frequencies. The function changes them.

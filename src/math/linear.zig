@@ -329,8 +329,12 @@ pub fn Matrix(
 /// Returns the dot product: the sum of the products of the items.
 ///
 /// ```zig
-/// const a: @Vector(3, f32) = .{ 1, 2, 3 };
-/// const result = stdx.math.dot(a, a); // 14
+/// // Is an enemy in front of the player or behind them?
+/// const facing: @Vector(2, f32) = .{ 1, 0 };
+/// const to_enemy: @Vector(2, f32) = .{ 3, 4 };
+/// // The dot product is positive when the two point in a similar direction.
+/// const amount = stdx.math.dot(facing, to_enemy);
+/// std.debug.assert(amount == 3); // positive: in front
 /// ```
 pub fn dot(
     /// A `@Vector` of numbers.
@@ -344,8 +348,14 @@ pub fn dot(
 /// Returns the vector at a right angle to `a` and `b` (the cross product).
 ///
 /// ```zig
-/// const z = stdx.math.cross(f32, .{ 1, 0, 0 }, .{ 0, 1, 0 });
-/// const result = z; // @Vector(3, f32){ 0, 0, 1 }
+/// // Find the direction that a flat triangle faces, from two of its edges.
+/// const edge_a: @Vector(3, f32) = .{ 2, 0, 0 };
+/// const edge_b: @Vector(3, f32) = .{ 0, 3, 0 };
+/// // The result is at a right angle to both edges.
+/// const normal = stdx.math.cross(f32, edge_a, edge_b);
+/// std.debug.assert(normal[2] == 6); // straight up the z axis
+/// // The order of the arguments decides which side it points to.
+/// std.debug.assert(stdx.math.cross(f32, edge_b, edge_a)[2] == -6);
 /// ```
 pub fn cross(
     /// The type of an item.
@@ -365,7 +375,12 @@ pub fn cross(
 /// Returns the length of a vector.
 ///
 /// ```zig
-/// const result = stdx.math.length(@Vector(2, f32){ 3, 4 }); // 5
+/// // The distance between two points on a map.
+/// const home: @Vector(2, f32) = .{ 1, 1 };
+/// const shop: @Vector(2, f32) = .{ 4, 5 };
+/// // Subtract the points to get the way from one to the other, then measure it.
+/// const distance = stdx.math.length(shop - home);
+/// std.debug.assert(distance == 5);
 /// ```
 pub fn length(
     /// A `@Vector` of floats.
@@ -378,8 +393,14 @@ pub fn length(
 /// vector.
 ///
 /// ```zig
-/// _ = stdx.math.normalize(@Vector(2, f32){ 0, 9 }); // .{ 0, 1 }
-/// _ = stdx.math.normalize(@Vector(2, f32){ 0, 0 }); // null
+/// // Move 10 units toward a target, however far away it is.
+/// const way: @Vector(2, f32) = .{ 30, 40 };
+/// // `normalize` keeps the direction and makes the length 1.
+/// const direction = stdx.math.normalize(way).?;
+/// const step = direction * @as(@Vector(2, f32), @splat(10));
+/// std.debug.assert(@abs(step[0] - 6) < 1e-5 and @abs(step[1] - 8) < 1e-5);
+/// // A zero vector has no direction.
+/// std.debug.assert(stdx.math.normalize(@Vector(2, f32){ 0, 0 }) == null);
 /// ```
 pub fn normalize(
     /// A `@Vector` of floats.

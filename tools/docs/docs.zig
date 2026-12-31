@@ -5,7 +5,8 @@
 //! Ctrl-C. A browser cannot read the pages from a file, so they need a server.
 //!
 //! It listens on 127.0.0.1 and serves only the four files that Zig makes and the
-//! files in `theme/`. It reads a file of Zig again for each request.
+//! files in `theme/`. It also serves the overview of a module, which is
+//! `<name>/<name>.md` in the sources. It reads a file of Zig again for each request.
 //!
 //! `theme/` gives the pages the look of the `zig-patterns` and `zig-docs` sites.
 //! The program holds those files, and adds them to `index.html`. The fonts are
@@ -29,6 +30,9 @@ const Args = struct {
     port: u16 = 47180,
     /// Do not open a browser.
     no_open_browser: bool = false,
+    /// The directory of the module sources, for the overview pages. The build
+    /// step gives it. Without it, there are no overviews.
+    source: ?[]const u8 = null,
 };
 
 /// A file of the pages.
@@ -83,6 +87,12 @@ pub fn main(init: std.process.Init) !void {
     var dir = Io.Dir.cwd().openDir(io, args.dir, .{}) catch |err|
         std.process.fatal("cannot open {s}: {t}", .{ args.dir, err });
     defer dir.close(io);
+    var source: ?Io.Dir = null;
+    if (args.source) |path| {
+        source = Io.Dir.cwd().openDir(io, path, .{}) catch |err|
+            std.process.fatal("cannot open {s}: {t}", .{ path, err });
+    }
+    defer if (source) |opened| opened.close(io);
 
     const address: Io.net.IpAddress = .{ .ip4 = .loopback(args.port) };
     var server = address.listen(io, .{}) catch |err| switch (err) {
@@ -109,7 +119,7 @@ pub fn main(init: std.process.Init) !void {
     // The server runs until the user stops the process.
     while (true) {
         const stream = try server.accept(io);
-        group.async(io, serveConnection, .{ init.gpa, io, dir, stream });
+        group.async(io, serveConnection, .{ init.gpa, io, dir, source, stream });
     }
 }
 
@@ -124,6 +134,46 @@ pub fn route(
     }
 
     return null;
+}
+
+/// Returns the module name in a request for an overview, such as `math` in
+/// `/overview/math.md`, or `null` for each other target.
+pub fn overviewName(
+    /// The path of the request.
+    target: []const u8,
+) ?[]const u8 {
+    const rest = std.mem.cutPrefix(u8, target, "/overview/") orelse return null;
+    const name = std.mem.cutSuffix(u8, rest, ".md") orelse return null;
+    if (name.len == 0) return null;
+    // No `.` or `/`, so a request cannot leave the source directory.
+    for (name) |byte| {
+        if (!std.ascii.isAlphanumeric(byte) and byte != '_') return null;
+    }
+
+    return name;
+}
+
+/// Sends `<name>/<name>.md` from the sources, or status 404 when there is none.
+fn sendOverview(
+    gpa: std.mem.Allocator,
+    io: Io,
+    source: ?Io.Dir,
+    name: []const u8,
+    request: *std.http.Server.Request,
+) !void {
+    const missing: std.http.Server.Request.RespondOptions = .{ .status = .not_found };
+    const opened = source orelse return request.respond("not found\n", missing);
+    const path = try std.fmt.allocPrint(gpa, "{s}/{s}.md", .{ name, name });
+    defer gpa.free(path);
+    const contents = opened.readFileAlloc(io, path, gpa, .limited(file_bytes_max)) catch |err|
+        switch (err) {
+            error.FileNotFound => return request.respond("not found\n", missing),
+            // lint:allow switch_else: each other error goes to the caller.
+            else => return err,
+        };
+    defer gpa.free(contents);
+
+    try send(request, .{ .name = path, .content_type = "text/markdown" }, contents);
 }
 
 /// Adds the theme to the end of the `<head>` of a page.
@@ -144,7 +194,13 @@ pub fn withTheme(
 }
 
 /// Answers the requests of one connection, then closes it.
-fn serveConnection(gpa: std.mem.Allocator, io: Io, dir: Io.Dir, stream: Io.net.Stream) void {
+fn serveConnection(
+    gpa: std.mem.Allocator,
+    io: Io,
+    dir: Io.Dir,
+    source: ?Io.Dir,
+    stream: Io.net.Stream,
+) void {
     defer stream.close(io);
 
     var receive_buffer: [8192]u8 = undefined;
@@ -156,7 +212,7 @@ fn serveConnection(gpa: std.mem.Allocator, io: Io, dir: Io.Dir, stream: Io.net.S
     while (server.reader.state == .ready) {
         // A browser closes a connection at any time, so this is not a failure.
         var request = server.receiveHead() catch return;
-        respond(gpa, io, dir, &request) catch |err| {
+        respond(gpa, io, dir, source, &request) catch |err| {
             std.log.err("cannot serve {s}: {t}", .{ request.head.target, err });
 
             return;
@@ -165,7 +221,16 @@ fn serveConnection(gpa: std.mem.Allocator, io: Io, dir: Io.Dir, stream: Io.net.S
 }
 
 /// Sends the file that a request asks for, or status 404.
-fn respond(gpa: std.mem.Allocator, io: Io, dir: Io.Dir, request: *std.http.Server.Request) !void {
+fn respond(
+    gpa: std.mem.Allocator,
+    io: Io,
+    dir: Io.Dir,
+    source: ?Io.Dir,
+    request: *std.http.Server.Request,
+) !void {
+    if (overviewName(request.head.target)) |name| {
+        return sendOverview(gpa, io, source, name, request);
+    }
     const page = route(request.head.target) orelse
         return request.respond("not found\n", .{ .status = .not_found });
     if (page.embedded) |contents| return send(request, page, contents);
