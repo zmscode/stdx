@@ -11,6 +11,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 - `stdx.Dict`, strings by key. It keeps its own copies and the order of the
   keys, and `getAs` reads a value as a number, a boolean or an enum.
+- `stdx.heap.StartupAllocator`, which refuses new memory after `lock`.
+- `stdx.heap.CountingAllocator`, which counts live and peak bytes and can set a
+  limit.
 - `stdx.mem.SlotMap`, a map with a fixed number of slots. A handle of a removed
   value finds nothing, also when a new value uses the slot.
 - `stdx.mem.copy`, `move` and `set`, our own forms of `@memcpy`, `@memmove` and

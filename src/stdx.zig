@@ -7,6 +7,7 @@ pub const Dict = @import("dict/Dict.zig");
 pub const debug = @import("debug/debug.zig");
 pub const flags = @import("flags/flags.zig");
 pub const fmt = @import("fmt/fmt.zig");
+pub const heap = @import("heap/heap.zig");
 pub const Io = @import("Io/io.zig");
 pub const log = @import("log/log.zig");
 pub const math = @import("math/math.zig");
@@ -28,6 +29,8 @@ test {
     _ = @import("dict/tests/dict_test.zig");
     _ = @import("flags/tests/flags_test.zig");
     _ = @import("fmt/tests/fmt_test.zig");
+    _ = @import("heap/tests/counting_test.zig");
+    _ = @import("heap/tests/startup_test.zig");
     _ = @import("Io/tests/bounded_writer_test.zig");
     _ = @import("Io/tests/terminal_test.zig");
     _ = @import("Io/tests/input_test.zig");
