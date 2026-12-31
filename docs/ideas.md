@@ -98,7 +98,6 @@
 - [ ] add `terminal.zig` that expands on terminal functionality and allows for the easier creation of TUI's in zig
 - [ ] easier terminal text:
     - [ ] resizing
-- [ ] (?) handle mouse interactivity
 - [ ] clipboard interaction (writing is done, reading is not)
 - [ ] (?)(*) kitty graphics protocol compatibility
 - [ ] (?) look at the zig library [libvaxis](https://github.com/rockorager/libvaxis) for comparison
@@ -190,6 +189,9 @@
 - [x] hyperlink functionality
     - from: `stdx.Io.Terminal`
     - done: 2027-01-01 09:15 +1100, commit `baafe684`
+- [x] (?) handle mouse interactivity
+    - from: `stdx.Io.Terminal`
+    - done: 2027-01-01 10:03 +1100, commit `85e458f2`
 
 ## rejected
 
