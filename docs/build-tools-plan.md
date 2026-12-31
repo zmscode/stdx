@@ -2,6 +2,10 @@
 
 _Written 1 January 2027 for Zig 0.17.1._
 
+**The tools moved.** The build tools are now in `toolsx`, a project beside `stdx`.
+Read each "step" in this file as a `toolsx` command. The parts about `tools/` and
+`build.zig` helpers are from before the move.
+
 This plan lists the build steps that we can add to `stdx`. Most of the ideas come
 from [guardian](https://github.com/zmscode/guardian), our checker for Zig and Rust.
 
@@ -11,7 +15,7 @@ from [guardian](https://github.com/zmscode/guardian), our checker for Zig and Ru
 
 1. One build step for each job. A `check` step only runs other steps.
 2. A project that depends on `stdx` can add the step with one call in
-   [tools/steps.zig](../tools/steps.zig).
+   `tools/steps.zig`.
 3. A tool reads the `.paths` of `build.zig.zon`. It gets a `.zon` config file only
    if a project needs to change its behaviour.
 4. An exception is a comment in the source, with a reason.
@@ -54,7 +58,7 @@ above.
 **Difference from guardian.** guardian follows each `@import` from the files in
 `build.zig`. It finds files that nothing imports, but not unused types.
 
-The details are in [unrun_tests.md](../tools/unrun_tests/unrun_tests.md).
+The details are in `src/unrun_tests/unrun_tests.md` in `toolsx`.
 
 ## fmt-check
 
@@ -175,8 +179,8 @@ with `check`, `fmt-check`, `lint`, `unrun-tests`, `mutate` and `docs`. A project
 needs no change to use it. The planned tools in this file now belong there.
 
 **`stdx`.** `toolsx` depends on `stdx` by path, and `stdx` does not depend on
-`toolsx`. Thus there is no loop. `stdx` still has `tools/` and the `tools.add*`
-helpers.
+`toolsx`. Thus there is no loop. `stdx` no longer has `tools/` or the
+`tools.add*` helpers.
 
 **`unrun-tests`.** `toolsx` reads the compile commands from
 `zig build test --verbose`. It gave the same results as the build step on a

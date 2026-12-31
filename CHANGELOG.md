@@ -111,6 +111,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `stdx.flags.Options`.
 - `stdx.fmt.eql` and `stdx.fmt.findScalar`. Use `std.mem`.
 - The unfinished version parser and the root `config.zon`.
+- `tools/`, with `tools.add*` and the `lint`, `mutate`, `test-mutate`, `docs`,
+  `unrun-tests`, `fmt-check` and `check` steps of `zig build`. The tools are now
+  in `toolsx`, a project beside this one.
+- The `lint` step of the CI workflow. CI runs the format check and the tests.
 
 #### Fixed
 

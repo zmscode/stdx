@@ -35,5 +35,8 @@ contributor can see.
 Obey the [style guide](docs/style.md). Before you commit, run:
 
 ```bash
-zig fmt --check build.zig src tools && zig build lint test
+toolsx check
 ```
+
+`toolsx` is a separate project, in the directory beside this one. Its README
+tells you how to install it.

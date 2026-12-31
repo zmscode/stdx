@@ -62,7 +62,7 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
 1. Start each file with a `//!` comment.
 2. In the first line, tell what the file is for. Use one sentence.
 3. Give each module an overview in `<module>.md`, beside its root file
-   (`src/math/math.md`). `zig build docs` shows it when a reader selects the
+   (`src/math/math.md`). `toolsx docs` shows it when a reader selects the
    module. Give these items, in this order:
     - what the module is for, after the `# stdx.<module>` title
     - "When to use it": the problems that the module solves
@@ -166,7 +166,7 @@ Put the design decisions of a module in the "Design" part of its overview: why,
 what you rejected and what you measured. Put a decision about one declaration in
 its `///` comment. Do not copy the API list of the doc comments into other files.
 
-To read the pages, run `zig build docs`. It builds them, serves them on this
+To read the pages, run `toolsx docs`. It builds them, serves them on this
 computer and opens them.
 
 ## Writing
@@ -233,11 +233,11 @@ python3 ~/.claude/skills/asd-ste100/scripts/ste-lint.py docs/style.md
 
 ## Before you commit
 
-Run these commands:
+Run this command:
 
 ```bash
-zig fmt --check build.zig src tools && zig build lint test
+toolsx check
 ```
 
-`zig build lint` checks some of these rules. Refer to [lint.md](../tools/lint/lint.md).
+`toolsx lint` checks some of these rules. Refer to `src/lint/lint.md` in `toolsx`.
 Each exception must have a reason: `// lint:allow <rule>: <reason>`.
