@@ -1,9 +1,9 @@
 //! A dictionary of strings that keeps its own copies and the order of its keys.
 //!
-//! The overview of the module is in `dict.md`, beside this file.
+//! The overview of the module is in `heap.md`, beside this file.
 //!
 //! ```zig
-//! var dict: stdx.Dict = .init(gpa);
+//! var dict: stdx.heap.Dict = .init(gpa);
 //! defer dict.deinit();
 //!
 //! try dict.put("port", "8080");
@@ -43,7 +43,7 @@ table: std.array_hash_map.String([]const u8),
 /// It is not thread-safe.
 ///
 /// ```zig
-/// var dict: stdx.Dict = .init(gpa);
+/// var dict: stdx.heap.Dict = .init(gpa);
 /// defer dict.deinit();
 /// ```
 pub fn init(

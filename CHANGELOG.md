@@ -9,7 +9,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
-- `stdx.Dict`, strings by key. It keeps its own copies and the order of the
+- `stdx.heap.Dict`, strings by key. It keeps its own copies and the order of the
   keys, and `getAs` reads a value as a number, a boolean or an enum.
 - `stdx.heap.StartupAllocator`, which refuses new memory after `lock`.
 - `stdx.heap.CountingAllocator`, which counts live and peak bytes and can set a

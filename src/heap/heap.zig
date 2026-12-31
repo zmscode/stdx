@@ -1,4 +1,4 @@
-//! Allocators that `std.heap` does not have.
+//! Allocators that `std.heap` does not have, and a dictionary of strings.
 //!
 //! The overview of the module is in `heap.md`, beside this file.
 //!
@@ -16,5 +16,7 @@
 
 /// Counts live and peak bytes, and can set a limit.
 pub const CountingAllocator = @import("CountingAllocator.zig");
+/// Strings by key, with their own copies, in the order of insertion.
+pub const Dict = @import("Dict.zig");
 /// Permits allocation until you lock it.
 pub const StartupAllocator = @import("StartupAllocator.zig");

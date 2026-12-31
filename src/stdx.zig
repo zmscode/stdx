@@ -3,7 +3,6 @@
 const std = @import("std");
 
 pub const config = @import("config/config.zig");
-pub const Dict = @import("dict/Dict.zig");
 pub const debug = @import("debug/debug.zig");
 pub const flags = @import("flags/flags.zig");
 pub const fmt = @import("fmt/fmt.zig");
@@ -26,10 +25,10 @@ test {
 
     _ = @import("config/tests/config_test.zig");
     _ = @import("debug/tests/debug_test.zig");
-    _ = @import("dict/tests/dict_test.zig");
     _ = @import("flags/tests/flags_test.zig");
     _ = @import("fmt/tests/fmt_test.zig");
     _ = @import("heap/tests/counting_test.zig");
+    _ = @import("heap/tests/dict_test.zig");
     _ = @import("heap/tests/startup_test.zig");
     _ = @import("Io/tests/bounded_writer_test.zig");
     _ = @import("Io/tests/terminal_test.zig");
