@@ -68,11 +68,6 @@
 - [ ] (?) add conversions between numbers with different bases (detect base from how it's written?)
 - [ ] (?) add conversions from text to a specifc based number (as a number)
 
-### `stdx.json`
-
-- [ ] add a custom json parser that is more efficient and faster
-    - [ ] with support for json5 and jsonc
-
 ### custom `stdx` modules
 
 - [ ] (?)(*) `stdx.data`
@@ -228,6 +223,10 @@
     - from: project level
     - the result is `stdx.env`. `stdx.fmt.parseValue` reads its values, and those of `stdx.flags` and `stdx.csv`
     - done: 2027-01-01 12:31 +1100, commits `01931f3a` and `97c63426`
+- [x] add a custom json parser that is more efficient and faster, with support for json5 and jsonc
+    - from: `stdx.json`
+    - the result is `stdx.json`. `parse` reads JSON, JSONC and JSON5, and uses `std.json` for what its own parser does not read
+    - done: 2027-01-01 13:48 +1100, commits `f3c657a9`, `9fbfd020` and `ef2e8bef`
 
 ## rejected
 
