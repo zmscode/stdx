@@ -16,21 +16,21 @@ API can change.
 | `stdx.debug`   | Assertions with a message, checked in every build mode                                                   | [debug.md](src/debug/debug.md)         |
 | `stdx.env`     | Environment variables and `.env` files, into your own struct                                             | [env.md](src/env/env.md)               |
 | `stdx.flags`   | Flags and commands from a type, with `--help` and fish completions                                       | [flags.md](src/flags/flags.md)         |
-| `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.zig](src/fmt/fmt.zig)             |
+| `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.md](src/fmt/fmt.md)               |
 | `stdx.heap`    | Arenas, a size class pool, allocators that count, record or lock, and a dictionary of strings            | [heap.md](src/heap/heap.md)            |
 | `stdx.Io`      | Files, paths, project search, file watching, prompts, a bounded writer, file types, terminal UIs                    | [io.md](src/Io/io.md)                  |
 | `stdx.json`    | JSON, JSONC and JSON5 into your own type                                                                 | [json.md](src/json/json.md)            |
 | `stdx.log`     | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/log.md)               |
 | `stdx.math`    | Statistics, sample summaries, calculations, small matrices and quaternions                               | [math.md](src/math/math.md)            |
-| `stdx.mem`     | Handles in a slot map, byte copies, the ends of lists, lines, a whole word search and byte sizes         | [mem.zig](src/mem/mem.zig)             |
+| `stdx.mem`     | Handles in a slot map, byte copies, the ends of lists, lines, a whole word search and byte sizes         | [mem.md](src/mem/mem.md)               |
 | `stdx.os`      | Run and measure programs, terminal restore, window resize, program folders and open in the default app   | [os.md](src/os/os.md)                  |
 | `stdx.shell`   | Quote, split and expand shell words, for sh, bash, zsh and fish                                          | [shell.md](src/shell/shell.md)         |
 | `stdx.simd`    | Sum, dot product and byte search with SIMD                                                               | [simd.md](src/simd/simd.md)            |
 | `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.md](src/sort/sort.md)            |
-| `stdx.testing` | Snapshot tests, random and fuzz inputs, and an allocator that finds use of freed memory                  | [testing.zig](src/testing/testing.zig) |
+| `stdx.testing` | Snapshot tests, random and fuzz inputs, and an allocator that finds use of freed memory                  | [testing.md](src/testing/testing.md)   |
 | `stdx.time`    | Civil dates and times, and RFC 3339 text                                                                 | [time.md](src/time/time.md)            |
 | `stdx.trace`   | Spans and counters of each thread for Perfetto, and a dump of the last events on a crash                 | [trace.md](src/trace/trace.md)         |
-| `stdx.Uuid`    | UUID versions 4 and 7, and the text of any version                                                       | [Uuid.zig](src/uuid/Uuid.zig)          |
+| `stdx.Uuid`    | UUID versions 4 and 7, and the text of any version                                                       | [uuid.md](src/uuid/uuid.md)            |
 | `stdx.vcs`     | The commits of a git or jj repository, and a copy of the files of one commit                             | [vcs.md](src/vcs/vcs.md)               |
 | `stdx.zon`     | Read, write and edit `.zon` files, keeping comments                                                      | [zon.md](src/zon/zon.md)               |
 

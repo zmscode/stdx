@@ -69,6 +69,18 @@ The last four columns count what is missing.
 "Correct" means that the file has the parts that the guide asks for. It does not
 mean that each statement in it is true.
 
+## Progress
+
+Phases 2 to 5 were done on 2027-01-01, with `stdx.trace`, which is newer than
+this plan. The README links and the changelog of phase 6 are done.
+
+These items remain:
+
+- Phase 0: `toolsx lint` has no documentation rules yet. Thus the rules cannot
+  change to `.reject`, and CI does not check the documentation.
+- Nobody read the pages in `toolsx docs` (step 12).
+- The optional `//!` comments of the test files and `build.zig`.
+
 ## Phases
 
 ### Phase 0: the check

@@ -22,6 +22,15 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- Each module of `stdx` now follows `docs/documentation.md`. Parameters,
+  private functions and public items have comments and examples, and wrong
+  comments are corrected. `README.md` links the overview of each module.
+- `stdx.fmt`, `stdx.mem` and `stdx.testing` have new overviews.
+- The overviews now give the default values of their modules, and the tables of
+  `math.md` and `flags.md` are lists.
+- `stdx.config`: the example of the root file now compiles. The documentation
+  says that `apply` handles only the log and interface chunks.
+- `stdx.bench` and `stdx.math`: examples that did not compile are corrected.
 - `docs/ideas.md` has three ideas for the limits of commands and counted flags
   in `stdx.flags`, each with possible solutions.
 - `docs/ideas.md` records the completed ideas for the guides, the usage text of
