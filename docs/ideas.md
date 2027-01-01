@@ -35,10 +35,6 @@
 - [ ] (?) add some more standardisation to `config.zon` and hence some functions for facilitating that
     - [ ] have required fields with some room for custom fields
 
-### `stdx.flags`
-
-- [ ] stronger types (standardised form for Commands / Flags possibly)
-
 ### `stdx.math`
 
 - [ ] (*) add in 3d capabilities
@@ -242,6 +238,10 @@
     - from: `stdx.flags`
     - `-vx`, for flags without a value, with `group_short` in `config.zon`
     - done: 2027-01-01 11:48 +1100, commit `eea29637`
+- [x] stronger types (standardised form for Commands / Flags possibly)
+    - from: `stdx.flags`
+    - `stdx.flags.Flag` and `CommandInfo`, in `flags` and `commands`
+    - done: 2027-01-01 11:55 +1100, commit `66af0047`
 
 ## rejected
 
