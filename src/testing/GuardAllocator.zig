@@ -1,4 +1,5 @@
 //! An allocator for tests that stops the program at a use of freed memory.
+//! `stdx.testing.GuardAllocator` is its public name.
 //!
 //! ```zig
 //! var guard: stdx.testing.GuardAllocator = try .init(.{});
@@ -20,9 +21,12 @@ const Alignment = std.mem.Alignment;
 /// `free` removes all access to the pages, gives their memory back and keeps the
 /// addresses. Thus these stop the program at the bad line:
 ///
-/// - a read or a write of freed memory, and a second `free` in a safe build
+/// - a read or a write of freed memory
+/// - a second `free` through `std.mem.Allocator.free` in a safe build
 /// - a pointer into a list that grew, because memory never grows in place
 /// - a read or a write past the end, except in the gap that an alignment needs
+///
+/// In an unsafe build, a second `free` is silent and makes `liveCount` wrong.
 ///
 /// It does not find a use of memory after an arena reset, of a local after its
 /// function returned, or of memory with no value.
@@ -37,6 +41,10 @@ const Alignment = std.mem.Alignment;
 pub const GuardAllocator = @This();
 
 /// The limits of one `GuardAllocator`.
+///
+/// ```zig
+/// const options: stdx.testing.GuardAllocator.Options = .{ .allocation_count_max = 100 };
+/// ```
 pub const Options = struct {
     /// The most allocations in the life of the allocator, freed ones included.
     /// Above 0. Linux limits the mappings of a process (`vm.max_map_count`).
@@ -62,7 +70,10 @@ live: std.atomic.Value(usize),
 ///
 /// Errors:
 /// - `error.OutOfMemory`: no memory for the list of allocations.
-pub fn init(options: Options) Allocator.Error!GuardAllocator {
+pub fn init(
+    /// The limits. `.{}` gives the defaults.
+    options: Options,
+) Allocator.Error!GuardAllocator {
     if (comptime !(builtin.os.tag == .linux or builtin.os.tag.isDarwin())) {
         @compileError("GuardAllocator supports macOS and Linux only");
     }
@@ -100,7 +111,8 @@ pub fn deinit(
 }
 
 /// The `std.mem.Allocator`. A request gets `error.OutOfMemory` above
-/// `allocation_count_max`, or with an alignment above the page size.
+/// `allocation_count_max`, or with an alignment above the page size. It also
+/// gets it when the system gives no pages.
 ///
 /// ```zig
 /// const gpa = guard.allocator();
@@ -134,7 +146,10 @@ pub fn liveCount(
 
 /// Replaces `pages` with new pages that no code can use. The old memory goes
 /// back to the system, and the addresses stay taken.
-fn block(pages: Region) bool {
+fn block(
+    /// Whole pages of one region.
+    pages: Region,
+) bool {
     _ = posix.mmap(
         pages.ptr,
         pages.len,
@@ -147,7 +162,17 @@ fn block(pages: Region) bool {
     return true;
 }
 
-fn alloc(context: *anyopaque, len: usize, alignment: Alignment, _: usize) ?[*]u8 {
+/// The `alloc` of the vtable. Returns null when it cannot give the memory.
+fn alloc(
+    /// The guard.
+    context: *anyopaque,
+    /// The number of bytes.
+    len: usize,
+    /// The alignment of the result.
+    alignment: Alignment,
+    /// The return address of the caller, which is not used.
+    _: usize,
+) ?[*]u8 {
     const guard: *GuardAllocator = @ptrCast(@alignCast(context));
     const page_size = std.heap.pageSize();
     const align_bytes = alignment.toByteUnits();
@@ -177,7 +202,17 @@ fn alloc(context: *anyopaque, len: usize, alignment: Alignment, _: usize) ?[*]u8
     return region.ptr + std.mem.alignBackward(usize, data_size - len, align_bytes);
 }
 
-fn free(context: *anyopaque, memory: []u8, _: Alignment, _: usize) void {
+/// The `free` of the vtable.
+fn free(
+    /// The guard.
+    context: *anyopaque,
+    /// An allocation of this guard.
+    memory: []u8,
+    /// The alignment, which is not used.
+    _: Alignment,
+    /// The return address of the caller, which is not used.
+    _: usize,
+) void {
     const guard: *GuardAllocator = @ptrCast(@alignCast(context));
     const page_size = std.heap.pageSize();
 

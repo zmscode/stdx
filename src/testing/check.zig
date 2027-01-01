@@ -19,13 +19,17 @@ const testing = std.testing;
 const Smith = testing.Smith;
 const builtin = @import("builtin");
 
-/// The choices of one run.
+/// The choices of one run, one integer for each decision of `Gen`.
 const Choices = std.ArrayList(u64);
 
-/// The most replays that `shrink` does for one failure.
+/// The most edits of the choices that `shrink` tries for one failure.
 pub const shrink_tries_max = 5000;
 
 /// The options of `check`.
+///
+/// ```zig
+/// const options: stdx.testing.CheckOptions = .{ .runs = 10_000 };
+/// ```
 pub const CheckOptions = struct {
     /// The number of random inputs.
     runs: u32 = 1000,
@@ -50,9 +54,14 @@ pub const CheckOptions = struct {
 /// Write a test for each limit that you know.
 ///
 /// `check` is also a fuzz test. After the random inputs, it runs once on an empty
-/// input. With `--fuzz`, the fuzzer makes the choices.
+/// input. With `--fuzz`, the fuzzer makes the choices, and no random input runs.
 ///
-/// ```
+/// `context` is any value. Each call of `testOne` receives it.
+///
+/// Errors: the error that `testOne` returned, which can be `error.SkipZigTest`.
+///
+/// ```zig
+/// // Property: to set the low bit never makes a number smaller.
 /// try stdx.testing.check({}, struct {
 ///     fn run(_: void, gen: *stdx.testing.Gen) !void {
 ///         const a = gen.value(u32);
@@ -61,8 +70,11 @@ pub const CheckOptions = struct {
 /// }.run, .{});
 /// ```
 pub fn check(
+    /// A value that each call of `testOne` receives, such as `{}` or a pointer.
     context: anytype,
+    /// The body of the test.
     comptime testOne: fn (@TypeOf(context), *Gen) anyerror!void, // ziglint-ignore: Z023
+    /// The number of random inputs.
     options: CheckOptions,
 ) anyerror!void {
     if (!builtin.fuzz) try checkRandom(context, testOne, options);
@@ -78,9 +90,13 @@ pub fn check(
     return testing.fuzz(context, Wrapper.run, .{});
 }
 
+/// The random runs of `check`, with the shorter input after a failure.
 fn checkRandom(
+    /// A value that each call of `testOne` receives, such as `{}` or a pointer.
     context: anytype,
+    /// The body of the test.
     comptime testOne: fn (@TypeOf(context), *Gen) anyerror!void, // ziglint-ignore: Z023
+    /// The number of random inputs.
     options: CheckOptions,
 ) anyerror!void {
     var choices: Choices = .empty;
@@ -116,11 +132,18 @@ fn checkRandom(
 
 /// Turns an error into a value. The return trace of the first failure then ends
 /// here, and only the trace of the short input shows.
-fn errorOf(result: anyerror!void) ?anyerror {
+fn errorOf(
+    /// The result of one run.
+    result: anyerror!void,
+) ?anyerror {
     return if (result) |_| null else |err| err;
 }
 
-fn printValue(value: anytype) void {
+/// Prints one value of a short input. Bytes print as a quoted string.
+fn printValue(
+    /// The value.
+    value: anytype,
+) void {
     const T = @TypeOf(value);
     if (T == []const u8) {
         print("    \"{f}\"\n", .{std.zig.fmtString(value)});
@@ -130,31 +153,53 @@ fn printValue(value: anytype) void {
 }
 
 /// Makes the values for one run of a `check` body.
+///
+/// ```zig
+/// fn testOne(_: void, gen: *stdx.testing.Gen) !void {
+///     const size = gen.intRangeAtMost(u32, 1, 4096);
+///     try std.testing.expect(size > 0);
+/// }
+/// ```
 pub const Gen = struct {
+    /// Where the choices come from.
     source: Source,
     /// Prints each value that `Gen` returns.
     shown: bool,
 
+    /// Where the choices of a run come from.
     const Source = union(enum) {
+        /// New random choices, which `choices` records.
         random: struct { rng: Random, choices: *Choices },
         /// The choices that the replay did not use. After the end, each choice is 0.
         replay: []const u64,
+        /// The fuzzer makes each choice.
         fuzzer: *Smith,
     };
 
-    fn init(source: Source) Gen {
+    /// A generator that prints nothing.
+    fn init(
+        /// Where the choices come from.
+        source: Source,
+    ) Gen {
         return .{ .source = source, .shown = false };
     }
 
     /// Returns a value of `T`. Small values and the limits of a number are more
-    /// frequent. `T` can be an integer of 64 bits or less, a float, `bool`, an
-    /// enum, an optional, an array, a struct or a tagged union of these. A float
-    /// can have any bit pattern, with NaN and infinity.
+    /// frequent. `T` can be an integer or a float of 64 bits or less, `void`,
+    /// `bool`, an enum, an optional, an array, a struct or a tagged union of
+    /// these. A float can have any bit pattern, with NaN and infinity. Another
+    /// type is a compile error.
     ///
-    /// ```
+    /// ```zig
+    /// // A random operation on a stack.
     /// const op = gen.value(union(enum) { push: u8, pop });
     /// ```
-    pub noinline fn value(gen: *Gen, T: type) T {
+    pub noinline fn value(
+        /// The generator of this run.
+        gen: *Gen,
+        /// The type of the value.
+        T: type,
+    ) T {
         const result = gen.make(T, callSite(@returnAddress()));
         gen.showValue(result);
         return result;
@@ -162,21 +207,38 @@ pub const Gen = struct {
 
     /// Returns an integer from `at_least` to `at_most`, with both limits.
     ///
-    /// ```
+    /// The program stops in a safe build when `at_least` is larger than `at_most`.
+    ///
+    /// ```zig
     /// const percent = gen.intRangeAtMost(u8, 0, 100);
     /// ```
-    pub noinline fn intRangeAtMost(gen: *Gen, T: type, at_least: T, at_most: T) T {
+    pub noinline fn intRangeAtMost(
+        /// The generator of this run.
+        gen: *Gen,
+        /// An integer type of 64 bits or less.
+        T: type,
+        /// The smallest result.
+        at_least: T,
+        /// The largest result.
+        at_most: T,
+    ) T {
         const result = gen.int(T, at_least, at_most, callSite(@returnAddress()));
         gen.showValue(result);
         return result;
     }
 
-    /// Returns an index into a list of `len` items. `len` must not be 0.
+    /// Returns an index into a list of `len` items. `len` must not be 0, else the
+    /// program stops in a safe build.
     ///
-    /// ```
+    /// ```zig
     /// const name = names[gen.index(names.len)];
     /// ```
-    pub noinline fn index(gen: *Gen, len: usize) usize {
+    pub noinline fn index(
+        /// The generator of this run.
+        gen: *Gen,
+        /// The number of items, above 0.
+        len: usize,
+    ) usize {
         assert(len > 0);
         const result: usize = @intCast(gen.choose(len - 1, .even, callSite(@returnAddress())));
         gen.showValue(result);
@@ -184,13 +246,20 @@ pub const Gen = struct {
     }
 
     /// Writes random values to the start of `buffer`, and returns that part. The
-    /// length is from 0 to `buffer.len`.
+    /// length is from 0 to `buffer.len`. The result points into `buffer`.
     ///
-    /// ```
+    /// ```zig
     /// var buffer: [64]u8 = undefined;
     /// const text = gen.slice(u8, &buffer);
     /// ```
-    pub noinline fn slice(gen: *Gen, T: type, buffer: []T) []T {
+    pub noinline fn slice(
+        /// The generator of this run.
+        gen: *Gen,
+        /// The type of one item, as for `value`.
+        T: type,
+        /// The memory for the items. Its length is the largest result.
+        buffer: []T,
+    ) []T {
         const site = callSite(@returnAddress());
         const target = switch (gen.source) {
             .random => |random| draw(random.rng, buffer.len),
@@ -210,11 +279,15 @@ pub const Gen = struct {
 
     /// The condition of a loop with a random number of steps, 31 on average. Use
     /// it, not a random count, because `shrink` can then delete a full step.
+    /// Returns `true` to do one more step, and `false` to stop.
     ///
-    /// ```
+    /// ```zig
     /// while (gen.more()) list.push(gen.value(u8));
     /// ```
-    pub noinline fn more(gen: *Gen) bool {
+    pub noinline fn more(
+        /// The generator of this run.
+        gen: *Gen,
+    ) bool {
         const go_on = switch (gen.source) {
             .random => |random| random.rng.uintLessThan(u8, 32) != 0,
             // lint:allow switch_else: the other sources decide in `goOn`
@@ -223,7 +296,15 @@ pub const Gen = struct {
         return gen.goOn(go_on, callSite(@returnAddress()));
     }
 
-    fn make(gen: *Gen, T: type, site: u32) T {
+    /// Makes a value of `T`, as `value` does, without the print.
+    fn make(
+        /// The generator of this run.
+        gen: *Gen,
+        /// The type of the value.
+        T: type,
+        /// The number of the call site, which the fuzzer learns from.
+        site: u32,
+    ) T {
         switch (@typeInfo(T)) {
             .void => return {},
             .bool => return gen.choose(1, .even, site) == 1,
@@ -265,7 +346,18 @@ pub const Gen = struct {
 
     /// The choices count away from the number in the range nearest to zero, one
     /// side and then the other: 0, -1, 1, -2, 2. Then they use the side that is left.
-    fn int(gen: *Gen, T: type, at_least: T, at_most: T, site: u32) T {
+    fn int(
+        /// The generator of this run.
+        gen: *Gen,
+        /// An integer type of 64 bits or less.
+        T: type,
+        /// The smallest result.
+        at_least: T,
+        /// The largest result.
+        at_most: T,
+        /// The number of the call site, which the fuzzer learns from.
+        site: u32,
+    ) T {
         if (@bitSizeOf(T) > 64) @compileError("Gen makes integers up to 64 bits");
         assert(at_least <= at_most);
         const origin: i128 = std.math.clamp(0, at_least, at_most);
@@ -279,10 +371,25 @@ pub const Gen = struct {
         return @intCast(if (negative) origin - distance else origin + distance);
     }
 
-    const Spread = enum { even, weighted };
+    /// How random choices are spread.
+    const Spread = enum {
+        /// Each choice is equally likely.
+        even,
+        /// Small choices and the largest ones are more frequent.
+        weighted,
+    };
 
     /// Returns one choice from 0 to `max`, with both limits.
-    fn choose(gen: *Gen, max: u64, spread: Spread, site: u32) u64 {
+    fn choose(
+        /// The generator of this run.
+        gen: *Gen,
+        /// The largest choice.
+        max: u64,
+        /// How random choices are spread.
+        spread: Spread,
+        /// The number of the call site, which the fuzzer learns from.
+        site: u32,
+    ) u64 {
         switch (gen.source) {
             .random => |random| {
                 const choice = switch (spread) {
@@ -297,7 +404,14 @@ pub const Gen = struct {
     }
 
     /// `go_on` decides a random run. The other sources make their own decision.
-    fn goOn(gen: *Gen, go_on: bool, site: u32) bool {
+    fn goOn(
+        /// The generator of this run.
+        gen: *Gen,
+        /// The decision of a random run.
+        go_on: bool,
+        /// The number of the call site, which the fuzzer learns from.
+        site: u32,
+    ) bool {
         return switch (gen.source) {
             .random => gen.record(@intFromBool(go_on)) != 0,
             .replay => gen.next() != 0,
@@ -305,31 +419,56 @@ pub const Gen = struct {
         };
     }
 
-    fn record(gen: *Gen, choice: u64) u64 {
+    /// Adds the choice of a random run to its list and returns it. The program
+    /// stops when there is no memory.
+    fn record(
+        /// A generator with a random source.
+        gen: *Gen,
+        /// The choice.
+        choice: u64,
+    ) u64 {
         gen.source.random.choices.append(testing.allocator, choice) catch @panic("OOM");
         return choice;
     }
 
-    fn next(gen: *Gen) u64 {
+    /// Takes the next choice of a replay. After the end, it returns 0.
+    fn next(
+        /// A generator with a replay source.
+        gen: *Gen,
+    ) u64 {
         const left = gen.source.replay;
         if (left.len == 0) return 0;
         gen.source.replay = left[1..];
         return left[0];
     }
 
-    fn showValue(gen: *const Gen, result: anytype) void {
+    /// Prints `result` during the run of the short input.
+    fn showValue(
+        /// The generator of this run.
+        gen: *const Gen,
+        /// A value that `Gen` returns.
+        result: anytype,
+    ) void {
         if (gen.shown) printValue(result);
     }
 
     /// The fuzzer learns for each call site, so each site needs its own number.
-    fn callSite(return_address: usize) u32 {
+    fn callSite(
+        /// The address that the public call returns to.
+        return_address: usize,
+    ) u32 {
         return @truncate(std.hash.int(return_address));
     }
 };
 
 /// Uniform numbers seldom hit the values that break code. A quarter of the
 /// results are small, and an eighth are at the upper limit.
-fn draw(rng: Random, max: u64) u64 {
+fn draw(
+    /// The random numbers.
+    rng: Random,
+    /// The largest result.
+    max: u64,
+) u64 {
     return switch (rng.uintLessThan(u8, 8)) {
         0 => max -| rng.uintLessThan(u8, 2),
         1, 2 => rng.uintAtMost(u64, max >> rng.int(u6)),
@@ -339,9 +478,13 @@ fn draw(rng: Random, max: u64) u64 {
 
 /// Returns the number of choices that the run used, if it failed with `expected`.
 fn replayFails(
+    /// A value that each call of `testOne` receives, such as `{}` or a pointer.
     context: anytype,
+    /// The body of the test.
     comptime testOne: fn (@TypeOf(context), *Gen) anyerror!void, // ziglint-ignore: Z023
+    /// Another error, or no error, gives null.
     expected: anyerror,
+    /// The list to replay.
     choices: []const u64,
 ) ?usize {
     var gen: Gen = .init(.{ .replay = choices });
@@ -357,13 +500,23 @@ fn replayFails(
 ///
 /// `check` calls it. It is public for its tests.
 ///
-/// ```
+/// Returns true also when it stops after `shrink_tries_max` tries.
+///
+/// Errors:
+/// - `error.OutOfMemory`: no memory for a copy of the list.
+///
+/// ```zig
 /// const failed = try shrink({}, testOne, error.TooLong, &choices);
 /// ```
+// lint:allow long_functions: the parameter comments add the lines above the limit
 pub fn shrink(
+    /// A value that each call of `testOne` receives, such as `{}` or a pointer.
     context: anytype,
+    /// The body of the test.
     comptime testOne: fn (@TypeOf(context), *Gen) anyerror!void, // ziglint-ignore: Z023
+    /// The error of the run that failed.
     expected: anyerror,
+    /// The list of that run. It gets shorter or lower.
     choices: *Choices,
 ) std.mem.Allocator.Error!bool {
     choices.items.len = replayFails(context, testOne, expected, choices.items) orelse return false;

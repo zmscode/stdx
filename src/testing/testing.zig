@@ -1,7 +1,25 @@
 //! Test helpers that `std.testing` does not have.
 //!
+//! The overview of the module is in `testing.md`, beside this file.
+//!
 //! Call these from a test only. `check` and `expectFile` use
 //! `std.testing.allocator`, and `GuardAllocator` replaces it.
+//!
+//! ```zig
+//! // A test on random inputs: a list, reversed twice, is the same list.
+//! test "reverse twice" {
+//!     try stdx.testing.check({}, struct {
+//!         fn run(_: void, gen: *stdx.testing.Gen) !void {
+//!             var buffer: [16]u8 = undefined;
+//!             const items = gen.slice(u8, &buffer);
+//!             var copy = buffer;
+//!             std.mem.reverse(u8, copy[0..items.len]);
+//!             std.mem.reverse(u8, copy[0..items.len]);
+//!             try std.testing.expectEqualSlices(u8, items, copy[0..items.len]);
+//!         }
+//!     }.run, .{});
+//! }
+//! ```
 
 const std = @import("std");
 const Io = std.Io;
@@ -21,16 +39,20 @@ pub const Gen = check_file.Gen;
 /// of plain text loses those bytes, and the test still passes. This adds the
 /// length.
 ///
-/// ```
+/// ```zig
 /// try std.testing.fuzz({}, fuzzParser, .{ .corpus = stdx.testing.corpus(&.{ "a=1", "b=" }) });
 ///
 /// fn fuzzParser(_: void, smith: *std.testing.Smith) !void {
 ///     var buffer: [64]u8 = undefined;
 ///     const text = buffer[0..smith.slice(&buffer)]; // "a=1", then "b="
+///     try parse(text); // the code under test
 /// }
 /// ```
 ///
 /// An entry that is longer than the buffer of `slice` reaches the test empty.
+///
+/// Returns the entries with their lengths. They are made at compile time, so the
+/// program does not free them.
 pub fn corpus(
     /// The bytes that the test is to read, one item for each run.
     comptime entries: []const []const u8,
@@ -46,23 +68,53 @@ pub fn corpus(
     };
 }
 
-/// A larger snapshot file is `error.StreamTooLong`.
+/// The limit of a snapshot file, in bytes. `expectFile` gives
+/// `error.StreamTooLong` for a file of this size or larger.
 pub const snapshot_size_max = 16 * 1024 * 1024;
 
-pub const SnapshotError = error{TestExpectedEqual} || Io.Dir.ReadFileAllocError || zon.WriteError;
+/// The errors of `expectFile`. A caller can handle `error.FileNotFound`,
+/// `error.StreamTooLong` and `error.OutOfMemory` from the read of the file. With
+/// `-Dsnapshot_update`, the errors are those of `stdx.zon.WriteError`.
+///
+/// ```zig
+/// const result: stdx.testing.SnapshotError!void =
+///     stdx.testing.expectFile(std.testing.io, .cwd(), "src/snapshots/help.txt", text);
+/// result catch |err| std.log.warn("the snapshot check failed: {t}", .{err});
+/// ```
+pub const SnapshotError = error{
+    /// The file does not have the expected text.
+    TestExpectedEqual,
+} || Io.Dir.ReadFileAllocError || zon.WriteError;
 
+/// True with the build option `-Dsnapshot_update`.
 const snapshot_update = @import("build_options").snapshot_update;
 
 /// Compares `actual` with the text of a file. With `-Dsnapshot_update`, it writes
 /// the file, and makes its directories, and the test passes.
 ///
-/// A file that does not exist is `error.FileNotFound`. A difference is
-/// `error.TestExpectedEqual`, and both texts are printed.
+/// The call blocks while it reads or writes the file.
 ///
-/// ```
+/// ```zig
+/// // The help text of a program must not change by accident.
 /// try stdx.testing.expectFile(std.testing.io, .cwd(), "src/snapshots/help.txt", text);
 /// ```
-pub fn expectFile(io: Io, dir: Io.Dir, path: []const u8, actual: []const u8) SnapshotError!void {
+///
+/// Errors:
+/// - `error.FileNotFound`: the file does not exist.
+/// - `error.TestExpectedEqual`: the texts differ. Both texts are printed.
+/// - `error.StreamTooLong`: the file has `snapshot_size_max` bytes or more.
+/// - `error.OutOfMemory`: no memory to read the file.
+/// - The other errors of `SnapshotError`, from the read or the write.
+pub fn expectFile(
+    /// Reads and writes the file.
+    io: Io,
+    /// The directory that `path` starts from.
+    dir: Io.Dir,
+    /// The path of the snapshot file.
+    path: []const u8,
+    /// The text that the code made.
+    actual: []const u8,
+) SnapshotError!void {
     if (snapshot_update) return zon.writeBytes(io, dir, path, actual);
 
     const expected = readSnapshot(io, dir, path) catch |err| {
@@ -79,6 +131,14 @@ pub fn expectFile(io: Io, dir: Io.Dir, path: []const u8, actual: []const u8) Sna
     try std.testing.expectEqualStrings(expected, actual);
 }
 
-fn readSnapshot(io: Io, dir: Io.Dir, path: []const u8) Io.Dir.ReadFileAllocError![]u8 {
+/// Returns the text of the file. The caller frees it with `std.testing.allocator`.
+fn readSnapshot(
+    /// Reads the file.
+    io: Io,
+    /// The directory that `path` starts from.
+    dir: Io.Dir,
+    /// The path of the file.
+    path: []const u8,
+) Io.Dir.ReadFileAllocError![]u8 {
     return dir.readFileAlloc(io, path, std.testing.allocator, .limited(snapshot_size_max));
 }
