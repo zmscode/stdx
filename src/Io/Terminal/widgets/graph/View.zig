@@ -56,6 +56,11 @@ is_locked: bool = false,
 is_multi: bool = false,
 /// What the wheel does. Alt with the wheel pans, and Shift pans across.
 wheel: Wheel = .zoom,
+/// The number of turns of the wheel for one zoom level. A trackpad sends many
+/// turns, so a larger number makes the zoom calmer. 0 has the effect of 1.
+wheel_notches: u8 = 3,
+/// The turns of the wheel towards the next zoom level: more than 0 is in.
+wheel_turns: i16 = 0,
 /// Shows buttons to zoom, fit and lock, at the bottom left.
 has_controls: bool = false,
 /// The size of a map over the bottom right of the graph, or `null` for none.

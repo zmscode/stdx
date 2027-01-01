@@ -171,6 +171,8 @@ const prose =
 
 const targets = [_]Terminal.Choices.Item{ .{ .label = "linux" }, .{ .label = "macos" }, .{ .label = "windows" } };
 
+const link_target = "https://github.com/zmscode/stdx";
+
 const Gallery = struct {
     page: Page = .flow,
     tick: u64 = 0,
@@ -226,6 +228,9 @@ const Gallery = struct {
     selection: Terminal.Selection = .{},
     /// `true` when the next frame reads the selected text.
     is_copying: bool = false,
+    /// Where the last frame put the link, and if the user clicked it.
+    link_place: ?Region.Rect = null,
+    is_link_wanted: bool = false,
     copied: [16 * 1024]u8 = undefined,
     copied_len: usize = 0,
 
@@ -808,7 +813,7 @@ const Gallery = struct {
         styles(styled);
         try colourPanel(draw.panel(top[1], .{ .title = "Colours and gradients" }));
         const words = draw.panel(top[2], .{ .title = "Unicode and links" });
-        unicode(words);
+        gallery.link_place = unicode(words);
         const bottom = rows[1].splitColumns([_]Terminal.Length{ .fill, .fill, .fill });
         gallery.text_view.draw(draw.panel(bottom[0], .{ .title = "TextView" }), prose, .{ .line_numbers = muted });
         const filter = draw.panel(bottom[1], .{ .title = "Filter: type to search" });
@@ -853,14 +858,18 @@ const Gallery = struct {
         try draw.writeRule(area.row(9), area.columns, .{ .title = "a titled rule", .style = muted });
     }
 
-    fn unicode(area: Region) void {
+    /// Draws the samples, and returns where the link is.
+    fn unicode(area: Region) Region.Rect {
         area.row(0).print("wide:    世界 こんにちは 한글", .{});
         area.row(2).print("emoji:   🚀 ✨ 🐙 ✅", .{});
         area.row(4).print("marks:   é ñ ü å ø", .{});
         area.row(6).print("maths:   ∑ ∫ √ ≤ ≠ → ∞", .{});
         area.row(8).print("braille: ⣀⣤⣶⣿⣷⣆⡀", fg(teal));
-        area.row(10).print("stdx on GitHub", .{ .foreground = blue, .underline = true, .link = "https://github.com/zmscode/stdx" });
+        const link = area.sub(.{ .row = 10 }, .{ .rows = 1, .columns = 14 });
+        link.print("stdx on GitHub", .{ .foreground = blue, .underline = true, .link = link_target });
         area.row(11).print("(a link that you can click)", muted);
+
+        return link.rect();
     }
 
     fn textEvent(gallery: *Gallery, event: Terminal.Event) void {
@@ -899,6 +908,7 @@ const Gallery = struct {
 
     /// Returns `false` to end the program.
     fn handle(gallery: *Gallery, event: Terminal.Event) bool {
+        if (gallery.clicksLink(event)) return true;
         switch (gallery.selection.handle(event)) {
             .ignored => {},
             .changed => return true,
@@ -929,6 +939,29 @@ const Gallery = struct {
         gallery.pageEvent(event);
 
         return true;
+    }
+
+    /// A program that reads the mouse gets the clicks, so the terminal does not
+    /// open a link itself. The gallery opens it.
+    fn clicksLink(gallery: *Gallery, event: Terminal.Event) bool {
+        if (gallery.page != .text or event != .mouse) return false;
+        if (gallery.dialog != null or gallery.menu != null) return false;
+        const mouse = event.mouse;
+        if (mouse.action != .press or mouse.button != .left) return false;
+        const place = gallery.link_place orelse return false;
+        if (!place.contains(.{ .x = mouse.position.column, .y = mouse.position.row })) return false;
+        gallery.is_link_wanted = true;
+
+        return true;
+    }
+
+    /// Opens the clicked link in the browser.
+    fn openLink(gallery: *Gallery, io: Io) void {
+        if (!gallery.is_link_wanted) return;
+        gallery.is_link_wanted = false;
+        const level: Terminal.Toasts.Level = if (stdx.os.openWithDefaultApp(io, link_target)) .success else |_| .err;
+        const text = if (level == .success) "opened in the browser" else "the browser did not open";
+        _ = gallery.toasts.push(gallery.tick * step_ms, level, text, .{ .duration_ms = 2500 });
     }
 
     /// Handles the keys that copy the selection. Returns `true` for one of them.
@@ -1052,6 +1085,7 @@ pub fn main(init: std.process.Init) !void {
         try gallery.frame((try session.frame()));
         try session.render();
         try gallery.copy(session);
+        gallery.openLink(init.io);
 
         const now = Io.Timestamp.now(init.io, .awake);
         const left = now.durationTo(next_step);

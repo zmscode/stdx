@@ -75,6 +75,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 - `draw.writeHistogram` draws bars that stand on an axis. Set
   `.direction = .across` for the old rows.
+- `graph.View` zooms one level for three turns of the wheel. Set `wheel_notches`
+  to change it.
 - `Toggle` has a knob that goes to the ends of the track, and `pill` marks with
   round ends. `NumberStepper` puts its number between the buttons, and
   `keep_width` keeps the old room. `Select` has a field and an arrow chip.
@@ -105,6 +107,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- The link on the text page of the gallery opens when you click it.
 - `LogView.draw` gives the spaces after the time and the level the style of the
   text, so that they keep its background.
 - `stdx.json.parse` compiles for a packed struct.

@@ -90,12 +90,20 @@ test "the wheel zooms at the pointer, and keys zoom and fit" {
     var bench: Bench = try .init(.{});
     defer bench.deinit();
     const at = bench.cell(1, 2, 1);
+    // A zoom level takes three turns, and a turn the other way starts again.
+    _ = bench.mouse(.scroll_down, at, .{});
+    _ = bench.mouse(.scroll_down, at, .{});
+    _ = bench.mouse(.scroll_up, at, .{});
+    _ = bench.mouse(.scroll_down, at, .{});
+    _ = bench.mouse(.scroll_down, at, .{});
+    try testing.expectEqual(.full, bench.view.zoom);
     try testing.expectEqual(.changed, bench.mouse(.scroll_down, at, .{}));
     try testing.expectEqual(.near, bench.view.zoom);
     // The node stays near the pointer.
     const after = bench.cell(1, 2, 1);
     try testing.expect(@abs(@as(i32, after.column) - at.column) <= 2);
     try testing.expect(@abs(@as(i32, after.row) - at.row) <= 2);
+    bench.view.wheel_notches = 1;
     _ = bench.mouse(.scroll_up, at, .{});
     try testing.expectEqual(.full, bench.view.zoom);
     const row = bench.view.offset.row;

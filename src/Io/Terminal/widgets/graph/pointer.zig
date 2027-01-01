@@ -69,7 +69,24 @@ fn scroll(
         view.offset.column +|= if (is_up) -4 else 4;
     } else if (mouse.mods.alt or view.wheel == .pan) {
         view.offset.row +|= if (is_up) -2 else 2;
-    } else view.zoomTo(if (is_up) view.zoom.in() else view.zoom.out(), mouse.position);
+    } else zoomStep(view, is_up, mouse.position);
+}
+
+/// Counts a turn of the wheel, and zooms after `wheel_notches` turns one way.
+fn zoomStep(
+    /// The view.
+    view: *View,
+    /// `true` for a turn that zooms in.
+    is_in: bool,
+    /// The cell below the pointer.
+    at: Position,
+) void {
+    // A turn the other way starts the count again.
+    if ((view.wheel_turns > 0) != is_in) view.wheel_turns = 0;
+    view.wheel_turns += if (is_in) 1 else -1;
+    if (@abs(view.wheel_turns) < view.wheel_notches) return;
+    view.wheel_turns = 0;
+    view.zoomTo(if (is_in) view.zoom.in() else view.zoom.out(), at);
 }
 
 /// Gives the zoomed cell of the graph at a cell of the screen.
