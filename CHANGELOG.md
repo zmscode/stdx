@@ -229,7 +229,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `Geometry` rectangle. The field `.cells` of a length is now `.fixed`.
 - The `draw` functions write into a `Region` or a terminal. `BoxOptions.height`
   fills a panel, and a progress bar with no width fills its region.
-- [docs/ideas-feasibility.md](docs/ideas-feasibility.md), the feasibility, good
+- `docs/ideas-feasibility.md`, the feasibility, good
   points and bad points of each open idea, with most detail for `stdx.math`.
 - A proposed design for a screen
   buffer and regions in `stdx.Io.Terminal`.
@@ -414,6 +414,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Removed
 
+- `docs/ideas-review.md`, `docs/ideas-feasibility.md` and
+  `docs/config-chunks.md`. They were out of date. `docs/ideas.md` records the
+  rejected ideas, and `config.md` records the design of the config sections.
 - `docs/screen-design.md`. Each step of the design exists, and
   [terminal.md](src/Io/Terminal/terminal.md) describes the result.
 - `stdx.config.Config`, `default_zon` and the top-level `writeDefault`. Declare

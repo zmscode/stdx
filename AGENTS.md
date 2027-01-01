@@ -63,8 +63,6 @@ contributor can see.
 ## Ideas
 
 [docs/ideas.md](docs/ideas.md) is the list of ideas.
-[docs/ideas-review.md](docs/ideas-review.md) tells what we think of them.
-
 When you complete an item of `ideas.md`:
 
 - Tick it (`- [x]`) and move it to the `## completed` section, at the bottom of
