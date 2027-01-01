@@ -10,8 +10,9 @@ is a **sketch** of each API.
 It has not been compiled. Each "How it looks" block is a drawing of the target,
 not output from real code. It shows shape without colour.
 
-Built on 2027-01-01: parts 1 to 10, 12, 13, 17 to 19, 21 to 23 and 27 to 29.
-The others wait until a command of `toolsx` uses them. The built names can differ from the
+The `Done` column of [the list](#the-list-in-order) marks the parts that are
+built. Tick a part when it is built. The others wait until a command of `toolsx`
+uses them. The built names can differ from the
 sketches below. `src/Io/Terminal/terminal.md` lists them.
 
 - Prompts are `stdx.Io.select` and `selectMany`, beside `ask`, `confirm` and
@@ -66,14 +67,14 @@ control character.
 
 Don't build these again. The libraries below have them too.
 
-| Need                        | In `stdx`                              |
-| --------------------------- | -------------------------------------- |
+| Need                        | In `stdx`                                |
+| --------------------------- | ---------------------------------------- |
 | borders, titled rules       | `draw.writeBox`, `draw.Box`, `writeRule` |
-| progress, spinner           | `writeProgressBar`, `draw.Spinner`      |
-| sparkline                   | `writeSparkline`                       |
-| list, table, scrollbar      | `writeList`, `writeTable`, `ListState`  |
-| tabs, dialog, menu          | `Tabs`, `Dialog`, `Menu`                |
-| one-line input, placeholder | `TextField`                            |
+| progress, spinner           | `writeProgressBar`, `draw.Spinner`       |
+| sparkline                   | `writeSparkline`                         |
+| list, table, scrollbar      | `writeList`, `writeTable`, `ListState`   |
+| tabs, dialog, menu          | `Tabs`, `Dialog`, `Menu`                 |
+| one-line input, placeholder | `TextField`                              |
 | long text, follow, numbers  | `TextView`, `StyledText`                 |
 | focus, mouse targets        | `Focus`, `Hits`                          |
 | split panes, popups         | `splitRows`, `Splitter`, `centred`       |
@@ -81,37 +82,37 @@ Don't build these again. The libraries below have them too.
 
 ## The list, in order
 
-| #  | Part                    | When  | Used by              | Size   |
-| -- | ----------------------- | ----- | -------------------- | ------ |
-| 1  | columns                 | First | trace, bench         | medium |
-| 2  | safe and short text     | First | every report         | small  |
-| 3  | bars                    | First | trace, mutate        | small  |
-| 4  | tree                    | First | trace, callgraph     | small  |
-| 5  | live line               | First | bench, mutate        | medium |
-| 17 | print a region          | First | reports, tests       | small  |
-| 18 | wrapped text            | First | errors, help, boxes  | small  |
-| 19 | fields                  | First | report headers       | small  |
-| 6  | diverging bar           | Next  | bench compare        | small  |
-| 7  | histogram               | Next  | bench                | medium |
-| 8  | range plot              | Next  | bench                | medium |
-| 9  | sparkline and bar fixes | Next  | bench, trace         | small  |
-| 10 | keys and key hints      | Next  | prompts, full screen | medium |
-| 21 | inline prompts          | Next  | init, bench --pick   | large  |
-| 22 | choices                 | Next  | init, bench --pick   | medium |
-| 23 | filtered list           | Next  | bench --pick         | medium |
-| 29 | inline view             | Next  | bench, mutate        | large  |
-| 11 | state message           | Later | full screen          | small  |
-| 12 | line chart              | Later | bench history        | large  |
-| 13 | column chart            | Later | full screen          | medium |
-| 14 | heatmap                 | Later | mutate               | medium |
-| 15 | timeline                | Later | trace                | large  |
-| 16 | icicle                  | Later | trace                | large  |
-| 20 | marked list             | Later | help, summaries      | small  |
-| 24 | bigger tables           | Later | full screen          | large  |
-| 25 | scroll view             | Later | full screen          | medium |
-| 26 | log buffer              | Later | full screen          | small  |
-| 27 | text field extras       | Later | prompts              | small  |
-| 28 | toast                   | Later | full screen          | small  |
+| Done | #   | Part                    | When  | Used by              | Size   |
+| ---- | --- | ----------------------- | ----- | -------------------- | ------ |
+| ✓    | 1   | columns                 | First | trace, bench         | medium |
+| ✓    | 2   | safe and short text     | First | every report         | small  |
+| ✓    | 3   | bars                    | First | trace, mutate        | small  |
+| ✓    | 4   | tree                    | First | trace, callgraph     | small  |
+| ✓    | 5   | live line               | First | bench, mutate        | medium |
+| ✓    | 17  | print a region          | First | reports, tests       | small  |
+| ✓    | 18  | wrapped text            | First | errors, help, boxes  | small  |
+| ✓    | 19  | fields                  | First | report headers       | small  |
+| ✓    | 6   | diverging bar           | Next  | bench compare        | small  |
+| ✓    | 7   | histogram               | Next  | bench                | medium |
+| ✓    | 8   | range plot              | Next  | bench                | medium |
+| ✓    | 9   | sparkline and bar fixes | Next  | bench, trace         | small  |
+| ✓    | 10  | keys and key hints      | Next  | prompts, full screen | medium |
+| ✓    | 21  | inline prompts          | Next  | init, bench --pick   | large  |
+| ✓    | 22  | choices                 | Next  | init, bench --pick   | medium |
+| ✓    | 23  | filtered list           | Next  | bench --pick         | medium |
+| ✓    | 29  | inline view             | Next  | bench, mutate        | large  |
+|      | 11  | state message           | Later | full screen          | small  |
+| ✓    | 12  | line chart              | Later | bench history        | large  |
+| ✓    | 13  | column chart            | Later | full screen          | medium |
+|      | 14  | heatmap                 | Later | mutate               | medium |
+|      | 15  | timeline                | Later | trace                | large  |
+|      | 16  | icicle                  | Later | trace                | large  |
+|      | 20  | marked list             | Later | help, summaries      | small  |
+|      | 24  | bigger tables           | Later | full screen          | large  |
+|      | 25  | scroll view             | Later | full screen          | medium |
+| ✓    | 26  | log buffer              | Later | full screen          | small  |
+| ✓    | 27  | text field extras       | Later | prompts              | small  |
+| ✓    | 28  | toast                   | Later | full screen          | small  |
 
 The rows are sorted by when to build them. The numbers are only names for the
 sections below. Sizes are a rough guess. The "used by" column says where
@@ -807,29 +808,29 @@ How it looks:
 
 ## Looked at, and left out
 
-| Idea                                   | Why not now                           |
-| -------------------------------------- | ------------------------------------- |
-| an app framework, as Bubble Tea is     | `stdx` gives parts, the program loops |
-| a style language, as Textual's CSS     | `Style` and `Theme` are enough        |
-| margins and style inheritance          | layout splits and plain structs do it |
-| components with hooks, as ratatui-kit  | a different design from `stdx`        |
-| multi-line text editor                 | nothing in `toolsx` needs it          |
-| file and directory picker              | build it from parts 4 and 23          |
-| command palette                        | part 23 in a dialog                   |
-| calendar, pie chart, big digits        | no use here                           |
-| images, QR codes, 3D, shader effects   | no use here                           |
-| Markdown viewer                        | large, and better as its own package  |
+| Idea                                  | Why not now                           |
+| ------------------------------------- | ------------------------------------- |
+| an app framework, as Bubble Tea is    | `stdx` gives parts, the program loops |
+| a style language, as Textual's CSS    | `Style` and `Theme` are enough        |
+| margins and style inheritance         | layout splits and plain structs do it |
+| components with hooks, as ratatui-kit | a different design from `stdx`        |
+| multi-line text editor                | nothing in `toolsx` needs it          |
+| file and directory picker             | build it from parts 4 and 23          |
+| command palette                       | part 23 in a dialog                   |
+| calendar, pie chart, big digits       | no use here                           |
+| images, QR codes, 3D, shader effects  | no use here                           |
+| Markdown viewer                       | large, and better as its own package  |
 
 ## Where the ideas come from
 
-| Library                                                                  | What to study                              |
-| ------------------------------------------------------------------------ | ------------------------------------------ |
-| [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Bubbles](https://github.com/charmbracelet/bubbles) | inline views, keys, list, prompts |
-| [Lip Gloss](https://github.com/charmbracelet/lipgloss)                   | tables, trees, joining blocks, wrapping    |
-| [Textual](https://github.com/textualize/textual/)                        | data table, log, choices, toast, testing   |
-| [Ratatui](https://ratatui.rs/)                                           | constraints, charts, buffers               |
-| [ratatui-kit](https://yexiyue.github.io/ratatui-kit/examples/)           | modals, select, virtual list, tree select  |
-| [awesome-ratatui](https://github.com/ratatui/awesome-ratatui)            | popups, fuzzy pickers, log and plot widgets |
+| Library                                                                                                          | What to study                               |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Bubbles](https://github.com/charmbracelet/bubbles) | inline views, keys, list, prompts           |
+| [Lip Gloss](https://github.com/charmbracelet/lipgloss)                                                           | tables, trees, joining blocks, wrapping     |
+| [Textual](https://github.com/textualize/textual/)                                                                | data table, log, choices, toast, testing    |
+| [Ratatui](https://ratatui.rs/)                                                                                   | constraints, charts, buffers                |
+| [ratatui-kit](https://yexiyue.github.io/ratatui-kit/examples/)                                                   | modals, select, virtual list, tree select   |
+| [awesome-ratatui](https://github.com/ratatui/awesome-ratatui)                                                    | popups, fuzzy pickers, log and plot widgets |
 
 Take the ideas, not the code. Check the licence before you copy anything.
 
