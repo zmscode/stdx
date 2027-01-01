@@ -43,6 +43,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `docs/documentation-plan.md`, the plan to document each module as the style
+  guide asks.
 - `stdx.Io.Terminal.Session.wake` and the `.wake` option and event, for news from
   another task, and `Input.wake_flag`. A `switch` on each tag of `Event` needs a
   `.wake` prong.
