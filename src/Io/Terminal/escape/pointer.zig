@@ -8,6 +8,11 @@
 //! ```
 
 /// A shape, by its CSS name.
+///
+/// ```zig
+/// // A hand above a button, in each frame of a `Screen`.
+/// if (button.locate(mouse_position) != null) screen.pointer = .pointer;
+/// ```
 pub const Pointer = enum {
     /// The usual shape of the terminal.
     default,

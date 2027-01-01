@@ -12,9 +12,15 @@
 const std = @import("std");
 const ColourDepth = @import("colour_depth.zig").ColourDepth;
 
+/// This file is the type itself.
 const Capabilities = @This();
 
 /// Which escape code a terminal reads for a notification.
+///
+/// ```zig
+/// const kind = session.capabilities.notifications;
+/// try stdx.Io.Terminal.notify(terminal, kind, "check", "2 errors");
+/// ```
 pub const Notifications = enum {
     /// It shows none.
     none,
@@ -75,7 +81,8 @@ pub fn name(
     return capabilities.name_buffer[0..capabilities.name_len];
 }
 
-/// Guesses from `TERM`, `TERM_PROGRAM` and `COLORTERM`.
+/// Guesses from `TERM`, `TERM_PROGRAM` and `COLORTERM`. The names set the colour
+/// depth, the underlines and the notification code only.
 ///
 /// ```zig
 /// const capabilities: stdx.Io.Terminal.Capabilities = .fromEnvironment(init.environ_map);
@@ -94,7 +101,12 @@ pub fn fromEnvironment(
 }
 
 /// Adds what we know about a terminal from its name.
-fn know(capabilities: *Capabilities, text: []const u8) void {
+fn know(
+    /// The capabilities.
+    capabilities: *Capabilities,
+    /// A name such as `xterm-kitty`. Only the first `name_len_max` bytes count.
+    text: []const u8,
+) void {
     var buffer: [name_len_max]u8 = undefined;
     const lower = std.ascii.lowerString(&buffer, text[0..@min(text.len, buffer.len)]);
     for ([_][]const u8{ "ghostty", "kitty", "wezterm", "foot", "iterm", "vte", "contour" }) |known| {
@@ -160,7 +172,12 @@ pub fn keepTyped(
 }
 
 /// A DCS answer, without its start and end.
-fn readString(capabilities: *Capabilities, body: []const u8) void {
+fn readString(
+    /// The capabilities.
+    capabilities: *Capabilities,
+    /// The bytes between `ESC P` and `ESC \`.
+    body: []const u8,
+) void {
     if (std.mem.startsWith(u8, body, ">|")) {
         const text = body[2..@min(body.len, 2 + name_len_max)];
         @memcpy(capabilities.name_buffer[0..text.len], text);
@@ -176,7 +193,12 @@ fn readString(capabilities: *Capabilities, body: []const u8) void {
 }
 
 /// A CSI answer, after `ESC [ ?`. Returns `true` for the device attributes.
-fn readCode(capabilities: *Capabilities, body: []const u8) bool {
+fn readCode(
+    /// The capabilities.
+    capabilities: *Capabilities,
+    /// The bytes after `ESC [ ?`, with the final byte.
+    body: []const u8,
+) bool {
     if (body.len == 0) return false;
     const final = body[body.len - 1];
     if (final == 'u') capabilities.kitty_keyboard = true;
@@ -186,7 +208,12 @@ fn readCode(capabilities: *Capabilities, body: []const u8) bool {
 }
 
 /// The answer for a mode: its number, `;`, its state and `$`.
-fn readMode(capabilities: *Capabilities, body: []const u8) void {
+fn readMode(
+    /// The capabilities.
+    capabilities: *Capabilities,
+    /// The answer without its final byte, such as `2026;1$`.
+    body: []const u8,
+) void {
     var parts = std.mem.splitAny(u8, body, ";$");
     const mode = std.fmt.parseInt(u16, parts.next() orelse "", 10) catch return;
     const state = std.fmt.parseInt(u8, parts.next() orelse "", 10) catch return;
@@ -200,12 +227,20 @@ fn readMode(capabilities: *Capabilities, body: []const u8) void {
 
 /// Splits bytes into the answers to `query` and the rest.
 const Replies = struct {
+    /// What the terminal sent.
     bytes: []const u8,
+    /// The index of the first byte that is not read yet.
     index: usize = 0,
 
+    /// One answer, or bytes that are no answer.
     const Reply = struct { text: []const u8, is_answer: bool };
 
-    fn next(replies: *Replies) ?Reply {
+    /// Gives the next answer, or the bytes up to the next escape code. It returns
+    /// `null` at the end, and for a part of an answer.
+    fn next(
+        /// The bytes and the position.
+        replies: *Replies,
+    ) ?Reply {
         const rest = replies.bytes[replies.index..];
         if (rest.len == 0) return null;
         const end = answerLen(rest);
@@ -218,7 +253,10 @@ const Replies = struct {
     }
 
     /// The length of the whole answer at the start of `rest`, or `null`.
-    fn answerLen(rest: []const u8) ?usize {
+    fn answerLen(
+        /// The bytes that are not read yet.
+        rest: []const u8,
+    ) ?usize {
         if (std.mem.startsWith(u8, rest, "\x1b[?")) {
             for (rest[3..], 3..) |byte, index| {
                 if (byte >= '@' and byte <= '~') return index + 1;
@@ -231,11 +269,19 @@ const Replies = struct {
         return end + 2;
     }
 
-    fn isPart(rest: []const u8) bool {
+    /// Tells if `rest` starts as an answer.
+    fn isPart(
+        /// The bytes that are not read yet.
+        rest: []const u8,
+    ) bool {
         return std.mem.startsWith(u8, rest, "\x1b[?") or isStringStart(rest);
     }
 
-    fn isStringStart(rest: []const u8) bool {
+    /// Tells if `rest` starts as a DCS answer, which ends at `ESC \`.
+    fn isStringStart(
+        /// The bytes that are not read yet.
+        rest: []const u8,
+    ) bool {
         for ([_][]const u8{ "\x1bP>", "\x1bP0", "\x1bP1" }) |start| {
             if (std.mem.startsWith(u8, rest, start)) return true;
         }
@@ -244,7 +290,10 @@ const Replies = struct {
     }
 
     /// The bytes up to the next escape code.
-    fn plainLen(rest: []const u8) usize {
+    fn plainLen(
+        /// The bytes that are not read yet. Not empty.
+        rest: []const u8,
+    ) usize {
         return std.mem.findScalarPos(u8, rest, 1, 0x1b) orelse rest.len;
     }
 };

@@ -2,6 +2,7 @@
 //!
 //! ```zig
 //! const depth: stdx.Io.Terminal.ColourDepth = .detect(init.environ_map);
+//! const orange: stdx.Io.Terminal.Rgb = .{ .r = 255, .g = 136, .b = 0 };
 //! const style: stdx.Io.Terminal.Style = .{ .foreground = depth.reduce(.{ .rgb = orange }) };
 //! ```
 
@@ -12,6 +13,12 @@ const Colour = terminal_module.Colour;
 const Rgb = terminal_module.Rgb;
 
 /// The colours that a terminal shows.
+///
+/// ```zig
+/// // Give a colour that the terminal can show.
+/// const depth: stdx.Io.Terminal.ColourDepth = .detect(init.environ_map);
+/// const colour = depth.reduce(.{ .rgb = .{ .r = 255, .g = 136, .b = 0 } });
+/// ```
 pub const ColourDepth = enum {
     /// All 24-bit colours.
     full,
@@ -21,13 +28,16 @@ pub const ColourDepth = enum {
     basic,
 
     /// Reads `COLORTERM`, `TERM_PROGRAM` and `TERM`. A terminal that is reached
-    /// over SSH often does not send `COLORTERM`, and then gets 256 colours.
+    /// over SSH often does not send `COLORTERM`. The value of `TERM` then decides.
     ///
     /// ```zig
     /// const depth: stdx.Io.Terminal.ColourDepth = .detect(init.environ_map);
     /// ```
     ///
-    /// Returns `full` when no variable tells, such as on Windows.
+    /// Returns `full` for a `COLORTERM` of `truecolor` or `24bit`, and `indexed`
+    /// for the terminal of macOS. Else `TERM` decides: `full` for a known name,
+    /// `indexed` for `256color`, and `basic` for the others. Without `TERM`, such
+    /// as on Windows, it returns `full`.
     pub fn detect(
         /// The environment of the program.
         environ: *const std.process.Environ.Map,

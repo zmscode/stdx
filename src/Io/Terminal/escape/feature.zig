@@ -7,6 +7,11 @@
 //! ```
 
 /// What a program can ask for.
+///
+/// ```zig
+/// try stdx.Io.Terminal.enableFeature(terminal, .colour_scheme);
+/// defer stdx.Io.Terminal.disableFeature(terminal, .colour_scheme) catch {};
+/// ```
 pub const Feature = enum {
     /// `.focus` events when the window gets or loses the focus (mode 1004).
     focus,
