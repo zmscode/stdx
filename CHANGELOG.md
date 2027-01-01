@@ -24,6 +24,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- [docs/ideas-feasibility.md](docs/ideas-feasibility.md), the feasibility, good
+  points and bad points of each open idea, with most detail for `stdx.math`.
 - [docs/screen-design.md](docs/screen-design.md), a proposed design for a screen
   buffer and regions in `stdx.Io.Terminal`.
 - `stdx.os.run`, which runs a program with input, captured output, a time limit
