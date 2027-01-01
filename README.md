@@ -22,12 +22,12 @@ API can change.
 | `stdx.json`    | JSON, JSONC and JSON5 into your own type                                                                 | [json.md](src/json/json.md)            |
 | `stdx.log`     | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/log.md)               |
 | `stdx.math`    | Statistics, sample summaries, calculations, small matrices and quaternions                               | [math.md](src/math/math.md)            |
-| `stdx.mem`     | Handles in a slot map, byte copies and fills, lines, a whole word search and byte sizes                  | [mem.zig](src/mem/mem.zig)             |
+| `stdx.mem`     | Handles in a slot map, byte copies, the ends of lists, lines, a whole word search and byte sizes         | [mem.zig](src/mem/mem.zig)             |
 | `stdx.os`      | Run and measure programs, terminal restore, window resize, program folders and open in the default app   | [os.md](src/os/os.md)                  |
 | `stdx.shell`   | Quote, split and expand shell words, for sh, bash, zsh and fish                                          | [shell.md](src/shell/shell.md)         |
 | `stdx.simd`    | Sum, dot product and byte search with SIMD                                                               | [simd.md](src/simd/simd.md)            |
 | `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.md](src/sort/sort.md)            |
-| `stdx.testing` | Snapshot tests, tests on random inputs, and an allocator that finds use of freed memory                  | [testing.zig](src/testing/testing.zig) |
+| `stdx.testing` | Snapshot tests, random and fuzz inputs, and an allocator that finds use of freed memory                  | [testing.zig](src/testing/testing.zig) |
 | `stdx.time`    | Civil dates and times, and RFC 3339 text                                                                 | [time.md](src/time/time.md)            |
 | `stdx.trace`   | Spans and counters of each thread for Perfetto, and a dump of the last events on a crash                 | [trace.md](src/trace/trace.md)         |
 | `stdx.Uuid`    | UUID versions 4 and 7, and the text of any version                                                       | [Uuid.zig](src/uuid/Uuid.zig)          |

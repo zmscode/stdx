@@ -6,6 +6,7 @@
 //! with code of `stdx`. They are much faster for short lengths that are not known
 //! before the program runs, and slower for some other lengths. `bytes.zig` has
 //! the measured times. `SlotMap` gives handles that stay safe after a removal.
+//! `head`, `tail`, `headLines` and `tailLines` give the ends of a list or text.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -100,6 +101,87 @@ pub inline fn set(
     @memset(dest, value);
 }
 
+/// The slice type of `items` without a sentinel, because a part of a list does
+/// not end where the list ends.
+fn Part(comptime Items: type) type {
+    return std.meta.AbsorbSentinel(std.meta.Slice(Items));
+}
+
+/// The first `count` items, or all of them when there are fewer. The result
+/// points into `items`.
+///
+/// ```zig
+/// const newest = stdx.mem.head(history.items, 10);
+/// ```
+pub fn head(
+    /// A slice, or a pointer to an array. The result is const when this is.
+    items: anytype,
+    /// The largest number of items to return.
+    count: usize,
+) Part(@TypeOf(items)) {
+    return items[0..@min(count, items.len)];
+}
+
+/// The last `count` items, or all of them when there are fewer. The result
+/// points into `items`.
+///
+/// ```zig
+/// const recent = stdx.mem.tail(history.items, 10);
+/// ```
+pub fn tail(
+    /// A slice, or a pointer to an array. The result is const when this is.
+    items: anytype,
+    /// The largest number of items to return.
+    count: usize,
+) Part(@TypeOf(items)) {
+    return items[items.len - @min(count, items.len) ..];
+}
+
+/// The first `count` lines of `text`, with their newlines, or all of it when
+/// it has fewer. The result points into `text`. A line is as `lines` has it.
+///
+/// ```zig
+/// const preview = stdx.mem.headLines(log_text, 10);
+/// ```
+pub fn headLines(
+    /// The text. It does not have to end with a newline.
+    text: []const u8,
+    /// The largest number of lines to return.
+    count: usize,
+) []const u8 {
+    var iterator = lines(text);
+    var taken: usize = 0;
+    while (taken < count and iterator.next() != null) taken += 1;
+
+    return text[0..iterator.index];
+}
+
+/// The last `count` lines of `text`, or all of it when it has fewer. The result
+/// points into `text`. A line is as `lines` has it.
+///
+/// It reads from the end, so the time depends on the result and not on the
+/// length of `text`.
+///
+/// ```zig
+/// const errors = stdx.mem.tailLines(compiler_output, 20);
+/// ```
+pub fn tailLines(
+    /// The text. It does not have to end with a newline.
+    text: []const u8,
+    /// The largest number of lines to return.
+    count: usize,
+) []const u8 {
+    if (count == 0) return text[text.len..];
+
+    // A final newline ends the last line. It does not start one more.
+    var end = if (std.mem.endsWith(u8, text, "\n")) text.len - 1 else text.len;
+    for (0..count) |_| {
+        end = std.mem.findScalarLast(u8, text[0..end], '\n') orelse return text;
+    }
+
+    return text[end + 1 ..];
+}
+
 /// One line of a text.
 pub const Line = struct {
     /// The line without `\n` or `\r\n`.
@@ -132,10 +214,10 @@ pub const LineIterator = struct {
     pub fn peek(iterator: *const LineIterator) ?Line {
         if (iterator.index == iterator.buffer.len) return null;
 
-        const tail = iterator.rest();
-        const end = std.mem.findScalar(u8, tail, '\n');
-        const text = if (end) |newline| std.mem.cutSuffix(u8, tail[0..newline], "\r") orelse
-            tail[0..newline] else tail;
+        const unread = iterator.rest();
+        const end = std.mem.findScalar(u8, unread, '\n');
+        const text = if (end) |newline| std.mem.cutSuffix(u8, unread[0..newline], "\r") orelse
+            unread[0..newline] else unread;
 
         return .{ .text = text, .number = iterator.number + 1, .offset = iterator.index };
     }

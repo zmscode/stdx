@@ -57,6 +57,11 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.mem.head` and `tail`, the first or last items of a list, and
+  `headLines` and `tailLines`, the first or last lines of a text. Nothing is
+  copied.
+- `stdx.testing.corpus`, which adds to each seed of a fuzz test the length that
+  `std.testing.Smith` reads.
 - `zig build json-speed` measures `stdx.json` against `std.json`.
 - `stdx.Io.Path` has `appendFile`, `replaceInFile`, `list`, `copy`, `move`,
   `deleteDir` and `deleteTree`.
@@ -403,6 +408,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- The three seeds of the fuzz test of the input parser did not reach the parser
+  as written, because `Smith` read their first four bytes as a length.
 - `stdx.simd.sum` of integers returned a wrong number with no panic for some
   overflows, and panicked for some sums that fit. Now it panics when the sum does
   not fit, in every build mode, and only then.

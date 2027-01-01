@@ -178,3 +178,43 @@ test "ByteSize constants" {
         try std.testing.expectEqual(case[1], case[0].bytes);
     }
 }
+
+test "head and tail give the ends of a list" {
+    const items = [_]u32{ 1, 2, 3 };
+
+    try testing.expectEqualSlices(u32, &.{ 1, 2 }, mem.head(&items, 2));
+    try testing.expectEqualSlices(u32, &.{ 2, 3 }, mem.tail(&items, 2));
+    try testing.expectEqualSlices(u32, &items, mem.head(&items, 9));
+    try testing.expectEqualSlices(u32, &items, mem.tail(&items, std.math.maxInt(usize)));
+    try testing.expectEqual(0, mem.head(&items, 0).len);
+    try testing.expectEqual(0, mem.tail(&items, 0).len);
+}
+
+test "head and tail keep const, and drop a sentinel" {
+    var buffer = [_]u8{ 'a', 'b', 'c' };
+    mem.tail(&buffer, 1)[0] = 'z';
+    try testing.expectEqualStrings("abz", &buffer);
+
+    const name: [:0]const u8 = "name";
+    try testing.expectEqual([]const u8, @TypeOf(mem.head(name, 2)));
+    try testing.expectEqualStrings("me", mem.tail(name, 2));
+}
+
+test "headLines and tailLines give whole lines" {
+    const Case = struct { text: []const u8, count: usize, first: []const u8, last: []const u8 };
+    const cases = [_]Case{
+        .{ .text = "a\nb\nc\n", .count = 2, .first = "a\nb\n", .last = "b\nc\n" },
+        .{ .text = "a\nb\nc", .count = 2, .first = "a\nb\n", .last = "b\nc" },
+        .{ .text = "a\r\nb\r\n", .count = 1, .first = "a\r\n", .last = "b\r\n" },
+        .{ .text = "a\n\n", .count = 1, .first = "a\n", .last = "\n" },
+        .{ .text = "a\n", .count = 5, .first = "a\n", .last = "a\n" },
+        .{ .text = "\n", .count = 1, .first = "\n", .last = "\n" },
+        .{ .text = "a", .count = 0, .first = "", .last = "" },
+        .{ .text = "", .count = 3, .first = "", .last = "" },
+    };
+
+    for (cases) |case| {
+        try testing.expectEqualStrings(case.first, mem.headLines(case.text, case.count));
+        try testing.expectEqualStrings(case.last, mem.tailLines(case.text, case.count));
+    }
+}

@@ -1,5 +1,6 @@
 const std = @import("std");
 const terminal = @import("../Terminal/terminal.zig");
+const corpus = @import("../../testing/testing.zig").corpus;
 
 const testing = std.testing;
 const Key = terminal.Key;
@@ -195,11 +196,11 @@ fn fuzzParser(context: void, smith: *testing.Smith) !void {
 }
 
 test "fuzz: each step of the parser uses some bytes" {
-    try testing.fuzz({}, fuzzParser, .{ .corpus = &.{
+    try testing.fuzz({}, fuzzParser, .{ .corpus = corpus(&.{
         "\x1b[1;5A\x1b[<0;1;1M",
         "\x1b[200~text\x1b[201~",
         "\x1b\x1b\xf0\x9f",
-    } });
+    }) });
 }
 
 test "fuzz: random input" {
