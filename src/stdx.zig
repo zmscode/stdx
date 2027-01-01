@@ -41,6 +41,7 @@ test {
     _ = @import("grammars/csv/tests/csv_test.zig");
     _ = @import("grammars/env/tests/env_test.zig");
     _ = @import("grammars/ini/tests/ini_test.zig");
+    _ = @import("grammars/xml/tests/document_test.zig");
     _ = @import("grammars/xml/tests/reader_test.zig");
     _ = @import("grammars/xml/tests/writer_test.zig");
     _ = @import("heap/tests/bump_arena_test.zig");

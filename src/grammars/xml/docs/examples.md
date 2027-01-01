@@ -70,3 +70,32 @@ pub fn main(init: std.process.Init) !void {
     try stdout.interface.flush();
 }
 ```
+
+## Search the tree of a document
+
+`Document` reads the whole file. Each node has its children after it.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+const text =
+    \\<library>
+    \\  <book year="1984"/>
+    \\  <book year="1969"/>
+    \\</library>
+;
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    var document: stdx.grammars.xml.Document = try .parse(gpa, text, .{});
+    defer document.deinit(gpa);
+
+    var children = document.tree.children(document.root());
+    while (children.next()) |child| {
+        if (document.tree.get(child).kind != .element) continue;
+        const year = document.attribute(child, "year") orelse "?";
+        std.debug.print("{s} from {s}\n", .{ document.content(child), year });
+    }
+}
+```

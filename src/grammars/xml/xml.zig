@@ -23,6 +23,8 @@ pub const decodeAlloc = decoding.decodeAlloc;
 pub const DecodeError = decoding.DecodeError;
 /// Where a text is in the file, which decides what `decode` changes.
 pub const Decoding = decoding.Decoding;
+/// A whole document as a tree.
+pub const Document = @import("Document.zig");
 /// The start tag of an element.
 pub const Element = tag.Element;
 /// Reads an XML text, one event at a time.

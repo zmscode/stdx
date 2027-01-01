@@ -32,6 +32,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.syntax.Tree`: the nodes of a text in a `MultiArrayList`.
 - `stdx.grammars.xml.Reader` and `decode`: XML, one event at a time.
 - `stdx.grammars.xml.Writer`: XML as it goes, with escapes and an indent.
+- `stdx.grammars.xml.Document`: a whole document as a tree, and `write`.
 
 #### Fixed
 

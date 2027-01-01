@@ -519,7 +519,7 @@ A move and a change are in different commits, so that the review is easy.
 - [x] 14. Add `Tree`.
 - [x] 15. Add `xml.Reader`.
 - [x] 16. Add `xml.Writer`.
-- [ ] 17. Add `xml.Document`, with `write`.
+- [x] 17. Add `xml.Document`, with `write`.
 
 ### Phase 5: SVG
 

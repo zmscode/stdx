@@ -19,6 +19,11 @@ The module is not a full XML processor. Read [Limits](#limits) first.
 - `decode` and `decodeAlloc`: the text that a part of the file stands for.
 - `Decoding` and `DecodeError`: where the text is, and why it cannot be decoded.
 
+#### The whole tree
+
+- `Document`: each node in a `stdx.syntax.Tree`, and the attributes in one list.
+  `write` gives it to a `Writer`.
+
 ### Write
 
 - `Writer`: elements, attributes, text, CDATA and comments, as you go.
@@ -28,6 +33,8 @@ The module is not a full XML processor. Read [Limits](#limits) first.
 
 ## Defaults
 
+- `Document.Options`: at most 1,048,576 nodes, a depth of 256 and 256 attributes
+  for each element.
 - `Reader.Options.diagnostic`: `null`, so the caller gets no place of an error.
 - `Reader.Options.attributes_max`: 256 for each element.
 - The largest depth is the length of `Reader.Buffers.open`, which you give.
@@ -35,6 +42,10 @@ The module is not a full XML processor. Read [Limits](#limits) first.
 
 ## Behaviour
 
+- `Document` allocates. It points into your input, so keep the input.
+- `Document.write` keeps elements, attributes, text, CDATA parts and comments. It
+  does not keep the spaces inside tags, the type of the quotes, the XML
+  declaration, processing instructions or a `<!DOCTYPE>`.
 - The reader does not allocate. Each name and text that it gives is a part of your
   input. Keep the input.
 - Text and values are as they are in the file. Decode them when you need the text
@@ -71,6 +82,7 @@ The writer streams, so a large document needs no memory for its tree.
 
 ## Limits
 
+- You cannot change a parsed `Document`.
 - UTF-8 only.
 - The reader does not resolve namespaces. `xlink:href` is a name like any other.
 - It does not compare a document with a schema or a DTD.
