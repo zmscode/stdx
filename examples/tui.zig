@@ -24,6 +24,7 @@ const Drag = enum { none, divider, progress, paint, erase };
 const Areas = struct {
     body: ?Terminal.Region = null,
     side: ?Terminal.Region = null,
+    filter: ?Terminal.Region = null,
     list: ?Terminal.Region = null,
     progress: ?Terminal.Region = null,
     table: ?Terminal.Region = null,
@@ -52,12 +53,14 @@ const State = struct {
     /// The progress, from 0 to 100.
     percent: usize = 0,
     ticks: usize = 0,
+    /// Where the mouse is, after it moved or clicked.
+    pointer_at: ?Terminal.Position = null,
     /// What the mouse did last, for the footer.
     note: [32]u8 = @splat(' '),
 };
 
 pub fn main(init: std.process.Init) !void {
-    const session = Terminal.Session.start(init.io, init.gpa, .{ .mouse = true }) catch |err| switch (err) {
+    const session = Terminal.Session.start(init.io, init.gpa, .{ .hover = true }) catch |err| switch (err) {
         error.NotATerminal => return std.log.err("the demo needs a terminal", .{}),
         else => |other| return other,
     };
@@ -65,18 +68,30 @@ pub fn main(init: std.process.Init) !void {
 
     var filter_buffer: [64]u8 = undefined;
     var state: State = .{ .filter = .init(&filter_buffer) };
+    // The animation follows the clock, because a moving mouse sends many events.
+    const step: std.Io.Duration = .fromMilliseconds(100);
+    var next_step = std.Io.Timestamp.now(init.io, .awake).addDuration(step);
     while (true) {
         try view(try session.frame(), &state);
         try session.render();
 
-        const event = try session.next(.fromMilliseconds(100)) orelse {
-            state.ticks += 1;
-            // A drag on the bar holds it still.
-            if (!state.paused and state.drag != .progress) state.percent = (state.percent + 1) % 101;
+        const now = std.Io.Timestamp.now(init.io, .awake);
+        const left = now.durationTo(next_step);
+        if (left.nanoseconds <= 0) {
+            advance(&state);
+            next_step = now.addDuration(step);
             continue;
-        };
+        }
+        const event = try session.next(left) orelse continue;
         if (!update(&state, event)) break;
     }
+}
+
+/// Moves the animation by one step.
+fn advance(state: *State) void {
+    state.ticks += 1;
+    // A drag on the bar holds it still.
+    if (!state.paused and state.drag != .progress) state.percent = (state.percent + 1) % 101;
 }
 
 /// Changes the state for an event. Returns `false` to end the program.
@@ -108,7 +123,9 @@ fn onMouse(state: *State, mouse: Terminal.Mouse) bool {
     state.note = @splat(' ');
     // The note is short enough for the buffer.
     note.print("{t} {d},{d}", .{ mouse.action, mouse.position.row, mouse.position.column }) catch {};
+    state.pointer_at = mouse.position;
     switch (mouse.action) {
+        .move => {},
         .press => return press(state, mouse),
         .drag => drag(state, mouse.position),
         .release => state.drag = .none,
@@ -144,7 +161,8 @@ fn press(state: *State, mouse: Terminal.Mouse) bool {
         .divider => state.drag = .divider,
         .progress => state.drag = .progress,
         .pad => state.drag = if (mouse.button == .right) .erase else .paint,
-        .none => {},
+        // The buttons are done above, and the filter takes no click.
+        .button, .filter, .none => {},
     }
     drag(state, at);
 
@@ -152,11 +170,15 @@ fn press(state: *State, mouse: Terminal.Mouse) bool {
 }
 
 /// A part of the screen that takes the mouse.
-const Part = enum { none, list, table, divider, progress, pad };
+const Part = enum { none, button, filter, list, table, divider, progress, pad };
 
 fn partAt(areas: *const Areas, at: Terminal.Position) Part {
     // The border of the panels comes first, because it is next to the list.
     if (onDivider(areas, at)) return .divider;
+    if (hit(areas.filter, at) != null) return .filter;
+    for (std.enums.values(Button)) |button| {
+        if (hit(areas.buttons.get(button), at) != null) return .button;
+    }
     if (hit(areas.list, at) != null) return .list;
     if (hit(areas.table, at) != null) return .table;
     if (hit(areas.progress, at) != null) return .progress;
@@ -239,8 +261,44 @@ fn view(area: Terminal.Region, state: *State) !void {
     try drawFiles(side, state);
     try drawDetail(detail, state);
     drawFooter(footer, state);
-    if (state.drag == .divider) markDivider(side);
-    if (state.help) try drawHelp(body, state);
+    // The popup is on top, so nothing below it reacts.
+    if (state.help) return drawHelp(body, state);
+    hover(area, side, state);
+}
+
+/// Shows what the mouse can do where it is: a shape for the pointer, and a mark
+/// for a terminal that cannot change the shape.
+fn hover(screen: Terminal.Region, side: Terminal.Region, state: *const State) void {
+    const at = state.pointer_at orelse return;
+    const part: Part = switch (state.drag) {
+        .none => partAt(&state.areas, at),
+        .divider => .divider,
+        .progress => .progress,
+        .paint, .erase => .pad,
+    };
+    screen.screen.pointer = switch (part) {
+        .none => .default,
+        .button => .pointer,
+        .filter => .text,
+        .list => if (state.list.at(hit(state.areas.list, at).?.row, state.count) != null) .pointer else .default,
+        // The first row is the header.
+        .table => if (hit(state.areas.table, at).?.row > 0) .pointer else .default,
+        .divider => .col_resize,
+        .progress => if (state.drag == .progress) .grabbing else .grab,
+        .pad => .crosshair,
+    };
+    if (part == .divider) markDivider(side);
+    if (part == .list) markFile(state, at);
+}
+
+/// Underlines the file below the pointer.
+fn markFile(state: *const State, at: Terminal.Position) void {
+    const list = state.areas.list.?;
+    const row = list.locate(at).?.row;
+    const index = state.list.at(row, state.count) orelse return;
+    // The selected row has its own style.
+    if (index == state.list.selected) return;
+    _ = list.row(row).printAt(.{ .column = 1 }, state.names[index], .{ .underline = true });
 }
 
 fn drawFiles(area: Terminal.Region, state: *State) !void {
@@ -248,6 +306,7 @@ fn drawFiles(area: Terminal.Region, state: *State) !void {
     const filter, const list = area.inset(1).splitRows(.{ .{ .fixed = 2 }, .fill });
     state.filter.draw(filter, .{ .placeholder = "filter", .focused = !state.help });
     draw.writeList(list, state.names[0..state.count], &state.list, .{ .marker = " " });
+    state.areas.filter = filter.row(0);
     state.areas.list = list;
 }
 
@@ -311,7 +370,12 @@ fn drawFooter(area: Terminal.Region, state: *State) void {
     for (std.enums.values(Button)) |button| {
         const label = labels.get(button);
         const place = area.sub(.{ .column = column }, .{ .rows = 1, .columns = @intCast(label.len) });
-        place.print(label, .{ .bold = true, .foreground = .{ .basic = .black }, .background = .{ .basic = .white } });
+        const under = hit(place, state.pointer_at orelse .{ .row = std.math.maxInt(u16) }) != null;
+        place.print(label, .{
+            .bold = true,
+            .foreground = .{ .basic = .black },
+            .background = .{ .basic = if (under and !state.help) .cyan else .white },
+        });
         state.areas.buttons.set(button, place);
         column += @intCast(label.len + 1);
     }

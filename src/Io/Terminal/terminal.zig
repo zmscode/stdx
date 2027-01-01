@@ -25,6 +25,7 @@ pub const Screen = @import("Screen.zig");
 pub const Region = @import("Region.zig");
 pub const Session = @import("Session.zig");
 pub const ListState = @import("ListState.zig");
+pub const Pointer = @import("pointer.zig").Pointer;
 pub const TextField = @import("TextField.zig");
 pub const Length = @import("../../math/layout.zig").Length;
 /// Writes text without its escape codes.
@@ -572,6 +573,58 @@ pub fn enableMouse(
     terminal: Io.Terminal,
 ) Io.Writer.Error!void {
     try writeControl(terminal, "\x1b[?1002h\x1b[?1006h");
+}
+
+/// Also reports the pointer while no button is down, as `.move`, so that a program
+/// can show what is below it. Call it after `enableMouse`. Each movement is then an
+/// event. Call `disableMouseMotion` before the program ends.
+///
+/// ```zig
+/// try stdx.Io.Terminal.enableMouseMotion(terminal);
+/// defer stdx.Io.Terminal.disableMouseMotion(terminal) catch {};
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn enableMouseMotion(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?1003h");
+}
+
+/// Stops the reports of a pointer with no button down.
+///
+/// ```zig
+/// try stdx.Io.Terminal.disableMouseMotion(terminal);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn disableMouseMotion(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+) Io.Writer.Error!void {
+    try writeControl(terminal, "\x1b[?1003l");
+}
+
+/// Changes the shape of the mouse pointer. Set `.default` before the program ends.
+/// With a `Screen`, set its `pointer` field in place of this call.
+///
+/// ```zig
+/// try stdx.Io.Terminal.setPointer(terminal, .pointer);
+/// defer stdx.Io.Terminal.setPointer(terminal, .default) catch {};
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn setPointer(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+    /// The new shape.
+    shape: Pointer,
+) Io.Writer.Error!void {
+    try writeControl(terminal, shape.code());
 }
 
 /// Stops the reports of the mouse.

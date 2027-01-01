@@ -48,6 +48,10 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`TextField`](TextField.zig): one line of text that the user edits.
 - `Region.locate` finds the cell of a mouse click, and `Region.centred` gives the
   place of a popup.
+- [`Pointer`](pointer.zig): the shape of the mouse pointer, such as a hand above a
+  button. With `.hover = true`, a `Session` also gives `.move` events. Set
+  `session.screen.pointer` in each frame. A terminal without OSC 22 keeps its
+  usual shape, so show the hover in the cells too.
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
   one call. `zig build demo` runs [a small program](../../../examples/tui.zig).
 

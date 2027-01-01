@@ -309,6 +309,30 @@ test "nextTimeout gives up, and then reads what comes" {
     try testing.expectEqual(null, try input.nextTimeout(testing.io, .fromSeconds(5)));
 }
 
+test "render sends the pointer shape only when it changes" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 1, .columns = 4 });
+    defer screen.deinit(testing.allocator);
+    var buffer: [256]u8 = undefined;
+    var out: std.Io.Writer = .fixed(&buffer);
+    const target: std.Io.Terminal = .{ .writer = &out, .mode = .escape_codes };
+    try screen.render(target);
+    try testing.expectEqual(null, std.mem.find(u8, out.buffered(), "]22;"));
+
+    out = .fixed(&buffer);
+    screen.clear();
+    screen.pointer = .col_resize;
+    try screen.render(target);
+    try testing.expect(std.mem.find(u8, out.buffered(), "\x1b]22;col-resize\x1b\\") != null);
+
+    out = .fixed(&buffer);
+    try screen.render(target);
+    try testing.expectEqual(0, out.buffered().len);
+
+    screen.clear();
+    try screen.render(target);
+    try testing.expect(std.mem.find(u8, out.buffered(), "]22;default") != null);
+}
+
 test "fuzz print with any bytes" {
     try testing.fuzz({}, fuzzPrint, .{});
 }

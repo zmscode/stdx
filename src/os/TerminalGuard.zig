@@ -18,9 +18,9 @@ const windows_console = @import("windows_console.zig");
 const TerminalGuard = @This();
 
 /// The escape codes that undo each change that `stdx.Io.Terminal` can make: the
-/// extended keys, the mouse, the paste marks, the hidden cursor and the alternate
+/// extended keys, the mouse and its pointer shape, the paste marks, the hidden cursor and the alternate
 /// screen. The extended keys come first, because each screen has its own.
-pub const reset_all = "\x1b[<u\x1b[?1006l\x1b[?1002l\x1b[?2004l\x1b[?25h\x1b[?1049l";
+pub const reset_all = "\x1b[<u\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b]22;default\x1b\\\x1b[?2004l\x1b[?25h\x1b[?1049l";
 
 /// What to put back.
 pub const Options = struct {

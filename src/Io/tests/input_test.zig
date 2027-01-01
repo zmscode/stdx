@@ -124,6 +124,7 @@ test "mouse" {
     try expectMouse("\x1b[<0;10;5M", .{ .position = position, .action = .press, .button = .left });
     try expectMouse("\x1b[<2;10;5m", .{ .position = position, .action = .release, .button = .right });
     try expectMouse("\x1b[<33;10;5M", .{ .position = position, .action = .drag, .button = .middle });
+    try expectMouse("\x1b[<35;10;5M", .{ .position = position, .action = .move, .button = .none });
     try expectMouse("\x1b[<64;10;5M", .{ .position = position, .action = .scroll_up, .button = .none });
     try expectMouse("\x1b[<65;10;5M", .{ .position = position, .action = .scroll_down, .button = .none });
     try expectMouse("\x1b[<28;10;5M", .{
@@ -134,7 +135,6 @@ test "mouse" {
     });
     try expectUnknown("\x1b[<0;0;5M");
     try expectUnknown("\x1b[<66;1;1M");
-    try expectUnknown("\x1b[<35;1;1M");
     try expectUnknown("\x1b[<128;1;1M");
 }
 

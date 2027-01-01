@@ -46,6 +46,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `splitRows` and `splitColumns` of `Region`, with `stdx.Io.Terminal.Length`.
 - `stdx.Io.Terminal.ListState` and `TextField`, `draw.writeList` and
   `draw.writeTable`, and `locate`, `centred` and `rect` of `Region`.
+- Hover effects: `enableMouseMotion`, the `.move` mouse action, the `hover`
+  option of `Session`, and `Pointer` shapes with `setPointer` and
+  `Screen.pointer`. A `switch` on `Mouse.Action` must now handle `.move`.
 - `stdx.math.split` and `Length`, and `splitRows` and `splitColumns` of a
   `Geometry` rectangle. The field `.cells` of a length is now `.fixed`.
 - The `draw` functions write into a `Region` or a terminal. `BoxOptions.height`

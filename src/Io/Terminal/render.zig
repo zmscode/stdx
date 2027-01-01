@@ -104,8 +104,11 @@ fn hasCertainWidth(bytes: []const u8) bool {
 fn finish(screen: *Screen, pen: *Pen, all: bool) Io.Writer.Error!void {
     const cursor = screen.cursor;
     const moved = all or !std.meta.eql(cursor, screen.shown_cursor);
-    if (!pen.started and !moved) return;
+    // After another program wrote, only a special shape needs to come again.
+    const reshaped = screen.pointer != screen.shown_pointer or (all and screen.pointer != .default);
+    if (!pen.started and !moved and !reshaped) return;
     try pen.start();
+    if (reshaped) try pen.out.writeAll(screen.pointer.code());
 
     try pen.out.writeAll("\x1b[0m");
     if (cursor) |position| {
@@ -115,6 +118,7 @@ fn finish(screen: *Screen, pen: *Pen, all: bool) Io.Writer.Error!void {
     try pen.out.writeAll(frame_end);
     try pen.out.flush();
     screen.shown_cursor = cursor;
+    screen.shown_pointer = screen.pointer;
 }
 
 /// A short escape code that is made in memory and written at once. It is much

@@ -17,6 +17,7 @@ const terminal_module = @import("terminal.zig");
 const Region = @import("Region.zig");
 const Cell = @import("cell.zig").Cell;
 const render_module = @import("render.zig");
+const Pointer = @import("pointer.zig").Pointer;
 
 const Size = terminal_module.Size;
 const Position = terminal_module.Position;
@@ -47,6 +48,11 @@ shown: []Cell,
 cursor: ?Position = null,
 /// The cursor that the terminal shows.
 shown_cursor: ?Position = null,
+/// The shape of the mouse pointer of the next frame. Set `.default` and render once
+/// before the program ends. `Session` does this.
+pointer: Pointer = .default,
+/// The shape that the terminal has.
+shown_pointer: Pointer = .default,
 /// `true` when the terminal can show something other than `shown`.
 stale: bool = true,
 
@@ -113,6 +119,8 @@ pub fn resize(
 ) ResizeError!void {
     var new = try init(gpa, size);
     new.cursor = screen.cursor;
+    new.pointer = screen.pointer;
+    new.shown_pointer = screen.shown_pointer;
     screen.deinit(gpa);
     screen.* = new;
 }
@@ -131,7 +139,7 @@ pub fn area(
     return .{ .screen = screen, .position = .{}, .rows = screen.size.rows, .columns = screen.size.columns };
 }
 
-/// Empties all cells of the next frame, and hides the cursor. Call it at the start
+/// Empties all cells of the next frame, hides the cursor and resets the pointer. Call it at the start
 /// of a frame.
 ///
 /// ```zig
@@ -143,6 +151,7 @@ pub fn clear(
 ) void {
     @memset(screen.cells, .empty);
     screen.cursor = null;
+    screen.pointer = .default;
 }
 
 /// Makes the next `render` write all cells. Use it when another program wrote to

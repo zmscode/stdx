@@ -35,6 +35,9 @@ pub const Options = struct {
     /// Reports mouse buttons, drags and the wheel. The user then cannot select text
     /// as usual.
     mouse: bool = false,
+    /// Also reports the pointer while no button is down, for hover effects. It turns
+    /// on `mouse` too.
+    hover: bool = false,
     /// Gives pasted text as `.text`, and not as keys.
     paste: bool = true,
     /// Asks for the kitty keyboard protocol, for Super and keys that look the same.
@@ -162,7 +165,8 @@ fn enterScreen(session: *Session) Io.Writer.Error!void {
     try terminal_module.hideCursor(control);
     // The extended keys belong to a screen, so they come after the change.
     if (session.options.extended_keys) try terminal_module.enableExtendedKeys(control);
-    if (session.options.mouse) try terminal_module.enableMouse(control);
+    if (session.options.mouse or session.options.hover) try terminal_module.enableMouse(control);
+    if (session.options.hover) try terminal_module.enableMouseMotion(control);
     if (session.options.paste) try terminal_module.enablePaste(control);
     try control.writer.flush();
 }
@@ -172,7 +176,9 @@ fn leaveScreen(session: *Session) void {
     const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
     // A terminal that takes no more output has nothing that we can repair.
     if (session.options.paste) terminal_module.disablePaste(control) catch {};
-    if (session.options.mouse) terminal_module.disableMouse(control) catch {};
+    if (session.options.hover) terminal_module.disableMouseMotion(control) catch {};
+    if (session.options.mouse or session.options.hover) terminal_module.disableMouse(control) catch {};
+    if (session.screen.shown_pointer != .default) terminal_module.setPointer(control, .default) catch {};
     if (session.options.extended_keys) terminal_module.disableExtendedKeys(control) catch {};
     terminal_module.showCursor(control) catch {};
     terminal_module.leaveAlternateScreen(control) catch {};

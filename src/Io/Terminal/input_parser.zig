@@ -211,6 +211,8 @@ pub const Mouse = struct {
         scroll_up,
         /// The wheel turned to the user.
         scroll_down,
+        /// The pointer moved with no button down, after `enableMouseMotion`.
+        move,
     };
 
     /// A button of the mouse.
@@ -453,9 +455,12 @@ fn mouse(code: []const u8, values: [3]u32, final: u8) Parsed {
     const is_wheel = bits & 64 != 0;
     // The wheel can also turn to a side, which the parser does not report.
     if (is_wheel and button != .left and button != .middle) return unknown(code, code.len);
-    if (!is_wheel and button == .none) return unknown(code, code.len);
+    const is_motion = bits & 32 != 0;
+    // Only a pointer that moves can have no button.
+    if (!is_wheel and button == .none and !is_motion) return unknown(code, code.len);
 
-    var action: Mouse.Action = if (bits & 32 != 0) .drag else .press;
+    var action: Mouse.Action = if (is_motion) .drag else .press;
+    if (is_motion and button == .none) action = .move;
     if (final == 'm') action = .release;
     if (is_wheel) action = if (button == .left) .scroll_up else .scroll_down;
 
