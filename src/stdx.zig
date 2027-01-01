@@ -19,6 +19,7 @@ pub const math = @import("math/math.zig");
 pub const shell = @import("shell/shell.zig");
 pub const simd = @import("simd/simd.zig");
 pub const sort = @import("sort/sort.zig");
+pub const syntax = @import("syntax/syntax.zig");
 pub const mem = @import("mem/mem.zig");
 pub const os = @import("os/os.zig");
 pub const testing = @import("testing/testing.zig");
@@ -98,6 +99,7 @@ test {
     _ = @import("shell/tests/split_test.zig");
     _ = @import("simd/tests/simd_test.zig");
     _ = @import("sort/tests/sort_test.zig");
+    _ = @import("syntax/tests/syntax_test.zig");
     _ = @import("testing/tests/check_test.zig");
     _ = @import("testing/tests/guard_allocator_test.zig");
     _ = @import("testing/tests/testing_test.zig");

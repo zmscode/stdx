@@ -27,6 +27,7 @@ API can change.
 | `stdx.shell`   | Quote, split and expand shell words, for sh, bash, zsh and fish                                          | [shell.md](src/shell/shell.md)         |
 | `stdx.simd`    | Sum, dot product and byte search with SIMD                                                               | [simd.md](src/simd/simd.md)            |
 | `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.md](src/sort/sort.md)            |
+| `stdx.syntax`  | The shared parts of a parser: a cursor, sets of bytes and the place of an error                          | [syntax.md](src/syntax/syntax.md)      |
 | `stdx.testing` | Snapshot tests, random and fuzz inputs, and an allocator that finds use of freed memory                  | [testing.md](src/testing/testing.md)   |
 | `stdx.time`    | Civil dates and times, and RFC 3339 text                                                                 | [time.md](src/time/time.md)            |
 | `stdx.trace`   | Spans and counters of each thread for Perfetto, and a dump of the last events on a crash                 | [trace.md](src/trace/trace.md)         |

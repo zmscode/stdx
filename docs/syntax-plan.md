@@ -1,7 +1,7 @@
 # Plan: `stdx.syntax` and `stdx.grammars`
 
 Date: 2027-01-01. This is a proposal for review. Names of new declarations are
-proposals. No part of it is built.
+proposals. A ticked step is built.
 
 When you complete a step, tick it here. Record each change in the changelog.
 
@@ -48,7 +48,8 @@ src/syntax/
   syntax.zig        root
   syntax.md         overview
   Diagnostic.zig    Diagnostic, Place
-  Cursor.zig        Cursor, ByteSet
+  Cursor.zig        Cursor
+  ByteSet.zig       ByteSet
   scan.zig          run-time byte sets, streams
   lexer.zig         Lexer, Rule, TokenList
   parser.zig        Parser
@@ -98,6 +99,8 @@ A `Cursor` reads a slice: `text` and `index`.
 
 | Function    | Gives                                           |
 | ----------- | ----------------------------------------------- |
+| `isAtEnd`   | `true` when each byte is read                   |
+| `rest`      | The text that is not read                       |
 | `peek`      | The next byte, or `null`                        |
 | `peekAt`    | A byte ahead, or `null`                         |
 | `next`      | The next byte, and moves                        |
@@ -491,7 +494,7 @@ Each step is one commit, with its changelog entry. A step is done when
 
 ### Phase 1: the parts that `csv` and `env` need
 
-- [ ] 1. Add `stdx.syntax` with `Diagnostic`, `Place`, `Cursor` and `ByteSet`.
+- [x] 1. Add `stdx.syntax` with `Diagnostic`, `Place`, `Cursor` and `ByteSet`.
 - [ ] 2. Add `findAnyOf`, `takeRun` and `writeEscaped`.
 - [ ] 3. Add `csv-speed`, and record the numbers of the reader and the writer.
 

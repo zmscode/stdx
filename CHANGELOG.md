@@ -5,6 +5,13 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 ## [Unreleased]
 
+### 2027-01-02
+
+#### Added
+
+- `stdx.syntax`, the shared parts of a parser: `Cursor`, `ByteSet`, `Diagnostic`
+  and `Place`. It is step 1 of `docs/syntax-plan.md`.
+
 ### 2027-01-01
 
 #### Added
