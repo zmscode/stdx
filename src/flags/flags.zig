@@ -9,6 +9,8 @@ const Allocator = std.mem.Allocator;
 const fmt = @import("../fmt/fmt.zig");
 const ByteSize = @import("../mem/mem.zig").ByteSize;
 const field_shape = @import("shape.zig");
+const guess = @import("guess.zig");
+const completions = @import("completions.zig");
 const Scalar = field_shape.Scalar;
 const dashed = field_shape.dashed;
 const description = field_shape.description;
@@ -16,8 +18,10 @@ const flagNames = field_shape.flagNames;
 const isList = field_shape.isList;
 const shortName = field_shape.shortName;
 
-pub const writeFishCompletions = @import("completions.zig").writeFish;
-pub const CompletionError = @import("completions.zig").Error;
+pub const writeFishCompletions = completions.writeFish;
+pub const CompletionError = completions.Error;
+pub const Closest = guess.Closest;
+pub const Settings = guess.Settings;
 
 pub const Options = struct {
     /// The name in the help text. `parse` uses the name of the executable.
@@ -26,6 +30,13 @@ pub const Options = struct {
     assignment_separator: u8 = '=',
     /// Gets the help text, or the message for bad input. `parse` ignores it.
     output: ?*Io.Writer = null,
+    /// Wrong names and groups of short names, often from `config.zon`.
+    settings: Settings = .{},
+    /// The answers to a question about a wrong name. Without it, the parser
+    /// cannot ask. `parse` uses stdin when it is a terminal.
+    answers: ?*Io.Reader = null,
+    /// Gets the questions and the notes about a guess. `parse` uses stderr.
+    prompt: ?*Io.Writer = null,
 };
 
 /// `error.Help` means that the user asked for the help text.
@@ -33,7 +44,8 @@ pub const ParseError = error{ Help, InvalidArguments } || Allocator.Error || Io.
 
 /// Returns the arguments of this process. The result lives in `init.arena`.
 ///
-/// Does not return for `--help` (exit code 0) or for bad input (exit code 2).
+/// Does not return for `--help` or `--completions=fish` (exit code 0), or for bad
+/// input (exit code 2).
 ///
 /// ```
 /// const args = stdx.flags.parse(struct {
@@ -49,6 +61,14 @@ pub fn parse(comptime Args: type, init: std.process.Init, options: Options) Args
     var named = options;
     named.output = &output.writer;
     if (argv.len > 0) named.program = std.fs.path.basename(argv[0]);
+
+    var answer_buffer: [64]u8 = undefined;
+    var stdin = Io.File.stdin().readerStreaming(init.io, &answer_buffer);
+    var prompt = Io.File.stderr().writerStreaming(init.io, &.{});
+    // A script has no person to answer, so the parser must not wait for one.
+    const is_terminal = Io.File.stdin().isTty(init.io) catch false;
+    named.answers = if (is_terminal) &stdin.interface else null;
+    named.prompt = &prompt.interface;
 
     return parseSlice(Args, arena, argv[@min(argv.len, 1)..], named) catch |err| switch (err) {
         error.Help => exit(init.io, .stdout(), output.written(), 0),
@@ -74,6 +94,10 @@ pub fn parseSlice(
     options: Options,
 ) ParseError!Args {
     var parser: Parser = .{ .arena = arena, .argv = argv, .options = options };
+
+    if (!@hasField(Args, "completions") and argv.len == 1) {
+        if (std.mem.startsWith(u8, argv[0], "--completions")) return parser.completion(Args, argv[0]);
+    }
 
     return parser.command(Args, "");
 }
@@ -129,21 +153,17 @@ const Parser = struct {
         parser.path = path;
 
         switch (@typeInfo(T)) {
-            .@"union" => |info| {
+            .@"union" => {
                 const name = parser.next() orelse return parser.noCommand(T);
                 if (isHelp(name)) return parser.help(T, path);
 
-                inline for (info.field_names, info.field_types) |field_name, Payload| {
-                    const command_name = comptime dashed(field_name);
+                if (try parser.dispatch(T, path, name)) |result| return result;
 
-                    if (std.mem.eql(u8, name, command_name)) {
-                        const child = path ++ " " ++ command_name;
-                        const payload = if (Payload == void)
-                            try parser.noFlags(child)
-                        else
-                            try parser.command(Payload, child);
-
-                        return @unionInit(T, field_name, payload);
+                const names = comptime commandNames(T);
+                if (closest(name, names)) |near| {
+                    const confirm = guess.needsConfirm(T, near);
+                    if (try parser.accept("the command", name, near, confirm)) {
+                        return (try parser.dispatch(T, path, near)).?;
                     }
                 }
 
@@ -153,6 +173,75 @@ const Parser = struct {
             // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
             else => @compileError("flags: expected a struct or a union, found " ++ @typeName(T)),
         }
+    }
+
+    /// Runs the command with this name, or returns null when there is none.
+    fn dispatch(parser: *Parser, comptime T: type, comptime path: []const u8, name: []const u8) ParseError!?T {
+        const info = @typeInfo(T).@"union";
+
+        inline for (info.field_names, info.field_types) |field_name, Payload| {
+            const command_name = comptime dashed(field_name);
+
+            if (std.mem.eql(u8, name, command_name)) {
+                const child = path ++ " " ++ command_name;
+                const payload = if (Payload == void)
+                    try parser.noFlags(child)
+                else
+                    try parser.command(Payload, child);
+
+                return @unionInit(T, field_name, payload);
+            }
+        }
+
+        return null;
+    }
+
+    /// Whether to use `near` for a wrong name, as the settings say.
+    fn accept(
+        parser: *Parser,
+        comptime kind: []const u8,
+        written: []const u8,
+        near: []const u8,
+        confirm: bool,
+    ) ParseError!bool {
+        const mode = parser.options.settings.closest;
+        if (mode == .hint) return false;
+
+        if (mode == .run and !confirm) {
+            if (parser.options.prompt) |prompt| {
+                try prompt.print("note: '{s}' assumed to be " ++ kind ++ " '{s}'\n", .{ written, near });
+                try prompt.flush();
+            }
+            return true;
+        }
+
+        const answers = parser.options.answers orelse return false;
+        const prompt = parser.options.prompt orelse return false;
+        var buffer: [96]u8 = undefined;
+        const meaning = std.fmt.bufPrint(&buffer, kind ++ " '{s}'", .{near}) catch near;
+
+        return guess.ask(answers, prompt, written, meaning);
+    }
+
+    /// Writes the completion file for `--completions=fish`.
+    fn completion(parser: *Parser, comptime T: type, arg: []const u8) ParseError {
+        const wanted = [_]u8{ '-', '-' } ++ "completions";
+        const rest = arg[wanted.len..];
+        const separator = parser.options.assignment_separator;
+
+        if (rest.len == 0 or rest[0] != separator or !std.mem.eql(u8, rest[1..], "fish")) {
+            const failure = parser.fail("completions are only for fish", .{});
+            try parser.hint("write --completions{c}fish", .{separator});
+            return failure;
+        }
+        if (parser.options.output) |output| {
+            completions.writeFish(T, output, parser.options) catch |err| switch (err) {
+                error.WriteFailed => return error.WriteFailed,
+                error.UnsupportedSeparator => return parser.fail("fish needs '=' for values", .{}),
+            };
+        }
+
+        return error.Help;
     }
 
     fn noCommand(parser: *Parser, comptime T: type) ParseError {
@@ -199,7 +288,7 @@ const Parser = struct {
                 only_positionals = true;
                 continue;
             }
-            try parser.flag(T, arg, &values);
+            try parser.flag(T, path, arg, &values);
         }
 
         // A stray word often explains why a flag is missing, so report it first.
@@ -223,11 +312,39 @@ const Parser = struct {
     fn flag(
         parser: *Parser,
         comptime T: type,
+        comptime path: []const u8,
         arg: [:0]const u8,
         values: []std.ArrayList([:0]const u8),
     ) ParseError!void {
         const separator = std.mem.findScalar(u8, arg, parser.options.assignment_separator);
         const written = arg[0 .. separator orelse arg.len];
+
+        if (try parser.take(T, arg, written, values)) return;
+        if (try parser.group(T, arg, values)) return;
+
+        // Only a long name can be a wrong spelling of a long name.
+        if (std.mem.startsWith(u8, written, "--")) {
+            if (closest(written[2..], comptime longNames(T))) |near| {
+                const confirm = guess.needsConfirm(T, near);
+                const long = try std.fmt.allocPrint(parser.arena, "--{s}", .{near});
+                if (try parser.accept("the flag", written, long, confirm)) {
+                    return parser.guessed(T, path, arg, long, values);
+                }
+            }
+        }
+
+        return parser.unknownFlag(T, written);
+    }
+
+    /// Adds the value of the flag that `written` names. False when none does.
+    fn take(
+        parser: *Parser,
+        comptime T: type,
+        arg: [:0]const u8,
+        written: []const u8,
+        values: []std.ArrayList([:0]const u8),
+    ) ParseError!bool {
+        const separator = std.mem.findScalar(u8, arg, parser.options.assignment_separator);
 
         inline for (comptime flagNames(T), 0..) |name, value_index| {
             const long = "--" ++ comptime dashed(name);
@@ -246,11 +363,51 @@ const Parser = struct {
                     "";
                 if (text.len == 0) return parser.noValue(written, comptime example(Value));
 
-                return values[value_index].append(parser.arena, text);
+                try values[value_index].append(parser.arena, text);
+                return true;
             }
         }
 
-        return parser.unknownFlag(T, written);
+        return false;
+    }
+
+    /// Takes a flag with the name that the parser guessed.
+    fn guessed(
+        parser: *Parser,
+        comptime T: type,
+        comptime path: []const u8,
+        arg: [:0]const u8,
+        long: []const u8,
+        values: []std.ArrayList([:0]const u8),
+    ) ParseError!void {
+        if (std.mem.eql(u8, long, "--help")) return parser.help(T, path);
+
+        const separator = std.mem.findScalar(u8, arg, parser.options.assignment_separator);
+        const found = try parser.take(T, if (separator) |at| arg[at.. :0] else "", long, values);
+        std.debug.assert(found);
+    }
+
+    /// Reads `-vx` as `-v -x`. False when the settings or the names do not allow it.
+    fn group(
+        parser: *Parser,
+        comptime T: type,
+        arg: []const u8,
+        values: []std.ArrayList([:0]const u8),
+    ) ParseError!bool {
+        if (!parser.options.settings.group_short) return false;
+        if (arg.len < 3 or arg[1] == '-') return false;
+        // All the letters must be correct before one of them counts.
+        for (arg[1..]) |byte| {
+            if (!isSwitch(T, byte)) return false;
+        }
+
+        for (arg[1..]) |byte| {
+            inline for (comptime flagNames(T), 0..) |name, value_index| {
+                if (shortName(T, name) == byte) try values[value_index].append(parser.arena, "true");
+            }
+        }
+
+        return true;
     }
 
     /// The hint repeats the next argument if it can be the value, as in `--port 80`.
@@ -549,6 +706,15 @@ fn longNames(comptime T: type) []const []const u8 {
     }
 }
 
+/// True when `byte` is the short name of a flag with no value.
+fn isSwitch(comptime T: type, byte: u8) bool {
+    inline for (comptime flagNames(T)) |name| {
+        if (shortName(T, name) == byte) return Scalar(@FieldType(T, name)) == bool;
+    }
+
+    return false;
+}
+
 /// True for short names in one group, such as `-pv`.
 fn areShortNames(comptime T: type, written: []const u8) bool {
     if (written.len < 3 or written[1] == '-') return false;
@@ -577,7 +743,7 @@ fn check(comptime T: type) void {
     comptime {
         if (@hasField(T, "help")) @compileError("flags: 'help' is reserved");
 
-        for (.{ "help", "short" }) |decl| {
+        for (.{ "help", "short", "confirm" }) |decl| {
             if (!@hasDecl(T, decl)) continue;
             for (@typeInfo(@TypeOf(@field(T, decl))).@"struct".field_names) |name| {
                 if (!@hasField(T, name) and !isPositionalName(T, name)) {

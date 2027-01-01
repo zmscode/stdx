@@ -101,8 +101,55 @@ const Args = union(enum) {
   cannot be confused with the next argument. `Options.assignment_separator`
   changes the `=`.
 - A flag that is not a list occurs one time at most.
-- Short names do not group: `-v -x`, not `-vx`.
+- Short names do not group: `-v -x`, not `-vx`, unless `group_short` is on.
 - `-h` and `--help` are reserved.
+
+## Settings
+
+`Options.settings` changes how the command line is read. Put it in your settings
+type, so that the user controls it from `config.zon`.
+
+```zig
+const Config = struct { command_line: stdx.flags.Settings = .{} };
+const App = stdx.config.File(Config,
+    \\.{
+    \\}
+    \\
+);
+
+// Load the file first, then read the command line.
+var parsed = try App.load(init.gpa, init.io, .cwd(), "config.zon", .{});
+defer parsed.deinit();
+
+const args = stdx.flags.parse(Args, init, .{ .settings = parsed.value.command_line });
+```
+
+| Setting       | Default | What it does                                           |
+| ------------- | ------- | ------------------------------------------------------ |
+| `closest`     | `.hint` | `.hint` stops, `.ask` asks, `.run` uses the closest name |
+| `group_short` | `false` | `-vx` means `-v -x`, for flags without a value         |
+
+### A wrong name
+
+The guess is for command names and long flag names. Mark each one that changes or
+removes things in `confirm`. The parser then asks, also with `.run`.
+
+```zig
+const Args = union(enum) {
+    delete: struct {},
+    list: struct {},
+
+    pub const confirm = .{ .delete = true };
+};
+```
+
+```text
+'delet' assumed to be the command 'delete'. Is that correct? [y/N]
+```
+
+Only `y` and `yes` mean yes. When stdin is not a terminal, the parser cannot ask,
+so it stops with the hint. With `.run`, a script runs a guess that has no
+`confirm`, and stderr gets a note.
 
 ## Fish completions
 
@@ -114,12 +161,14 @@ with a value completes as `--name=`.
 try stdx.flags.writeFishCompletions(Args, out, .{ .program = "serve" });
 ```
 
-A program can print the file from a command of its own. The user saves it one
-time:
+Each program that uses `parse` prints this file for `--completions=fish`. The
+user saves it one time:
 
 ```bash
-serve completions > ~/.config/fish/completions/serve.fish
+serve --completions=fish > ~/.config/fish/completions/serve.fish
 ```
+
+A field with the name `completions` replaces this flag.
 
 Only a flag with no value offers its short name. Fish puts a space after a short
 name, and the parser needs `=`.

@@ -35,7 +35,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   the value would change.
 - `stdx.math.Percent`, `Probability`, `Id`, `Angle` and `Distance`.
 - `stdx.flags.writeFishCompletions`, which writes a fish completion file from
-  the type of the arguments.
+  the type of the arguments. `--completions=fish` prints it.
+- `stdx.flags.Settings`, a `config.zon` section: `closest` asks about or runs
+  the closest name, and `group_short` reads `-vx` as `-v -x`. `confirm` marks
+  the names that are always asked about.
 - `stdx.shell.word`, which prints a quoted word with `{f}`, and `writeUnset`
   and `writeList`, which write lines that remove a variable or set a list.
 - `stdx.Io.Terminal.Screen` and `Region`, for a full screen program. `render`

@@ -21,8 +21,8 @@ pub const Error = Io.Writer.Error || error{
 /// try stdx.flags.writeFishCompletions(Args, out, .{ .program = "serve" });
 /// ```
 ///
-/// A command or an enum value with a byte other than a letter, a digit, `-` or
-/// `_` stops the build, because fish could run it as code.
+/// A command with a byte other than a letter, a digit, `-` or `_` stops the
+/// build, because fish could run it as code. Such an enum value is left out.
 ///
 /// Errors:
 /// - `error.UnsupportedSeparator`: `options.assignment_separator` is not `=`.
@@ -164,8 +164,11 @@ const Script = struct {
                 try script.beginValue(suffix, path, "_dash", "");
                 try script.out.writeAll(" -a '");
                 inline for (info.field_names, 0..) |field_name, index| {
-                    if (index > 0) try script.out.writeByte(' ');
-                    try script.out.writeAll(long ++ "=" ++ comptime plain(field_name));
+                    // Fish could run an unusual name as code, so leave it out.
+                    if (comptime isPlain(field_name)) {
+                        if (index > 0) try script.out.writeByte(' ');
+                        try script.out.writeAll(long ++ "=" ++ field_name);
+                    }
                 }
                 try script.out.writeByte('\'');
                 try script.end(text);
@@ -207,13 +210,21 @@ const Script = struct {
     }
 };
 
+/// Whether fish reads a name as text only.
+fn isPlain(comptime name: []const u8) bool {
+    comptime {
+        for (name) |byte| {
+            if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_') return false;
+        }
+        return true;
+    }
+}
+
 /// Stops the build for a name that fish could read as code.
 fn plain(comptime name: []const u8) []const u8 {
     comptime {
-        for (name) |byte| {
-            if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_') {
-                @compileError("flags: a completion name can hold only letters, digits, - and _: " ++ name);
-            }
+        if (!isPlain(name)) {
+            @compileError("flags: a completion name can hold only letters, digits, - and _: " ++ name);
         }
         return name;
     }

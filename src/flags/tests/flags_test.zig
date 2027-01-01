@@ -1,5 +1,6 @@
 const std = @import("std");
 const flags = @import("../flags.zig");
+const config = @import("../../config/config.zig");
 const testing = std.testing;
 
 const Serve = struct {
@@ -329,4 +330,138 @@ test "fish completions need the = separator" {
         error.UnsupportedSeparator,
         flags.writeFishCompletions(Site, &out, .{ .assignment_separator = ':' }),
     );
+}
+
+const Store = union(enum) {
+    delete: struct { dry_run: bool = false },
+    list: struct { verbose: bool = false, extra: bool = false, port: u16 = 80 },
+
+    pub const confirm = .{ .delete = true };
+};
+
+const Listing = struct {
+    verbose: bool = false,
+    extra: bool = false,
+    port: u16 = 80,
+
+    pub const short = .{ .verbose = 'v', .extra = 'x', .port = 'p' };
+};
+
+/// Parses with settings, and with `answer` as the reply to a question.
+fn parseWith(
+    comptime T: type,
+    arena: std.mem.Allocator,
+    argv: []const [:0]const u8,
+    settings: flags.Settings,
+    answer: ?[]const u8,
+    prompt: ?*std.Io.Writer,
+) !T {
+    var answers: std.Io.Reader = .fixed(answer orelse "");
+
+    return flags.parseSlice(T, arena, argv, .{
+        .settings = settings,
+        .answers = if (answer == null) null else &answers,
+        .prompt = prompt,
+    });
+}
+
+test "a wrong name stops unless the settings say otherwise" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    try testing.expectError(error.InvalidArguments, parseWith(Store, a, &.{"lits"}, .{}, "y\n", null));
+    try testing.expectError(error.InvalidArguments, parseWith(Listing, a, &.{"--prot=1"}, .{}, "y\n", null));
+}
+
+test "closest runs a safe guess and says so" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var buffer: [256]u8 = undefined;
+    var prompt: std.Io.Writer = .fixed(&buffer);
+
+    const args = try parseWith(Store, arena.allocator(), &.{ "lits", "--prot=8" }, .{ .closest = .run }, null, &prompt);
+
+    try testing.expectEqual(8, args.list.port);
+    try testing.expectEqualStrings(
+        "note: 'lits' assumed to be the command 'list'\n" ++
+            "note: '--prot' assumed to be the flag '--port'\n",
+        prompt.buffered(),
+    );
+}
+
+test "closest asks before a command that needs it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var buffer: [512]u8 = undefined;
+    var prompt: std.Io.Writer = .fixed(&buffer);
+    const run: flags.Settings = .{ .closest = .run };
+
+    const args = try parseWith(Store, a, &.{"delet"}, run, "y\n", &prompt);
+    try testing.expect(args == .delete);
+    try testing.expectEqualStrings(
+        "'delet' assumed to be the command 'delete'. Is that correct? [y/N] ",
+        prompt.buffered(),
+    );
+    // No, no answer and no way to ask all stop.
+    for ([_]?[]const u8{ "n\n", "\n", "", null }) |answer| {
+        prompt.end = 0;
+        try testing.expectError(error.InvalidArguments, parseWith(Store, a, &.{"delet"}, run, answer, &prompt));
+    }
+}
+
+test "closest asks about each guess" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var buffer: [512]u8 = undefined;
+    var prompt: std.Io.Writer = .fixed(&buffer);
+
+    const args = try parseWith(Listing, arena.allocator(), &.{"--verbse"}, .{ .closest = .ask }, "YES\n", &prompt);
+
+    try testing.expect(args.verbose);
+}
+
+test "short names group for flags without a value" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const grouped: flags.Settings = .{ .group_short = true };
+
+    const args = try parseWith(Listing, a, &.{"-vx"}, grouped, null, null);
+    try testing.expect(args.verbose and args.extra);
+
+    // A flag with a value, an unknown letter and a repeat are errors.
+    for ([_][:0]const u8{ "-vp", "-vz", "-vv" }) |arg| {
+        try testing.expectError(error.InvalidArguments, parseWith(Listing, a, &.{arg}, grouped, null, null));
+    }
+    try testing.expectError(error.InvalidArguments, parseWith(Listing, a, &.{"-vx"}, .{}, null, null));
+}
+
+test "--completions=fish writes the completion file" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var output: std.Io.Writer.Allocating = .init(a);
+    const options: flags.Options = .{ .program = "ls", .output = &output.writer };
+
+    try testing.expectError(error.Help, flags.parseSlice(Listing, a, &.{"--completions=fish"}, options));
+    try testing.expect(std.mem.find(u8, output.written(), "complete -c 'ls'") != null);
+
+    try testing.expectError(error.InvalidArguments, flags.parseSlice(Listing, a, &.{"--completions=zsh"}, options));
+    // A field of the same name wins.
+    const Own = struct { completions: []const u8 = "" };
+    const own = try flags.parseSlice(Own, a, &.{"--completions=fish"}, options);
+    try testing.expectEqualStrings("fish", own.completions);
+}
+
+test "a new config file has the command line section" {
+    const App = config.File(struct { command_line: flags.Settings = .{} },
+        \\.{
+        \\}
+        \\
+    );
+
+    try App.expectTemplate(testing.allocator);
+    try testing.expect(std.mem.find(u8, App.default_text, ".closest = .hint") != null);
 }
