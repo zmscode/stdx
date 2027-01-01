@@ -27,6 +27,7 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Point`](screen/Region.zig): one cell of a screen.
 - [`Region.sub`](screen/Region.zig): a part of a region.
 - [`Region.inset`](screen/Region.zig): a region with a margin removed.
+- [`Region.printScaled`](screen/Region.zig): large text, in kitty.
 - [`Size`](terminal.zig): rows and columns.
 - [`Position`](terminal.zig): the row and column of the cursor.
 - [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of each part.

@@ -58,7 +58,7 @@
 
 ### `stdx.Io.Terminal`
 
-The open items and bugs are in [terminal-plan.md](terminal-plan.md).
+The open item is images: [kitty-graphics-plan.md](kitty-graphics-plan.md).
 
 ### `stdx.time`
 
@@ -448,3 +448,13 @@ each one before you fix it.
 - (?) add conversions from text to a specifc based number (as a number)
     - from: `stdx.fmt`
     - `std.fmt.parseInt` takes the base
+- [x] clipboard interaction (writing is done, reading is not)
+    - from: `stdx.Io.Terminal`
+    - done: 2027-01-01 20:52 +1100, commit `e67fbeba`
+- [x] (?) resizing
+    - from: `stdx.Io.Terminal`, "easier terminal text"
+    - the result is large text, `Region.printScaled`
+    - done: 2027-01-01 20:55 +1100, commit `f71b8e38`
+- [x] the 14 bugs of the terminal: four serious ones and ten others
+    - from: "bugs found while documenting the modules", `stdx.Io.Terminal`
+    - done: 2027-01-01 20:45 +1100, commit `2f506632`
