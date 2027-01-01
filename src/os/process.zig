@@ -13,6 +13,7 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const ByteSize = @import("../mem/mem.zig").ByteSize;
 const footprint = @import("footprint.zig").footprint;
+const Slot = @import("signal_guard.zig").Slot;
 
 /// The time between two looks at a program that has a limit.
 const watch_interval: Io.Duration = .fromMilliseconds(5);
@@ -174,8 +175,15 @@ fn writeInput(io: Io, pipe: Io.File, text: []const u8) void {
 /// Runs a program to its end.
 ///
 /// With `timeout` or `memory_size_max`, the program gets its own process group, so
-/// that `run` can stop it with its children. Ctrl-C in a terminal then does not
-/// reach it. The memory limit counts the program only, and not its children.
+/// that `run` can stop it with its children. The memory limit counts the program
+/// only, and not its children.
+///
+/// A signal from the terminal does not reach a program in its own group. Thus
+/// `run` handles `SIGINT`, `SIGTERM`, `SIGHUP` and `SIGQUIT` while such a program
+/// runs. It kills the group, and then the signal has the effect that it had
+/// before: it ends this program, or it runs your handler. A signal that this
+/// program ignores stays ignored. Do not install a handler for these signals
+/// while the program runs. No handler can run for `SIGKILL`.
 ///
 /// It works on macOS and Linux, and does not compile for other systems.
 ///
@@ -196,6 +204,8 @@ fn writeInput(io: Io, pipe: Io.File, text: []const u8) void {
 /// - `error.StreamTooLong`: a captured stream passed `capture_size_max`.
 /// - `error.ConcurrencyUnavailable`: `io` cannot run the second task that a
 ///   limit or an input needs.
+/// - `error.SystemResources`: more than 256 programs with a limit run at one
+///   time, or the system has no resources.
 pub fn run(
     /// Holds the captured text.
     gpa: Allocator,
@@ -210,26 +220,24 @@ pub fn run(
         @compileError("stdx.os.run supports macOS and Linux only");
     }
 
-    const has_limit = options.timeout != null or options.memory_size_max != null;
+    const has_limit = hasLimit(options);
     const start: Io.Timestamp = .now(io, .awake);
-    var child = try std.process.spawn(io, .{
-        .argv = argv,
-        .cwd = if (options.cwd) |path| .{ .path = path } else .inherit,
-        .environ_map = options.environ_map,
-        .stdin = if (options.input == null) .ignore else .pipe,
-        .stdout = stream(options.stdout),
-        .stderr = stream(options.stderr),
-        .pgid = if (has_limit) 0 else null,
-        .request_resource_usage_statistics = true,
-    });
+    const slot: ?Slot = if (has_limit) try .acquire(io) else null;
+    defer if (slot) |taken| taken.release(io);
+    var child = try std.process.spawn(io, spawnOptions(argv, options));
     defer child.kill(io);
+    const group = child.id.?;
+    if (slot) |taken| taken.started(group);
+    // `kill` stops only the program. An error, such as a cancel, must also stop
+    // the programs that it started. A failure means that they ended already.
+    errdefer if (has_limit) std.posix.kill(-group, .KILL) catch {};
 
     var input_task: ?Io.Future(void) = null;
     defer if (input_task) |*task| task.cancel(io);
     if (options.input) |text| input_task = try startInput(io, &child, text);
 
     var watch: Watch = .{
-        .pid = child.id.?,
+        .pid = group,
         .start = start,
         .timeout = options.timeout,
         .memory_size_max = options.memory_size_max,
@@ -254,6 +262,24 @@ pub fn run(
         .memory_peak = peakOf(child),
         .cpu_user = if (child.resource_usage_statistics.rusage) |usage| durationOf(usage.utime) else null,
         .cpu_system = if (child.resource_usage_statistics.rusage) |usage| durationOf(usage.stime) else null,
+    };
+}
+
+/// Whether `run` can stop the program, which then needs its own process group.
+fn hasLimit(options: RunOptions) bool {
+    return options.timeout != null or options.memory_size_max != null;
+}
+
+fn spawnOptions(argv: []const []const u8, options: RunOptions) std.process.SpawnOptions {
+    return .{
+        .argv = argv,
+        .cwd = if (options.cwd) |path| .{ .path = path } else .inherit,
+        .environ_map = options.environ_map,
+        .stdin = if (options.input == null) .ignore else .pipe,
+        .stdout = stream(options.stdout),
+        .stderr = stream(options.stderr),
+        .pgid = if (hasLimit(options)) 0 else null,
+        .request_resource_usage_statistics = true,
     };
 }
 

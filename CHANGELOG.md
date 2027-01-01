@@ -48,6 +48,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `BasicColour` of `stdx.Io.Terminal` are now these types.
 - `.discard` for a stream of `stdx.os.run`, which reads it through a pipe and
   drops the bytes.
+- `stdx.os.run` with a limit stops its program when `SIGINT`, `SIGTERM`,
+  `SIGHUP` or `SIGQUIT` interrupts the caller, and when `run` returns an error.
 - `stdx.os.run` reports `cpu_user` and `cpu_system` in `RunResult`.
 - `stdx.math.Limit`, a maximum that can be `.unlimited`, and `Bounded`, a number
   (whole or float) that stays in a range.

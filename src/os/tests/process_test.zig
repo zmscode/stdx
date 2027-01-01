@@ -122,3 +122,72 @@ test "discard reads a stream of any length, and gives the program a pipe" {
     try testing.expect(both.ok());
     try testing.expectEqualStrings("", both.stderr);
 }
+
+/// The number of signals that `onTestSignal` got.
+var test_signal_count: std.atomic.Value(u32) = .init(0);
+
+fn onTestSignal(_: std.posix.SIG) callconv(.c) void {
+    _ = test_signal_count.fetchAdd(1, .seq_cst);
+}
+
+/// Sends `SIGINT` to this process from a program with a limit, while `handler`
+/// handles it. Checks that `run` puts the handler back.
+fn runInterrupt(handler: ?std.posix.Sigaction.handler_fn, script: []const u8) !process.RunResult {
+    const action: std.posix.Sigaction = .{
+        .handler = .{ .handler = handler },
+        .mask = std.posix.sigemptyset(),
+        .flags = 0,
+    };
+    var old: std.posix.Sigaction = undefined;
+    std.posix.sigaction(.INT, &action, &old);
+    defer std.posix.sigaction(.INT, &old, null);
+
+    const result = try runScript(script, .{ .timeout = .fromSeconds(20) });
+    var after: std.posix.Sigaction = undefined;
+    std.posix.sigaction(.INT, null, &after);
+    try testing.expectEqual(handler, after.handler.handler);
+
+    return result;
+}
+
+test "a signal to the caller stops the program, then reaches the handler" {
+    if (comptime !is_supported) return error.SkipZigTest;
+
+    test_signal_count.store(0, .seq_cst);
+    var result = try runInterrupt(onTestSignal, "kill -INT $PPID; sleep 30; echo late");
+    defer result.deinit(testing.allocator);
+
+    try testing.expectEqual(.KILL, result.status.signalled);
+    try testing.expectEqualStrings("", result.stdout);
+    try testing.expectEqual(1, test_signal_count.load(.seq_cst));
+}
+
+test "a signal that the caller ignores does not stop the program" {
+    if (comptime !is_supported) return error.SkipZigTest;
+
+    var result = try runInterrupt(std.posix.SIG.IGN, "kill -INT $PPID; echo done");
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result.ok());
+    try testing.expectEqualStrings("done\n", result.stdout);
+}
+
+test "an error stops the program and its children" {
+    if (comptime !is_supported) return error.SkipZigTest;
+
+    var folder = testing.tmpDir(.{});
+    defer folder.cleanup();
+    var buffer: [128]u8 = undefined;
+    const path = try std.fmt.bufPrint(&buffer, ".zig-cache/tmp/{s}", .{folder.sub_path});
+
+    // The program ignores `SIGTERM`, and its child would write a file later.
+    const failed = runScript("trap '' TERM; (sleep 1; : > late) & echo 123456789; sleep 30", .{
+        .cwd = path,
+        .capture_size_max = .b(4),
+        .timeout = .fromSeconds(20),
+    });
+    try testing.expectError(error.StreamTooLong, failed);
+
+    try io.sleep(.fromSeconds(2), .awake);
+    try testing.expectError(error.FileNotFound, folder.dir.access(io, "late", .{}));
+}

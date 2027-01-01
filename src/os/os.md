@@ -57,8 +57,16 @@ while (try input.next(io)) |event| switch (event) {
 `run` returns a result for each program that started. A failure of the program is
 in `status`, and an error means that `run` could not do its work.
 
-A signal handler belongs to the whole process. Thus nothing installs one for you:
-`install` and `uninstall` are explicit, and there is one of each kind.
+A signal handler belongs to the whole process. Thus `install` and `uninstall` of
+the guard and the watcher are explicit, and there is one of each kind.
+
+`run` is the one exception. With a limit, the program needs its own process
+group, so that its children stop with it. Ctrl-C in a terminal does not reach
+that group, and the program would continue after the caller ends. Thus `run`
+handles the signals that interrupt a program, only while such a program runs. It
+kills the group, and then the signal has its earlier effect. A handler for all of
+the process was the only way that needs no second process. A second process would
+also stop the group after `SIGKILL`, but it changes the times that `run` measures.
 
 `TerminalGuard` takes data, not a function of yours, because very few functions
 are safe in a signal handler.
@@ -67,7 +75,8 @@ are safe in a signal handler.
 
 ## Limits
 
-- No handler can run for `SIGKILL`.
+- No handler can run for `SIGKILL`. After it, a program with a limit continues.
+- Ctrl-Z stops the caller, and does not stop a program with a limit.
 - A panic leaves the terminal as it is, unless the root file declares
   `pub const panic = stdx.os.TerminalGuard.panic;`. Without it, only the message
   is lost, because the abort still puts the terminal back.
