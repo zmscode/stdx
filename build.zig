@@ -44,6 +44,7 @@ pub fn build(b: *std.Build) void {
         .{ .step = "live", .file = "examples/live.zig", .description = "Run a command and watch its output" },
         .{ .step = "trace-example", .file = "examples/trace.zig", .description = "Write an example trace" },
         .{ .step = "json-speed", .file = "examples/json_speed.zig", .description = "Measure stdx.json" },
+        .{ .step = "zon-speed", .file = "examples/zon_speed.zig", .description = "Measure stdx.zon" },
     };
     for (examples) |example| {
         const program = b.addExecutable(.{

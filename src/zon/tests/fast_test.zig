@@ -1,0 +1,158 @@
+const std = @import("std");
+const testing = std.testing;
+const fast = @import("../fast.zig");
+const zon = @import("../zon.zig");
+
+const Inner = struct { a: []const u8 = "x", b: []const i32 = &.{} };
+const Outer = struct {
+    name: []const u8,
+    port: u16 = 80,
+    wide: i64 = 0,
+    ratio: f64 = 1.5,
+    small: f32 = 0,
+    on: bool = false,
+    bytes: []u8 = &.{},
+    list: []const Inner = &.{},
+    @"error": u8 = 0,
+};
+
+/// Reads `source` with both parsers. When the fast parser accepts it, `std.zon`
+/// must accept it and give the same value. Returns `true` when the fast parser
+/// accepted it.
+fn check(comptime T: type, source: []const u8) !bool {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const terminated = try arena.allocator().dupeSentinel(u8, source, 0);
+    const found = fast.parse(T, arena.allocator(), terminated) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        error.Fallback => return false,
+    };
+    var diagnostics: std.zon.parse.Diagnostics = undefined;
+    const expected = std.zon.parse.fromSlice(T, .{
+        .gpa = testing.allocator,
+        .arena = arena.allocator(),
+        .source = terminated,
+        .diagnostics = &diagnostics,
+    }) catch |err| {
+        std.log.warn("std.zon refuses: {s}", .{source});
+        diagnostics.log("input.zon");
+        return err;
+    };
+    try testing.expectEqualDeep(expected, found);
+    // This also tells `-0.0` from `0.0`.
+    const expected_text = try zon.stringifyAlloc(arena.allocator(), expected);
+    try testing.expectEqualStrings(expected_text, try zon.stringifyAlloc(arena.allocator(), found));
+
+    return true;
+}
+
+const accepted = [_][]const u8{
+    ".{ .name = \"api\" }",
+    ".{.name=\"\",.port=65535,.wide=-9223372036854775808,.on=true}",
+    ".{\r\n\t// a comment\r\n    .name = \"é \\n \\t \\\\ \\\" \\' \\r\", // end\n}\n//// last",
+    ". { . name = \"a\" , . ratio = -0.0 , .small = 3.25e-2, }",
+    ".{ .ratio = 12345678.125, .name = \"a\", .small = 7 }",
+    ".{ .ratio = 1e999, .small = 1e+39, .name = \"a\" }",
+    ".{ .ratio = 0.1234567890123456789, .name = \"a\" }",
+    ".{ .name = \"a\", .bytes = .{ 1, 255 }, .list = .{} }",
+    ".{ .name = \"a\", .list = .{ .{}, .{ .b = .{ 1, -2, }, .a = \"y\" }, } }",
+    ".{ .name = \"\x80\xff\" } // \x80",
+    // One rounding straight to `f32` gives another last bit than `std.zon`.
+    ".{ .name = \"a\", .small = 1.0000000596046447753906250000000000001 }",
+};
+
+const refused = [_][]const u8{
+    "",
+    ".{}",
+    ".{,}",
+    ".{ .name = \"a\", }}",
+    ".{ .name = \"a\" .port = 1 }",
+    ".{ .name = \"a\", .name = \"b\" }",
+    ".{ .name = \"a\", .other = 1 }",
+    ".{ .name = \"a\", .error = 1 }",
+    ".{ .name = \"a\", .port = 65536 }",
+    ".{ .name = \"a\", .port = 007 }",
+    ".{ .name = \"a\", .port = -0 }",
+    ".{ .name = \"a\", .ratio = -0 }",
+    ".{ .name = \"a\", .ratio = 1. }",
+    ".{ .name = \"a\", .ratio = .5 }",
+    ".{ .name = \"a\", .ratio = 1E5 }",
+    ".{ .name = \"a\", .on = truex }",
+    ".{ .name = \"a\", .bytes = \"raw\" }",
+    ".{ .name = \"a\tb\" }",
+    ".{ .name = \"a\x7fb\" }",
+    ".{ .name = \"a\nb\" }",
+    ".{ .name = \"a\" } // \ttab",
+    ".{ .name = \"a\" } // \rreturn",
+    "/// document\n.{ .name = \"a\" }",
+    "//! document\n.{ .name = \"a\" }",
+    ".{ .name = \"a\" }\x00",
+};
+
+/// Forms that `std.zon` reads and the fast parser leaves to it.
+const left_to_std = [_][]const u8{
+    ".{ .name = \"a\", .port = 0x50 }",
+    ".{ .name = \"a\", .port = 8_080 }",
+    ".{ .name = \"a\", .port = 'P' }",
+    ".{ .name = \"a\", .@\"error\" = 1 }",
+    ".{ .name = \"\\x41\\u{e9}\" }",
+    ".{ .name = \\\\line\n }",
+    ".{ .name = \"a\", .ratio = inf }",
+};
+
+test "the fast parser gives the values of std.zon" {
+    for (accepted) |source| try testing.expect(try check(Outer, source));
+}
+
+test "the fast parser leaves wrong and rare texts to std.zon" {
+    for (refused) |source| try testing.expect(!try check(Outer, source));
+    for (left_to_std) |source| {
+        try testing.expect(!try check(Outer, source));
+        const parsed = try zon.parse(Outer, testing.allocator, source, .{});
+        parsed.deinit();
+    }
+}
+
+test "parse keeps unknown fields and errors as std.zon does" {
+    const source = ".{ .name = \"a\", .other = 1 }";
+    const parsed = try zon.parse(Outer, testing.allocator, source, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    try testing.expectEqualStrings("a", parsed.value.name);
+    try testing.expectError(error.ParseZon, zon.parse(Outer, testing.allocator, source, .{}));
+}
+
+/// Pieces of ZON that a damaged text gets.
+const pieces = [_][]const u8{
+    ".",     "{",    "}",    ",",    "=",    " ",     "\"",                   "\\",   "/",
+    "//",    "///",  "\n",   "\r",   "\t",   "0",     "1",                    "9",    "-",
+    "+",     "_",    "e",    "x",    "'",    "@",     "true",                 "null", ".{",
+    ".name", "\x00", "\x7f", "\x80", "\xff", "error", "99999999999999999999", "inf",
+};
+
+test "damaged texts give the same result with both parsers" {
+    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
+    const random = prng.random();
+    var buffer: [512]u8 = undefined;
+    for (0..20_000) |turn| {
+        const seed = accepted[turn % accepted.len];
+        var text: std.ArrayList(u8) = .initBuffer(&buffer);
+        text.appendSliceAssumeCapacity(seed);
+        for (0..1 + random.uintLessThan(usize, 4)) |_| {
+            const at = random.uintAtMost(usize, text.items.len);
+            const piece = pieces[random.uintLessThan(usize, pieces.len)];
+            const cut = @min(random.uintLessThan(usize, 3), text.items.len - at);
+            try text.replaceRangeBounded(at, cut, piece);
+        }
+        _ = try check(Outer, text.items);
+    }
+}
+
+test "fuzz the fast parser against std.zon" {
+    try testing.fuzz({}, fuzzParse, .{});
+}
+
+fn fuzzParse(_: void, smith: *testing.Smith) !void {
+    var buffer: [128]u8 = undefined;
+    const text = buffer[0..smith.slice(&buffer)];
+    _ = try check(Outer, text);
+}

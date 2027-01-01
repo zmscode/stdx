@@ -77,8 +77,12 @@ failure can leave the new file empty. A replaced file keeps its permissions.
 A `Document` keeps the text and its syntax tree, not the values. Thus an edit
 changes only the bytes of one value. An edit that fails changes nothing.
 
-Reading is as fast as `std.zon`, because it is the same parser. An append does not
-read the old items. Each edit copies and parses the whole file, so its cost is in
+`parse` and `read` first try a parser that reads the text directly into your type.
+It reads booleans, integers, floats, strings, slices and structs. For each other
+type, and for each text that it does not accept, `std.zon` reads the text. Thus
+the values and the error messages are those of `std.zon`.
+
+An append does not read the old items. Each edit copies and parses the whole file, so its cost is in
 proportion to the file size. This is one measurement on an Apple Silicon Mac, with
 `-O fast` and a list of small structs. A file of 78 KB took 1.8 ms to parse and
 1.4 ms for one `Document.set`. A file of 8 MB took 42 ms and 22 ms. That is good
@@ -88,8 +92,27 @@ The tests compare 1,000 random list edits with an array. A longer run, which is 
 in the repository, made 48,000 random struct edits against a model. It also checked
 that comments stayed.
 
+## Speed
+
+Run the measurement with:
+
+```bash
+zig build zon-speed -Doptimize=ReleaseFast
+```
+
+The list compares `parse` with `std.zon.parse.fromSlice`, on an Apple Silicon Mac.
+The texts are in [`examples/zon_speed.zig`](../../examples/zon_speed.zig).
+
+- Small config: 8.2 times faster.
+- 5000 records: 7.1 times faster.
+
 ## Limits
 
+- A type that has an enum, a union, an optional, a tuple or an array is read by
+  `std.zon` alone, with no gain in speed.
+- A wrong text is read two times, so its error takes longer.
+- The parsers do not limit the depth of a type that contains itself. Limit the
+  size of a text from a source that you do not trust.
 - `write` drops the comments of the old file. Use a `Document` to keep them.
 - A new struct or list replaces the comments inside the old one.
 - A name that has a dot cannot be in a path.

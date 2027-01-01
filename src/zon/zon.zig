@@ -14,6 +14,7 @@
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
+const fast = @import("fast.zig");
 
 pub const Document = @import("Document.zig");
 pub const ListFile = @import("ListFile.zig");
@@ -162,7 +163,21 @@ pub fn parse(
     arena.* = .init(gpa);
     errdefer arena.deinit();
 
-    const terminated = try arena.allocator().dupeSentinel(u8, source, 0);
+    var terminated = try arena.allocator().dupeSentinel(u8, source, 0);
+    // A parser with no syntax tree reads most texts. `std.zon` reads the rest,
+    // and makes each error.
+    if (comptime fast.supports(T)) {
+        if (fast.parse(T, arena.allocator(), terminated)) |value| {
+            return .{ .value = value, .arena = arena };
+        } else |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Fallback => {
+                // Frees the part of a value that the parser made.
+                _ = arena.reset(.free_all);
+                terminated = try arena.allocator().dupeSentinel(u8, source, 0);
+            },
+        }
+    }
     var diagnostics: std.zon.parse.Diagnostics = undefined;
     const value = std.zon.parse.fromSlice(T, .{
         .gpa = gpa,

@@ -25,6 +25,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `stdx.zon.parse`, `read` and `readIfExists` are about 7 to 8 times faster for
+  types made of booleans, numbers, strings, slices and structs. Values and error
+  messages do not change. `zig build zon-speed` measures it.
 - The files of the terminal drawing parts are now in `widgets/`, in the groups
   `text`, `layout`, `charts`, `controls` and `live`. Public names do not change.
 

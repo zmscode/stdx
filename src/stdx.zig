@@ -95,4 +95,5 @@ test {
     _ = @import("uuid/tests/uuid_test.zig");
     _ = @import("vcs/tests/vcs_test.zig");
     _ = @import("zon/tests/zon_test.zig");
+    _ = @import("zon/tests/fast_test.zig");
 }
