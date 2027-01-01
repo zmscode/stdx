@@ -74,6 +74,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `draw.writeScrollbar`.
 - `stdx.Io.Terminal.Focus`, which moves the keys from part to part.
 - `stdx.Io.Terminal.Tabs` and `Dialog`.
+- `stdx.Io.Terminal.panic` and `stdx.os.TerminalGuard.panic`, which put the
+  terminal back before the message of a panic, and `TerminalGuard.restore`.
+  `TerminalGuard` also puts the terminal back on a segmentation fault and other
+  crashes, so a `Session` does too.
 - `stdx.Io.Terminal.Hits`, which gives the part of the screen that a mouse event
   is for, and `draw.listRows`, for a list of items that are not plain text.
 - `ListState.padding`, which keeps items in sight around the selected one.

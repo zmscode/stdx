@@ -14,7 +14,8 @@ Things that depend on the operating system, and that `std.os` does not have.
 
 ### Terminal
 
-- [`TerminalGuard`](TerminalGuard.zig): puts the terminal back on a signal.
+- [`TerminalGuard`](TerminalGuard.zig): puts the terminal back on a signal, a
+  crash or a panic.
 - [`ResizeWatcher`](ResizeWatcher.zig): tells when the window size changed.
 
 ### Programs
@@ -67,7 +68,10 @@ are safe in a signal handler.
 ## Limits
 
 - No handler can run for `SIGKILL`.
-- A panic leaves the terminal as it is.
+- A panic leaves the terminal as it is, unless the root file declares
+  `pub const panic = stdx.os.TerminalGuard.panic;`. Without it, only the message
+  is lost, because the abort still puts the terminal back.
+- A stack overflow can leave the terminal as it is.
 - `run` works on macOS and Linux only. Its memory limit does not count the
   children of the program.
 - The Windows code compiles, but did not run on Windows.

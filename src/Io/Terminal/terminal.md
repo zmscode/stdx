@@ -79,6 +79,13 @@ A fast wheel or drag sends many events. To keep up, handle all events that wait
 before the next frame: call `session.next(.fromNanoseconds(0))` until it gives
 `null`, as the two examples do.
 
+Put this line in the root file of a program with a `Session`, so that you can read
+the message of a panic:
+
+```zig
+pub const panic = stdx.Io.Terminal.panic;
+```
+
 ```zig
 const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{});
 defer session.stop();
@@ -220,7 +227,8 @@ time tells them apart.
 
 A `.resize` event comes only when you set `Input.resize` to a
 `stdx.os.ResizeWatcher`, because it takes a signal for the whole process. A
-`stdx.os.TerminalGuard` puts the terminal back when a signal ends the program.
+`stdx.os.TerminalGuard` puts the terminal back when a signal or a crash ends the
+program.
 
 A full terminal interface does not belong in `stdx`. The parts to make one do.
 
@@ -236,7 +244,8 @@ A full terminal interface does not belong in `stdx`. The parts to make one do.
 - Only the terminal can change the pointer. The terminal of Zed does not.
 - A `TextField` has one line and no selection of text.
 - Each item of a list or a row of a table takes one line.
-- A panic does not stop a `Session`. The user must then type `reset`.
+- The message of a panic is lost with a `Session`, unless the root file declares
+  `pub const panic = stdx.Io.Terminal.panic;`.
 - A `Session` with `.interrupt_keys = .signals` does not draw again after Ctrl-Z.
 
 - `draw.textWidth` uses short tables. A rare character or a joined emoji can get
@@ -255,7 +264,7 @@ A full terminal interface does not belong in `stdx`. The parts to make one do.
   one read. On Windows, `Input` waits for the console itself.
 - On Windows, `RawMode` makes the console read UTF-8. Without it, the console can
   show other characters for non-ASCII output.
-- A panic or `std.process.exit` does not run `defer`, so the terminal stays as it
-  is. `stdx.os.TerminalGuard` covers signals only.
+- A panic or `std.process.exit` does not run `defer`. `stdx.os.TerminalGuard`
+  covers signals, crashes and panics, but not `std.process.exit`.
 - The screen functions write nothing to the old Windows console.
 - The tests compile for Windows and Linux, but did not run there.

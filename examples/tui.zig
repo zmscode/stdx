@@ -4,6 +4,9 @@
 const std = @import("std");
 const stdx = @import("stdx");
 const Terminal = stdx.Io.Terminal;
+
+/// A panic puts the terminal back first.
+pub const panic = Terminal.panic;
 const draw = Terminal.draw;
 
 const files = [_][]const u8{

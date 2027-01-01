@@ -68,6 +68,28 @@ test "TerminalGuard allows one guard, and puts the handlers back" {
     try testing.expectEqual(before.handler.handler, after.handler.handler);
 }
 
+test "TerminalGuard puts the terminal back only one time" {
+    if (builtin.os.tag == .windows or builtin.os.tag == .wasi) return error.SkipZigTest;
+    var directory = testing.tmpDir(.{});
+    defer directory.cleanup();
+    const file = try directory.dir.createFile(testing.io, "output", .{ .read = true });
+    defer file.close(testing.io);
+
+    var before: std.posix.Sigaction = undefined;
+    std.posix.sigaction(.SEGV, null, &before);
+    const guard = try os.TerminalGuard.install(.{ .output = file, .reset = "back" });
+    os.TerminalGuard.restore();
+    os.TerminalGuard.restore();
+    guard.uninstall();
+
+    var buffer: [16]u8 = undefined;
+    const count = try file.readPositionalAll(testing.io, &buffer, 0);
+    try testing.expectEqualStrings("back", buffer[0..count]);
+    var after: std.posix.Sigaction = undefined;
+    std.posix.sigaction(.SEGV, null, &after);
+    try testing.expectEqual(before.handler.handler, after.handler.handler);
+}
+
 test "ResizeWatcher reports a signal one time" {
     if (builtin.os.tag == .windows or builtin.os.tag == .wasi) return error.SkipZigTest;
     var directory = testing.tmpDir(.{});

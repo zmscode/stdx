@@ -5,6 +5,9 @@ const std = @import("std");
 const stdx = @import("stdx");
 const Io = std.Io;
 const Terminal = stdx.Io.Terminal;
+
+/// A panic puts the terminal back first.
+pub const panic = Terminal.panic;
 const draw = Terminal.draw;
 
 /// The most bytes of a file that the preview reads.

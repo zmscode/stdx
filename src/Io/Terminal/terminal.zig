@@ -24,6 +24,9 @@ pub const draw = @import("draw/draw.zig");
 pub const Screen = @import("screen/Screen.zig");
 pub const Region = @import("screen/Region.zig");
 pub const Session = @import("Session.zig");
+/// Puts the terminal of a `Session` back before the message of a panic. Declare
+/// it in the root file: `pub const panic = stdx.Io.Terminal.panic;`.
+pub const panic = @import("../../os/TerminalGuard.zig").panic;
 pub const ListState = @import("widgets/ListState.zig");
 pub const Pointer = @import("escape/pointer.zig").Pointer;
 pub const Feature = @import("escape/feature.zig").Feature;
