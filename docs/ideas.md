@@ -49,12 +49,8 @@
 ### `stdx.math`
 
 - [ ] some additional support for interacting with "infinity"
-- [ ] (?) add number property validation functions similar to the parsing functions in `stdx.fmt`
 - [ ] (?) possibly add concrete types for the following:
-    - [ ] time units
     - [ ] ...
-- [ ] add support for a custom `BigNumber` type, sort of similar to `BigInt` from like js/ts
-- [ ] (*) further complex number capabilities
 - [ ] (?) `stdx.math.Currency` / `stdx.math.currency` basically a submodule within `stdx.math` related to currency
 - [ ] an EnumSet that allows for the selective inclusion of certain mathematical properties
     - [ ] allow negative numbers
@@ -245,6 +241,14 @@
     - from: `stdx.log`
     - the result is `stdx.log.Settings.path`
     - done: 2027-01-01 09:52 +1100, commit `26e05c4b`
+- [x] (?) add number property validation functions similar to the parsing functions in `stdx.fmt`
+    - from: `stdx.math`
+    - the result is the checked types `Bounded`, `Percent` and `Probability`, and no loose functions
+    - done: 2027-01-01 11:37 +1100, commit `661f127f`
+- [x] add support for a custom `BigNumber` type, sort of similar to `BigInt` from like js/ts
+    - from: `stdx.math`
+    - the result is `stdx.math.BigInt`, over `std.math.big.int`
+    - done: 2027-01-01 11:37 +1100, commit `661f127f`
 
 ## rejected
 
@@ -264,3 +268,12 @@
 - `config.zon` maths rules
     - from: `stdx.math`, "add an easy conversion between signedness"
     - a text file would change what the code means
+- time units
+    - from: `stdx.math`, "(?) possibly add concrete types for the following"
+    - `std.Io.Duration` and `stdx.fmt.parseDuration` do this work
+- temperature
+    - from: `stdx.math`, "(?) possibly add concrete types for the following"
+    - no use for it yet
+- (*) further complex number capabilities
+    - from: `stdx.math`
+    - `std.math.Complex` and `std.math.complex` have the usual operations
