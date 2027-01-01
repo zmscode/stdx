@@ -45,6 +45,7 @@ test {
     _ = @import("heap/tests/scope_arena_test.zig");
     _ = @import("heap/tests/size_class_pool_test.zig");
     _ = @import("heap/tests/startup_test.zig");
+    _ = @import("heap/tests/stats_test.zig");
     _ = @import("Io/tests/bounded_writer_test.zig");
     _ = @import("Io/tests/draw_test.zig");
     _ = @import("Io/tests/screen_test.zig");

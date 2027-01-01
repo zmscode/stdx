@@ -88,8 +88,8 @@ With tracing off, `Span` has size 0 and the calls compile to nothing. The sizes
 of the rings come from the root file of the program. `start` cannot take them,
 because the memory is static.
 
-The writer makes a whole file from a ring that lost its oldest events: it
-leaves out an end with no start, and ends each span that is still open.
+A ring can lose its oldest events. The writer still makes a whole file. It leaves
+out an end with no start, and it ends each span that is still open.
 
 The crash handlers use `std.Options.debug_io` and fixed buffers, so they do not
 allocate. They stop all recording first. A second thread that crashes waits for

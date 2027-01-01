@@ -20,6 +20,8 @@ pub const BumpArenaAllocator = @import("BumpArenaAllocator.zig");
 pub const CountingAllocator = @import("CountingAllocator.zig");
 /// Strings by key, with their own copies, in the order of insertion.
 pub const Dict = @import("Dict.zig");
+/// Records the bytes and lifetimes of the allocations of each call site.
+pub const StatsAllocator = @import("StatsAllocator.zig");
 /// An arena over a buffer, with scopes and checked references.
 pub const ScopeArenaAllocator = @import("ScopeArenaAllocator.zig");
 /// Byte blocks of fixed sizes from one buffer.

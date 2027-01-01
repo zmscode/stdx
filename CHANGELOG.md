@@ -51,6 +51,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.trace.onPanic` and `onSegfault`, which write the last events to a file
   when the program crashes.
 - `zig build trace-example -Dtrace=true`, which writes an example trace.
+- `stdx.heap.StatsAllocator`, which records the bytes and lifetimes of the
+  allocations of each call site, and writes a report.
 - `stdx.Io.Terminal.Menu` and `Theme.menu`, a menu at the pointer, such as for a
   right click.
 - `Session.pause`, `unpause` and `runProgram`, which give the terminal to an

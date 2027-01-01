@@ -6,6 +6,7 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 
 - You must prove that a program allocates only during its startup.
 - You must know or limit the memory that a part of a program uses.
+- You want to know which lines allocate the most, and for how long.
 - You make and remove byte blocks of a few sizes, within a fixed buffer.
 - You allocate many short-lived items, and free them together.
 - You collect settings, headers or variables as text.
@@ -24,6 +25,15 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
   a task a budget.
 - Use `std.testing.allocator` to find leaks in a test.
 - Use `std.heap.DebugAllocator` to find the source of a leak.
+
+### `StatsAllocator`
+
+- Use it to find the call sites with the most bytes, and the lifetimes of their
+  blocks. `writeReport` shows them, and `sortedSites` gives the figures.
+- Set `stack_depth` above 1 when a site is inside a container.
+- Use `std.heap.SafeAllocator` to find leaks, and
+  `stdx.testing.GuardAllocator` to find use of freed memory.
+- Do not leave it in a release. It takes a lock for each call.
 
 ### `SizeClassPool`
 
@@ -62,6 +72,14 @@ var budget: stdx.heap.CountingAllocator = .initLimit(gpa, 1024 * 1024);
 try handleRequest(budget.allocator());
 std.log.info("peak: {d} bytes", .{budget.peakSize()});
 
+// Which lines allocate the most? Eight frames show who called a container.
+var stats: stdx.heap.StatsAllocator = .init(gpa, std.heap.page_allocator, io, .{
+    .stack_depth = 8,
+});
+defer stats.deinit();
+try handleRequest(stats.allocator());
+try stats.writeReport(writer, .{ .sites_max = 10 });
+
 // Settings as text. A number is read when you need it.
 var dict: stdx.heap.Dict = .init(gpa);
 defer dict.deinit();
@@ -73,6 +91,16 @@ const port = try dict.getAs(u16, "port") orelse 80;
 
 `StartupAllocator` and `CountingAllocator` wrap a child allocator, so you can put
 one on top of the other.
+
+`StatsAllocator` names a site by two addresses: the one that `std` passes on,
+and the one of the call into the allocator. The compiler often inlines
+`Allocator.alloc`, so the first alone is the caller of the function that
+allocates. Two allocations in one function would then be one site. Both addresses
+are free to read.
+
+On an Apple M6 with macOS and ReleaseSafe, one `alloc` and `free` of 32 bytes
+took 10 ns with `std.heap.smp_allocator`. It took 95 ns with a depth of 1, and
+690 ns with a depth of 8.
 
 `BumpArenaAllocator` does not use atomic operations. On an Apple M6 with Zig
 0.17.1 and ReleaseFast, one small allocation took about 0.8 ns. It took about
@@ -105,3 +133,8 @@ frees the old value at once, and has no order.
 - The memory of a `Dict` grows with each change of a value, and `remove` moves
   the entries after the removed one. It has no limit on its size.
 - `CountingAllocator` counts the requested sizes, and not the memory of the child.
+- `StatsAllocator` also counts requested sizes, and holds its lock while the
+  child works. Its sites have no names when the program has no debug info.
+- On macOS, the report of an optimised build can miss the line that allocated,
+  because `std` does not read inlined lines there. Read lines in a Debug build.
+- A loop that the compiler unrolls can give one line more than one site.
