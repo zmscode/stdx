@@ -68,24 +68,6 @@
 - [ ] (?) add conversions between numbers with different bases (detect base from how it's written?)
 - [ ] (?) add conversions from text to a specifc based number (as a number)
 
-### `stdx.http` (maybe `stdx.net` ?)
-
-- [ ] (?)(*) possibly add concrete types for the following:
-    - [ ] Ports
-    - [ ] HTTPEndpoints
-    - [ ] Url
-    - [ ] Cookies
-    - [ ] Caches
-    - [ ] Status Codes
-    - [ ] ...
-- [ ] (?)(*) an EnumSet that allows for the selective inclusion of certain http properties
-    - [ ] keep connection alive
-    - [ ] max retries
-    - [ ] redirects
-    - [ ] streaming
-    - [ ] timeout_ms
-    - [ ] ...
-
 ### `stdx.json`
 
 - [ ] add a custom json parser that is more efficient and faster
@@ -310,3 +292,9 @@
 - a general conversions module in `stdx.colour`
     - from: custom `stdx` modules, `stdx.colour`
     - it has no clear limit. Units belong with their types
+- types for ports, HTTP endpoints, URLs, cookies, caches and status codes
+    - from: `stdx.http`, "(?) possibly add concrete types for the following"
+    - `std.Uri` and `std.http.Status` do most of this work, and no project needs the rest
+- an EnumSet that allows for the selective inclusion of certain http properties
+    - from: `stdx.http`
+    - retries and time limits need a number, and `std.http.Client` has the other options
