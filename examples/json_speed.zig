@@ -28,6 +28,14 @@ const Event = struct {
     args: ?struct { file: ?[]const u8 = null, line: ?u32 = null } = null,
 };
 
+/// A record of the other kinds of type.
+const Shape = struct {
+    form: union(enum) { none: void, radius: f64 },
+    size: struct { u16, u16 },
+    code: [4]u8,
+    origin: @Vector(3, i16),
+};
+
 /// The number of times that each case runs. The shortest time counts.
 const rounds = 7;
 
@@ -76,6 +84,16 @@ pub fn main(init: std.process.Init) !void {
     try run.one("Long strings", []const []const u8, try run.text(long, .{}), 200);
     try run.one("Long escaped strings", []const []const u8, try run.text(long_escaped, .{}), 100);
     try run.one("Short escaped strings", []const []const u8, try run.text(short_escaped, .{}), 100_000);
+    const shapes = try arena.alloc(Shape, record_count);
+    for (shapes, 0..) |*shape, index| {
+        shape.* = .{
+            .form = if (index % 2 == 1) .none else .{ .radius = 2.5 },
+            .size = .{ 640, 480 },
+            .code = "ab12".*,
+            .origin = .{ 1, -2, 3 },
+        };
+    }
+    try run.one("5000 shapes", []const Shape, try run.text(shapes, .{}), 100);
     try documents(init, out);
     try out.flush();
 }

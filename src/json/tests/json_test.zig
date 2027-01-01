@@ -237,6 +237,90 @@ fn expectAsStdForEach(text: []const u8) !void {
     }
 }
 
+const Shape = union(enum) { none, dot: void, radius: f32, box: Inner, next: ?u8, @"two words": u8 };
+const Packed = packed struct { low: u3 = 0, on: bool = false, high: u12 = 0 };
+const Rare = struct {
+    shape: Shape = .none,
+    shapes: []const Shape = &.{},
+    pair: struct { u8, []const u8 } = .{ 0, "" },
+    id: [4]u8 = @splat('-'),
+    empty: [0]u8 = .{},
+    one: *const u32 = &0,
+    deep: ?*const Inner = null,
+    name: [:0]const u8 = "",
+    open: [:0]u8 = &sentinel_bytes,
+    ended: [:7]const u8 = &.{},
+    numbers: [:0]const u16 = &.{},
+    vector: @Vector(3, i16) = @splat(0),
+    flags: @Vector(2, bool) = @splat(false),
+    bits: Packed = .{},
+};
+
+var sentinel_bytes: [0:0]u8 = .{};
+
+const rare_texts = [_][]const u8{
+    \\{}
+    ,
+    \\{"shape":{"none":{}},"shapes":[{"dot":{}},{"radius":2.5},{"box":{}},{"next":null},{"two words":4}]}
+    ,
+    \\{"shape":{"ra\u0064ius":1,},"pair":[1,"a",],"id":"ab\u0063d","empty":""}
+    ,
+    \\{"id":[97,98,99,100],"empty":[],"one":4,"deep":{"x":2},"name":"ab","open":"c\n"}
+    ,
+    \\{"ended":"ab","numbers":[1,2],"vector":[1,-2,3],"flags":[true,false],"bits":{"high":4095,"low":7}}
+    ,
+    \\{"ended":[1,2],"name":[97],"open":[],"id":"\u00e9ab"}
+    ,
+    "{\"shape\":\"none\"}",
+    "{\"shape\":{}}",
+    "{\"shape\":{\"none\":1}}",
+    "{\"shape\":{\"none\":{\"a\":1}}}",
+    "{\"shape\":{\"radius\":1,\"next\":2}}",
+    "{\"shape\":{\"other\":1}}",
+    "{\"pair\":[1]}",
+    "{\"pair\":[1,\"a\",2]}",
+    "{\"id\":\"abc\"}",
+    "{\"id\":\"abcde\"}",
+    "{\"vector\":[1,2]}",
+    "{\"vector\":\"abc\"}",
+    "{\"empty\":[,]}",
+    "{\"one\":null}",
+    "{\"bits\":{\"low\":8}}",
+};
+
+test "parse gives the same result as std for unions, tuples, pointers and vectors" {
+    for (rare_texts) |text| {
+        try expectAsStd(Rare, text, false);
+        try expectAsStd(Rare, text, true);
+    }
+}
+
+/// Pieces that damage the text of a `Rare`.
+const rare_pieces = [_][]const u8{
+    "{",       "}",      "[",        "]",        ",",       ":",       "\"",
+    "\\",      " ",      "0",        "7",        "-",       "null",    "true",
+    "\"dot\"", "\"id\"", "\"none\"", "\"pair\"", "\"one\"", "\\u0000", "\\u00e9",
+    "{}",      "//",     "/*",       "*/",       "\xff",
+};
+
+test "damaged texts of these types give the same result as std" {
+    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
+    const random = prng.random();
+    var buffer: [512]u8 = undefined;
+    for (0..20_000) |turn| {
+        const seed = rare_texts[turn % 6];
+        var text: std.ArrayList(u8) = .initBuffer(&buffer);
+        text.appendSliceAssumeCapacity(seed);
+        for (0..1 + random.uintLessThan(usize, 3)) |_| {
+            const at = random.uintAtMost(usize, text.items.len);
+            const piece = rare_pieces[random.uintLessThan(usize, rare_pieces.len)];
+            const cut = @min(random.uintLessThan(usize, 4), text.items.len - at);
+            try text.replaceRangeBounded(at, cut, piece);
+        }
+        try expectAsStd(Rare, text.items, false);
+    }
+}
+
 test "parse gives the same result as std for hard texts" {
     const texts = [_][]const u8{
         \\{"b":true,"u":255,"i":-2147483648,"big":340282366920938463463374607431768211455}

@@ -49,6 +49,9 @@ const Number = struct {
     exponent: bool = false,
 };
 
+/// The compile-time branches that the loops over the fields of a type can use.
+const comptime_quota = 1_000_000;
+
 /// What the parser accepts.
 ///
 /// ```zig
@@ -66,14 +69,16 @@ pub const Options = struct {
     writable: ?[]u8 = null,
 };
 
-/// Tells if this parser can read a `T`. A type with `jsonParse`, a union, a tuple
-/// and a fixed array of bytes are examples that it cannot read.
+/// Tells if this parser can read a `T`. A type with `jsonParse`, such as
+/// `std.json.Value`, is an example that it cannot read.
 ///
-/// Returns `true` for a boolean, an integer, a float, an enum, and for an
-/// optional, array, slice or struct of types that it can read.
+/// Returns `true` for a boolean, an integer, a float, an enum, and for a pointer,
+/// optional, array, vector, slice, struct, tuple or tagged union of types that it
+/// can read.
 ///
 /// ```zig
-/// // A struct of plain fields goes to this parser. A union does not.
+/// // A struct of plain fields goes to this parser. A type with its own parser
+/// // does not.
 /// comptime std.debug.assert(fast.supports(struct { port: u16 }));
 /// comptime std.debug.assert(!fast.supports(std.json.Value));
 /// ```
@@ -81,6 +86,9 @@ pub fn supports(
     /// The type of the result.
     comptime T: type,
 ) bool {
+    // A large type, such as the settings of a tool, needs more than 1000.
+    @setEvalBranchQuota(comptime_quota);
+
     return supportsSeen(T, &.{});
 }
 
@@ -102,13 +110,17 @@ fn supportsSeen(
         .bool, .int, .float => true,
         .@"enum" => !std.meta.hasFn(T, "jsonParse"),
         .optional => |optional| supportsSeen(optional.child, next),
-        .array => |array| array.child != u8 and array.sentinel() == null and
-            supportsSeen(array.child, next),
-        .pointer => |pointer| pointer.size == .slice and pointer.sentinel() == null and
+        // `std.json` does not write the sentinel of an array.
+        .array => |array| array.sentinel() == null and supportsSeen(array.child, next),
+        .vector => |vector| supportsSeen(vector.child, next),
+        // `std.json` cannot make a pointer with an alignment of its own.
+        .pointer => |pointer| (pointer.size == .one or pointer.size == .slice) and
             pointer.attrs.@"align" == null and !pointer.attrs.@"volatile" and
-            (pointer.child == u8 or supportsSeen(pointer.child, next)),
-        .@"struct" => |info| !info.is_tuple and !std.meta.hasFn(T, "jsonParse") and
+            supportsSeen(pointer.child, next),
+        .@"struct" => |info| (info.is_tuple or !std.meta.hasFn(T, "jsonParse")) and
             supportsFields(T, next),
+        .@"union" => |info| info.tag_type != null and !std.meta.hasFn(T, "jsonParse") and
+            supportsVariants(T, next),
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
         else => false,
     };
@@ -125,6 +137,20 @@ fn supportsFields(
     const info = @typeInfo(T).@"struct";
     for (info.field_types, info.field_attrs) |Field, attributes| {
         if (attributes.@"comptime" or !supportsSeen(Field, seen)) return false;
+    }
+
+    return true;
+}
+
+/// Returns `true` when the parser can read the value of each variant of a union.
+fn supportsVariants(
+    /// The union type.
+    comptime T: type,
+    /// The types that the function already examines.
+    comptime seen: []const type,
+) bool {
+    for (@typeInfo(T).@"union".field_types) |Field| {
+        if (Field != void and !supportsSeen(Field, seen)) return false;
     }
 
     return true;
@@ -319,19 +345,123 @@ const Parser = struct {
                 try self.value(optional.child, &child);
                 out.* = child;
             },
-            .array => out.* = try self.array(T),
-            .pointer => |pointer| {
-                if (pointer.child != u8) {
-                    out.* = try self.slice(pointer.child);
-                } else {
-                    const found = try self.string(true);
-                    out.* = if (pointer.attrs.@"const") found else try self.arena.dupe(u8, found);
-                }
+            .array => |info| if (info.child == u8 and self.peek('"')) {
+                const found = try self.string(true);
+                if (found.len != info.len) return error.Fallback;
+                out.* = found[0..info.len].*;
+            } else {
+                out.* = try self.array(T);
             },
-            .@"struct" => try self.object(T, out),
+            .vector => |vector| out.* = try self.array([vector.len]vector.child),
+            .pointer => try self.reference(T, out),
+            .@"struct" => |info| if (info.is_tuple) {
+                try self.tuple(T, out);
+            } else {
+                try self.object(T, out);
+            },
+            .@"union" => try self.variant(T, out),
             // lint:allow switch_else: `supports` refuses each other type.
             else => comptime unreachable,
         }
+    }
+
+    /// Reads a pointer to one item, a string or a list.
+    ///
+    /// Errors: as for `parse`.
+    fn reference(
+        /// The parser.
+        self: *Parser,
+        /// The pointer or slice type.
+        comptime T: type,
+        /// Gets the value.
+        out: *T,
+    ) FastError!void {
+        const info = @typeInfo(T).pointer;
+        if (info.size == .one) {
+            const item = try self.arena.create(info.child);
+            try self.value(info.child, item);
+            out.* = item;
+        } else if (info.child != u8) {
+            out.* = try self.slice(T);
+        } else {
+            const found = try self.string(true);
+            if (info.sentinel()) |sentinel| {
+                out.* = try self.arena.dupeSentinel(u8, found, sentinel);
+            } else {
+                out.* = if (info.attrs.@"const") found else try self.arena.dupe(u8, found);
+            }
+        }
+    }
+
+    /// Reads a tuple, which has each of its items.
+    ///
+    /// Errors: as for `parse`.
+    fn tuple(
+        /// The parser.
+        self: *Parser,
+        /// The tuple type.
+        comptime T: type,
+        /// Gets the value.
+        result: *T,
+    ) FastError!void {
+        const info = @typeInfo(T).@"struct";
+        try self.expect('[');
+        inline for (info.field_types, 0..) |Field, index| {
+            if (index > 0) try self.expect(',');
+            var item: Field = undefined;
+            try self.value(Field, &item);
+            result[index] = item;
+        }
+        // Only a trailing comma can be here.
+        if (info.field_types.len > 0 and self.another(']')) return error.Fallback;
+        try self.expect(']');
+    }
+
+    /// Reads a union: an object with one key, which is the name of the variant.
+    /// The value of a variant with no value is `{}`.
+    ///
+    /// Errors: as for `parse`.
+    fn variant(
+        /// The parser.
+        self: *Parser,
+        /// The tagged union type.
+        comptime T: type,
+        /// Gets the value.
+        result: *T,
+    ) FastError!void {
+        try self.expect('{');
+        const key = try self.string(true);
+        const tag = std.meta.stringToEnum(std.meta.FieldEnum(T), key) orelse return error.Fallback;
+        try self.expect(':');
+        switch (tag) {
+            inline else => |found| {
+                const Field = @FieldType(T, @tagName(found));
+                if (Field == void) {
+                    try self.expect('{');
+                    try self.expect('}');
+                    result.* = @unionInit(T, @tagName(found), {});
+                } else {
+                    var payload: Field = undefined;
+                    try self.value(Field, &payload);
+                    result.* = @unionInit(T, @tagName(found), payload);
+                }
+            },
+        }
+        // The object has one key, which can have a comma after it.
+        if (self.another('}')) return error.Fallback;
+        try self.expect('}');
+    }
+
+    /// Returns `true` when `byte` is next, after spaces. It does not take it.
+    inline fn peek(
+        /// The parser.
+        self: *Parser,
+        /// The byte to look for.
+        byte: u8,
+    ) bool {
+        self.space();
+
+        return self.index < self.text.len and self.text[self.index] == byte;
     }
 
     /// Reads a number as JSON defines it.
@@ -622,9 +752,11 @@ const Parser = struct {
     fn slice(
         /// The parser.
         self: *Parser,
-        /// The type of one item.
-        comptime Child: type,
-    ) FastError![]Child {
+        /// The slice type.
+        comptime T: type,
+    ) FastError!T {
+        const pointer = @typeInfo(T).pointer;
+        const Child = pointer.child;
         try self.expect('[');
         var items: std.ArrayList(Child) = .empty;
         if (!self.take(']')) {
@@ -636,6 +768,8 @@ const Parser = struct {
             }
             try self.expect(']');
         }
+
+        if (pointer.sentinel()) |sentinel| return items.toOwnedSliceSentinel(self.arena, sentinel);
 
         return items.toOwnedSlice(self.arena);
     }
@@ -674,6 +808,7 @@ const Parser = struct {
         /// Gets the value.
         result: *T,
     ) FastError!void {
+        @setEvalBranchQuota(comptime_quota);
         const count = @typeInfo(T).@"struct".field_names.len;
         var seen: [count]bool = @splat(false);
         try self.expect('{');
@@ -695,6 +830,33 @@ const Parser = struct {
         try fillDefaults(T, result, &seen);
     }
 
+    /// Reads the value of one field of a struct.
+    ///
+    /// Errors: as for `parse`.
+    inline fn member(
+        /// The parser.
+        self: *Parser,
+        /// The struct type.
+        comptime T: type,
+        /// The index of the field.
+        comptime index: usize,
+        /// The value that gets the field.
+        result: *T,
+    ) FastError!void {
+        const info = @typeInfo(T).@"struct";
+        const Field = info.field_types[index];
+        const key = info.field_names[index];
+        if (info.layout == .auto) {
+            try self.value(Field, &@field(result, key));
+        } else {
+            // A field of a packed or extern struct can have an address that a
+            // plain pointer cannot hold.
+            var item: Field = undefined;
+            try self.value(Field, &item);
+            @field(result, key) = item;
+        }
+    }
+
     /// Reads the field at `expected` when its key is next. This compares a known
     /// number of bytes, which is faster than a search of all names.
     ///
@@ -712,8 +874,9 @@ const Parser = struct {
         /// function increases it.
         expected: *usize,
     ) FastError!bool {
+        @setEvalBranchQuota(comptime_quota);
         const info = @typeInfo(T).@"struct";
-        inline for (info.field_names, info.field_types, 0..) |name, Field, index| {
+        inline for (info.field_names, 0..) |name, index| {
             if (expected.* == index and comptime isPlainKey(name)) {
                 if (seen[index]) return false;
                 // The colon is most often next to its key, so one compare takes both.
@@ -721,7 +884,7 @@ const Parser = struct {
                     if (!self.word("\"" ++ name ++ "\"")) return false;
                     try self.expect(':');
                 }
-                try self.value(Field, &@field(result, name));
+                try self.member(T, index, result);
                 seen[index] = true;
                 expected.* = index + 1;
                 return true;
@@ -750,11 +913,12 @@ const Parser = struct {
         /// The key, without its escapes.
         key: []const u8,
     ) FastError!void {
+        @setEvalBranchQuota(comptime_quota);
         const info = @typeInfo(T).@"struct";
-        inline for (info.field_names, info.field_types, 0..) |name, Field, index| {
+        inline for (info.field_names, 0..) |name, index| {
             if (std.mem.eql(u8, name, key)) {
                 if (seen[index]) return error.Fallback;
-                try self.value(Field, &@field(result, name));
+                try self.member(T, index, result);
                 seen[index] = true;
                 expected.* = index + 1;
                 return;

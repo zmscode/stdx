@@ -37,6 +37,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `stdx.json.parse` and `parseBorrowed` use their faster parser also for tagged
+  unions, tuples, `[N]u8` arrays, single pointers, vectors and slices with a
+  sentinel. Values and errors do not change.
 - `stdx.zon.parse`, `read` and `readIfExists` are about 6 to 8 times faster. Values
   and error messages do not change. `zig build zon-speed` measures it.
 - The files of the terminal drawing parts are now in `widgets/`, in the groups
@@ -44,6 +47,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `stdx.json.parse` compiles for a packed struct.
 - `stdx.zon.parse` compiles again for a large type, such as the settings of a
   tool. The faster parser passed the compile-time branch limit.
 - The first `.colour_scheme` event of a `Session` is no longer lost, and an answer
