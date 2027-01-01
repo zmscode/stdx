@@ -26,7 +26,7 @@ API can change.
 | `stdx.os`      | Run and measure programs, terminal restore, window resize, program folders and open in the default app   | [os.md](src/os/os.md)                  |
 | `stdx.shell`   | Quote, split and expand shell words, for sh, bash, zsh and fish                                          | [shell.md](src/shell/shell.md)         |
 | `stdx.simd`    | Sum, dot product and byte search with SIMD                                                               | [simd.zig](src/simd/simd.zig)          |
-| `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.zig](src/sort/sort.zig)          |
+| `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.md](src/sort/sort.md)            |
 | `stdx.testing` | Snapshot tests, tests on random inputs, and an allocator that finds use of freed memory                  | [testing.zig](src/testing/testing.zig) |
 | `stdx.time`    | Civil dates and times, and RFC 3339 text                                                                 | [time.md](src/time/time.md)            |
 | `stdx.trace`   | Spans and counters of each thread for Perfetto, and a dump of the last events on a crash                 | [trace.md](src/trace/trace.md)         |
