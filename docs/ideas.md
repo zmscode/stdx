@@ -105,16 +105,10 @@ The open item is images: [kitty-graphics-plan.md](kitty-graphics-plan.md).
 
 ### custom `stdx` modules
 
-- [ ] (?)(*) `stdx.parsers`
-    - [ ] move `stdx.csv` into here
-- [ ] make a generic parser, tokeniser etc
 - [ ] add support for the following data types:
-    - [ ] csv
     - [ ] toml
-    - [ ] xml
     - [ ] markdown
     - [ ] yaml
-    - [ ] ini
     - [ ] mermaid
     - [ ] sql
 
@@ -374,6 +368,30 @@ each one before you fix it.
     - from: bugs found while documenting the modules, `stdx.csv`
     - empty text of an optional is `""`. A file of one column still reads it as `null`
     - done: 2027-01-02 01:28 +1100, commit `55d5d661`
+- [x] (?)(*) `stdx.parsers`
+    - from: custom `stdx` modules
+    - the result is `stdx.syntax`, the shared parts, and `stdx.grammars`, the formats
+    - done: 2027-01-02 01:55 +1100, commits `5dfd7a77` to `52ec2a18`
+- [x] move `stdx.csv` into here
+    - from: custom `stdx` modules, `stdx.parsers`
+    - the result is `stdx.grammars.csv`
+    - done: 2027-01-02 00:54 +1100, commit `295a0d2b`
+- [x] make a generic parser, tokeniser etc
+    - from: custom `stdx` modules
+    - the result is `stdx.syntax`, with `Lexer`, `Parser` and `Tree`
+    - done: 2027-01-02 01:40 +1100, commits `5dfd7a77`, `8caa442c`, `f1a09d8b` and `c9575be2`
+- [x] csv
+    - from: custom `stdx` modules, "add support for the following data types"
+    - `stdx.grammars.csv`, with a new reader and `Reader.columns`
+    - done: 2027-01-02 02:18 +1100, commits `0c55ff11` and `1264982d`
+- [x] xml
+    - from: custom `stdx` modules, "add support for the following data types"
+    - `stdx.grammars.xml`, and `stdx.grammars.svg` on top of it
+    - done: 2027-01-02 02:13 +1100, commits `5f69c70b` to `7aa49cd7`
+- [x] ini
+    - from: custom `stdx` modules, "add support for the following data types"
+    - `stdx.grammars.ini`
+    - done: 2027-01-02 01:38 +1100, commit `21267e9e`
 
 ---
 
