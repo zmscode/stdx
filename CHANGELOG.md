@@ -18,6 +18,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   modules that read `config.zon` have an example of it, which a test checks.
 - `stdx.syntax`, the shared parts of a parser: `Cursor`, `ByteSet`, `Diagnostic`
   and `Place`. It is step 1 of `docs/syntax-plan.md`.
+- `stdx.syntax.findAnyOf`, `takeRun` and `writeEscaped`: runs of bytes from a
+  stream, and escapes for writers.
 
 ### 2027-01-01
 

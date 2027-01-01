@@ -117,6 +117,109 @@ test "Cursor tells its place" {
     try expectPlace(2, 2, cursor.place());
 }
 
+test "findAnyOf finds a stop at each offset of a long text" {
+    var text: [200]u8 = @splat('a');
+    const set = [_]u8{ ';', '\n' };
+    try testing.expectEqual(null, syntax.findAnyOf(&text, 2, set));
+    try testing.expectEqual(null, syntax.findAnyOf("", 2, set));
+
+    for (0..text.len) |at| {
+        text[at] = ';';
+        try testing.expectEqual(at, syntax.findAnyOf(&text, 2, set));
+        text[at] = 'a';
+    }
+}
+
+test "takeRun copies up to each stop, and then the end" {
+    var source: std.Io.Reader = .fixed("lamp,2\n,");
+    var out: [16]u8 = undefined;
+    var len: usize = 0;
+    const stops = [_]u8{ ',', '\n' };
+
+    try testing.expectEqual(',', try syntax.takeRun(&source, 2, stops, &out, &len));
+    try testing.expectEqualStrings("lamp", out[0..len]);
+    // A second run adds to the first one.
+    try testing.expectEqual('\n', try syntax.takeRun(&source, 2, stops, &out, &len));
+    try testing.expectEqualStrings("lamp2", out[0..len]);
+    // A run with no bytes.
+    try testing.expectEqual(',', try syntax.takeRun(&source, 2, stops, &out, &len));
+    try testing.expectEqual(null, try syntax.takeRun(&source, 2, stops, &out, &len));
+    try testing.expectEqualStrings("lamp2", out[0..len]);
+}
+
+test "takeRun crosses a refill at each offset, with a buffer of 1 byte" {
+    const text = "abcdefgh,ij";
+    var buffer: [1]u8 = undefined;
+
+    for (0..text.len + 1) |split| {
+        var source: testing.Reader = .init(&buffer, &.{
+            .{ .buffer = text[0..split] },
+            .{ .buffer = text[split..] },
+        });
+        var out: [8]u8 = undefined;
+        var len: usize = 0;
+
+        try testing.expectEqual(',', try syntax.takeRun(&source.interface, 1, .{','}, &out, &len));
+        try testing.expectEqualStrings("abcdefgh", out[0..len]);
+        // The rest stays in the source. Its buffer holds 1 byte at a time.
+        try testing.expectEqual('i', try source.interface.takeByte());
+        try testing.expectEqual('j', try source.interface.takeByte());
+    }
+}
+
+test "takeRun tells that a run is too long, or that the source failed" {
+    var source: std.Io.Reader = .fixed("abc,");
+    var out: [2]u8 = undefined;
+    var len: usize = 0;
+    try testing.expectError(error.TooLong, syntax.takeRun(&source, 1, .{','}, &out, &len));
+
+    var failing: std.Io.Reader = .failing;
+    var byte: [1]u8 = undefined;
+    failing.buffer = &byte;
+    len = 0;
+    try testing.expectError(error.ReadFailed, syntax.takeRun(&failing, 1, .{','}, &out, &len));
+}
+
+test "writeEscaped replaces each byte of the set" {
+    const escapes: []const syntax.Escape = &.{
+        .{ .byte = '<', .text = "&lt;" },
+        .{ .byte = '&', .text = "&amp;" },
+    };
+    var buffer: [64]u8 = undefined;
+
+    var out: std.Io.Writer = .fixed(&buffer);
+    try syntax.writeEscaped(&out, "<a&b<", escapes);
+    try testing.expectEqualStrings("&lt;a&amp;b&lt;", out.buffered());
+
+    out = .fixed(&buffer);
+    try syntax.writeEscaped(&out, "", escapes);
+    try syntax.writeEscaped(&out, "plain <", &.{});
+    try testing.expectEqualStrings("plain <", out.buffered());
+
+    var small: std.Io.Writer = .fixed(buffer[0..2]);
+    try testing.expectError(error.WriteFailed, syntax.writeEscaped(&small, "<", escapes));
+}
+
+test "fuzz: takeRun and findAnyOf agree with a scalar search" {
+    try testing.fuzz({}, fuzzScan, .{});
+}
+
+fn fuzzScan(_: void, smith: *testing.Smith) !void {
+    var buffer: [96]u8 = undefined;
+    const text = buffer[0..smith.slice(&buffer)];
+    const stops = [_]u8{ ',', '\n' };
+
+    const expected = std.mem.findAny(u8, text, &stops);
+    try testing.expectEqual(expected, syntax.findAnyOf(text, 2, stops));
+
+    var source: std.Io.Reader = .fixed(text);
+    var out: [96]u8 = undefined;
+    var len: usize = 0;
+    const stop = try syntax.takeRun(&source, 2, stops, &out, &len);
+    try testing.expectEqualStrings(text[0 .. expected orelse text.len], out[0..len]);
+    try testing.expectEqual(if (expected) |at| text[at] else null, stop);
+}
+
 test "fuzz: a cursor stays inside its text" {
     try testing.fuzz({}, fuzzCursor, .{});
 }

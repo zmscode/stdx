@@ -46,6 +46,41 @@ pub fn main(init: std.process.Init) !void {
 }
 ```
 
+## Write and read a list of fields
+
+A field cannot hold `|` as it is, so the writer replaces it. The reader takes one
+run at a time from a stream.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+const escapes: []const stdx.syntax.Escape = &.{
+    .{ .byte = '|', .text = "\\p" },
+    .{ .byte = '\\', .text = "\\\\" },
+};
+
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+
+    // Each argument is one field of the line.
+    var line: std.Io.Writer.Allocating = .init(init.arena.allocator());
+    for (arguments[1..]) |argument| {
+        try stdx.syntax.writeEscaped(&line.writer, argument, escapes);
+        try line.writer.writeByte('|');
+    }
+
+    var source: std.Io.Reader = .fixed(line.written());
+    var field: [256]u8 = undefined;
+    var len: usize = 0;
+    // Each run ends at a `|`. The end of the source gives `null`.
+    while (try stdx.syntax.takeRun(&source, 1, .{'|'}, &field, &len)) |_| {
+        std.debug.print("field: {s}\n", .{field[0..len]});
+        len = 0;
+    }
+}
+```
+
 ## Read the lines of a list
 
 Skip blanks and comments, and print each name.
