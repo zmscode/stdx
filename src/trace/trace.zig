@@ -48,10 +48,10 @@ pub const enabled: bool = @import("build_options").trace;
 pub const Options = struct {
     /// The number of threads that can record. The events of more threads are
     /// dropped and counted. A thread that ends keeps its ring, so that its
-    /// events stay.
+    /// events stay. At least 1.
     threads_max: usize = 32,
     /// The number of events that one thread keeps. A newer event then takes the
-    /// place of the oldest.
+    /// place of the oldest. At least 1.
     events_per_thread: usize = 64 * 1024,
 };
 
@@ -67,8 +67,9 @@ const Recorder = recording.Recorder(options.threads_max, options.events_per_thre
 /// The longest path of a crash dump, in bytes.
 pub const crash_path_max = 1024;
 
-/// The path of the crash dump, and its length. A length of 0 is no dump.
+/// The path of the crash dump.
 var crash_path_buffer: [crash_path_max]u8 = undefined;
+/// The length of that path, in bytes. A length of 0 is no dump.
 var crash_path_len: usize = 0;
 
 /// The thread that writes the crash dump. 0 is no thread.
@@ -103,10 +104,16 @@ pub const Span = struct {
 };
 
 /// The settings of `start`.
+///
+/// ```zig
+/// // A test of a server wants no crash dump.
+/// trace.start(init.io, .{ .crash_path = null });
+/// ```
 pub const StartOptions = struct {
     /// Where `onPanic` and `onSegfault` write the events, or `null` for no dump.
     /// A relative path is from the directory of the program at the crash. It is
-    /// copied, and it is at most `crash_path_max` bytes.
+    /// copied, and it is at most `crash_path_max` bytes. In a build with safety
+    /// checks, a longer path stops the program when tracing is on.
     crash_path: ?[]const u8 = "trace-crash.json",
 };
 
@@ -240,7 +247,8 @@ pub const WriteFileError = Io.File.OpenError || Io.File.Writer.Error;
 /// try trace.writeFile(init.io, "trace.json");
 /// ```
 ///
-/// It replaces a file that exists. It blocks until the file is written.
+/// It replaces a file that exists. It blocks until the file is written. It does
+/// not wait for the disk.
 ///
 /// Errors: those of `std.Io.Dir.createFile` and of a write to the file.
 pub fn writeFile(
@@ -270,7 +278,8 @@ pub fn writeFile(
 /// ```
 ///
 /// A failed `std.debug.assert` is a panic in safe builds, so it also dumps.
-/// With tracing off, it is `std.debug.defaultPanic`.
+/// With tracing off, it is `std.debug.defaultPanic`. There is a dump only after
+/// `start` with a `crash_path`.
 pub fn onPanic(
     /// The message of the panic.
     message: []const u8,
@@ -336,8 +345,12 @@ fn dumpOnce() void {
 }
 
 /// The static data of a call site. Each pair of arguments gives one `Site`.
+///
+/// Returns a pointer that stays valid for the whole program.
 inline fn siteOf(
+    /// Where the call is, or `null` to leave it out of the trace.
     comptime source: ?std.builtin.SourceLocation,
+    /// The name that the viewer shows.
     comptime name: []const u8,
 ) *const Site {
     return &struct {

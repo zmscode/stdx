@@ -17,16 +17,21 @@ For the total cost of each function, use a sampling profiler such as Instruments
 
 ### Record
 
-- `begin` and `Span.end`: a part of the program with a start and an end.
+- `begin`: starts a span, which is a part of the program.
+- `Span.end`: ends that span.
 - `instant`: one point in time.
 - `counter`: a value that changes, which the viewer shows as a graph.
 
 ### Control and write
 
-- `start` and `stop`: record from here, or no more.
-- `write` and `writeFile`: the events as JSON.
-- `droppedCount` and `overwrittenCount`: the events that are lost.
-- `enabled`: true when the build option `trace` is on.
+- `start`: removes all events and records from here.
+- `StartOptions`: the path of the crash dump.
+- `stop`: records no more.
+- `write`: gives the events to a writer, as JSON.
+- `writeFile`: writes the same JSON to a file.
+- `droppedCount`: the events of threads that got no ring.
+- `overwrittenCount`: the events that newer ones replaced.
+- `enabled`: true when tracing is on in this build.
 - `Options`: the number of rings and their size.
 
 ### Crash dump
@@ -70,6 +75,15 @@ The repository has an example that writes a trace:
 zig build trace-example -Dtrace=true
 ```
 
+## Defaults
+
+- `trace`: off. Build with `-Dtrace=true`.
+- `threads_max`: 32 threads. Set `stdx_trace_options` in the root file.
+- `events_per_thread`: 65,536 events. Set `stdx_trace_options` in the root file.
+- `crash_path`: `trace-crash.json`. Give another path, or `null`, to `start`.
+- `crash_path_max`: 1,024 bytes. You cannot change it.
+- `depth_max`: 256 spans inside each other in the file. You cannot change it.
+
 ## Design
 
 An event is 32 bytes: a time, a pointer to the static data of its call site, a
@@ -107,7 +121,8 @@ segmentation fault, on the main thread and on a second one. They ran on macOS
 - A thread with no ring drops its events, also when older threads ended.
 - A span shorter than about 40 ns has no useful length. Use `stdx.bench` for it.
 - The file has at most 256 spans inside each other. It leaves out deeper ones.
-- A kill signal and `@trap` run no handler, so they give no dump.
+- A kill signal runs no handler, so it gives no dump. On arm64, `@trap` also gives
+  no dump. On x86_64, it is an illegal instruction, so there is a dump.
 - `std` has its segfault handler only in builds with safety checks. For
   `ReleaseFast`, set `std_options.enable_segfault_handler`.
 - A panic during the dump prints its own message, and not the first one.

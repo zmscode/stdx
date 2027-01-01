@@ -29,6 +29,10 @@ pub const Site = struct {
 };
 
 /// What an event says.
+///
+/// ```zig
+/// const kind: Kind = .instant;
+/// ```
 pub const Kind = enum(u8) {
     /// A span starts.
     begin,
@@ -255,7 +259,14 @@ pub fn Recorder(
 
         /// Writes the events of one ring, from the oldest. An end with no start
         /// is left out, and a span that is still open gets an end at `end_ns`.
-        fn writeRing(list: *EventList, ring_index: usize, end_ns: u64) Writer.Error!void {
+        fn writeRing(
+            /// Receives the events.
+            list: *EventList,
+            /// The ring to write.
+            ring_index: usize,
+            /// The time of the ends that the function adds, on the clock of `start`.
+            end_ns: u64,
+        ) Writer.Error!void {
             const ring = &rings[ring_index];
             const count = ring.count.load(.acquire);
             const len = @min(count, events_per_thread);
@@ -290,6 +301,7 @@ pub fn Recorder(
             }
         }
 
+        /// Returns the number of rings that a thread took since `start`.
         fn ringCount() usize {
             return @min(rings_taken.load(.acquire), threads_max);
         }
@@ -307,6 +319,7 @@ pub fn Recorder(
             return if (claim.index < threads_max) claim.index else null;
         }
 
+        /// Returns the time on the clock of `start`, in nanoseconds.
         fn now() u64 {
             return @intCast(Io.Clock.awake.now(clock).nanoseconds);
         }
@@ -323,7 +336,12 @@ const OpenSpans = struct {
     hidden: usize = 0,
 
     /// Returns false when the span is too deep to write.
-    fn push(open: *OpenSpans, site: *const Site) bool {
+    fn push(
+        /// The open spans. The call changes them.
+        open: *OpenSpans,
+        /// The site of the span that starts.
+        site: *const Site,
+    ) bool {
         if (open.len == depth_max) {
             open.hidden += 1;
             return false;
@@ -335,7 +353,12 @@ const OpenSpans = struct {
 
     /// Closes the span of `site` and each span inside it. Returns how many spans
     /// to end, which are then at `sites[len..]`. It is 0 for an end with no start.
-    fn pop(open: *OpenSpans, site: *const Site) usize {
+    fn pop(
+        /// The open spans. The call changes them.
+        open: *OpenSpans,
+        /// The site of the span that ends.
+        site: *const Site,
+    ) usize {
         if (open.hidden > 0) {
             open.hidden -= 1;
             return 0;
@@ -350,13 +373,22 @@ const OpenSpans = struct {
 
 /// The `traceEvents` array of the file.
 const EventList = struct {
+    /// Receives the JSON.
     writer: *Writer,
     /// Time 0 of the file.
     start_ns: u64,
     /// The events written so far.
     len: usize = 0,
 
-    fn add(list: *EventList, thread_id: u64, event: Event) Writer.Error!void {
+    /// Writes one event as a JSON object, after a comma when it is not the first.
+    fn add(
+        /// The array. The call changes its count.
+        list: *EventList,
+        /// The id of the thread of the event.
+        thread_id: u64,
+        /// The event to write.
+        event: Event,
+    ) Writer.Error!void {
         const writer = list.writer;
         const time_ns = event.time_ns -| list.start_ns;
         const phase: u8 = switch (event.kind) {
