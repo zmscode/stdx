@@ -10,7 +10,6 @@
 
 - [ ] formalise and polish the `style.md` guide, look for shortcomings and room for improvement
 - [ ] enforce stronger types (in particular tagged unions?) to avoid unintentional behaviour
-- [ ] add functionality for environment variable / `.env` file support (not sure what `stdx` module... maybe `stdx.process`)
 - [ ] (?) a way of enumerating over all possible error types for a module
 - [ ] enforce better memory management techniques
     - [ ] more use of read-only functions
@@ -243,6 +242,10 @@
     - from: custom `stdx` modules, `stdx.data`
     - the result is `stdx.csv`
     - done: 2027-01-01 12:25 +1100, commit `fe0e69bd`
+- [x] add functionality for environment variable / `.env` file support
+    - from: project level
+    - the result is `stdx.env`. `stdx.fmt.parseValue` reads its values, and those of `stdx.flags` and `stdx.csv`
+    - done: 2027-01-01 12:31 +1100, commits `01931f3a` and `97c63426`
 
 ## rejected
 
