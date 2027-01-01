@@ -17,13 +17,25 @@ copy it first.
 
 ## Verdict
 
-Build `stdx.c` with one string type and two pointer functions.
+Build `stdx.c` with one string type, two pointer functions and one test
+function.
 
 | Part                 | Recommendation | Reason                                      |
 | -------------------- | -------------- | ------------------------------------------- |
 | `StringZ(len_max)`   | Build          | `std` has no such field type                |
 | `erase`, `restore`   | Build          | Two projects write this code                |
+| `expectSameLayout`   | Build          | It finds a C header that went out of date   |
 | Conversion functions | Do not build   | `std` and the language already convert      |
+
+## Pros and cons of `stdx.c`
+
+| Pros                                          | Cons                                                   |
+| --------------------------------------------- | ------------------------------------------------------ |
+| One place for the C boundary                  | A small module: most of the work is already in `std`   |
+| A zero inside a string becomes an error       | `StringZ` has no known user                            |
+| No allocator, and it depends only on `std`    | `mac-zig` already has its own pointer functions        |
+| A test finds a C header that is out of date   | The name `c` can hide an import such as `const c = …`  |
+| Neither library that we read has a string type | Thus there is no proven design to copy                |
 
 ## Conversions: nothing to add
 
@@ -104,6 +116,62 @@ Use in other projects:
 - `mac-zig` has this pair in `src/cast.zig`.
 - A private project writes `@ptrCast(@alignCast(context))` by hand in 11 places.
 
+## `expectSameLayout`
+
+A C library that you write in Zig needs a header. A private project keeps a
+header of 212 lines in step by hand, and we found no check of it. A wrong field
+gives wrong data at run time, not a build error.
+
+```zig
+/// Fails the test when two `extern` structs differ in size, alignment, field
+/// names, field offsets or field sizes.
+pub fn expectSameLayout(comptime Zig: type, comptime C: type) !void;
+```
+
+```zig
+const header = @import("header"); // from b.addTranslateC in build.zig
+
+test "the header matches" {
+    try stdx.c.expectSameLayout(Diagnostic, header.rk_diagnostic);
+}
+```
+
+- It does not check functions, enum values or field types of the same size.
+- `mac-zig` checks size and alignment for the same reason, in `cArray`.
+
+## What can come up later
+
+| Need                                   | Where we saw it            | Recommendation                          |
+| -------------------------------------- | -------------------------- | --------------------------------------- |
+| Write a C header from Zig types        | TigerBeetle                | Later. Large, and the check is enough   |
+| Turn C status codes into Zig errors    | `mac-zig`                  | No. Each library has its own codes      |
+| Read `errno`                           | TigerBeetle                | No. `std.posix.errno` does this         |
+| Load a dynamic library                 | A private project          | No. `std.DynLib` does this              |
+| C bit flags                            | `mac-zig`                  | No. Use a `packed struct`               |
+| Create and destroy an exported handle  | A private project          | Wait for a second project               |
+| A C `argv` for `execve`                | TigerBeetle takes one      | Wait. No project of ours builds one     |
+| A value that means "none", such as -1  | `baskingspot/stdx`         | Not C only. Consider it as its own idea |
+
+## Other libraries
+
+We read [baskingspot/stdx](https://github.com/baskingspot/stdx) at `e35cecd` and
+[TigerBeetle](https://github.com/tigerbeetle/tigerbeetle) at `aea893f`.
+
+**baskingspot/stdx:** we found no helper for C interop. It has socket option
+functions over POSIX calls, and `sentinel.Optional`, which packs an optional into
+a value of the same size. That is not about zero-terminated text.
+
+**TigerBeetle `src/stdx`:** we found no string type and no pointer helper.
+
+- It declares Windows functions by hand in `windows.zig`.
+- Its `execveZ` takes zero-terminated arguments from the caller, and
+  `std.posix.toPosixPath` copies paths.
+- Its `flags` accepts `[:0]const u8` fields, as `stdx.flags` does.
+
+**TigerBeetle, outside `stdx`:** the C client generates `tb_client.h` from the
+Zig types (`tb_client_header.zig`), and a test compares the two. It writes
+`@ptrCast(@alignCast(context))` by hand.
+
 ## Not included
 
 | Idea                                   | Reason                                        |
@@ -122,8 +190,10 @@ In a copy of the repository, with a draft of `StringZ`:
 - The two errors, `TooLong` and `HasZero`, occur.
 
 `erase` and `restore` passed a separate round trip test, with a variable and a
-constant pointer. We did not test them with a pointer to an `opaque` type. We did
-not test the error messages that `flags` shows for `TooLong` and `HasZero`.
+constant pointer. A draft of `expectSameLayout` passed with two equal Zig
+structs. We did not test it with a translated header. We did not test `erase` and
+`restore` with a pointer to an `opaque` type. We did not test the error messages
+that `flags` shows for `TooLong` and `HasZero`.
 
 ## Work to do
 
@@ -131,7 +201,7 @@ The size is S.
 
 1. Add `src/c/c.zig` and `src/c/tests/c_test.zig`.
 2. Add `pub const c` to `src/stdx.zig`, and the test import.
-3. Do the two tests that are not done.
+3. Do the tests that are not done.
 4. Add the changelog entry and run `toolsx check`.
 
 ## Questions for you
