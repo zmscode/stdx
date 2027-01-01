@@ -55,6 +55,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   the noise.
 - `stdx.bench`, a harness for benchmarks of functions, with a runner that
   finds each `pub fn bench*`. It is also the build module `bench`.
+- `stdx.vcs`, which lists and resolves the commits of a git or jj repository,
+  and copies the files of one commit to a folder.
 - `stdx.os.run` reports `cpu_user` and `cpu_system` in `RunResult`.
 - `stdx.math.Limit`, a maximum that can be `.unlimited`, and `Bounded`, a number
   (whole or float) that stays in a range.
