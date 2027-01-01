@@ -1,9 +1,14 @@
-//! Shell words from any bytes, and bytes from shell words.
+//! Writes and reads the words of a shell command, for sh, bash, zsh and fish.
 //!
 //! The overview of the module is in `shell.md`, beside this file.
 //!
 //! Adapted from baskingspot/stdx. The `.bash` and `.fish` byte classes are those
 //! of direnv. See THIRD_PARTY.md.
+//!
+//! ```zig
+//! // Show a command that a person can paste into their shell.
+//! try stdx.shell.writeCommand(.posix, out, &.{ "rm", "my notes.txt" }); // rm 'my notes.txt'
+//! ```
 
 const std = @import("std");
 const Io = std.Io;
@@ -20,6 +25,11 @@ pub const split = split_module.split;
 pub const expand = expand_module.expand;
 
 /// The shell that reads the word.
+///
+/// ```zig
+/// const dialect: stdx.shell.Dialect = .fish;
+/// try stdx.shell.writeExport(dialect, out, "EDITOR", "zed"); // set -gx EDITOR 'zed'
+/// ```
 pub const Dialect = enum {
     /// Single quotes, for `sh`, dash, bash and zsh.
     posix,
@@ -55,7 +65,8 @@ pub const Dialect = enum {
     }
 };
 
-/// Whether `quote` changes `bytes`: it is empty, or not safe without quotes.
+/// Whether `quote` changes `bytes`: it is empty, or not safe without quotes. It
+/// is always true for `.fish`.
 ///
 /// ```zig
 /// const is_plain = !stdx.shell.needsQuotes(.posix, "notes.txt");
@@ -77,7 +88,8 @@ pub fn needsQuotes(
 
 /// Writes a command line: each argument as one word, with spaces between them.
 ///
-/// Use it to show a command that a person can paste into their shell.
+/// Use it to show a command that a person can paste into their shell. With
+/// `.posix`, a program name such as `a=b` stays bare and sets a variable.
 ///
 /// ```zig
 /// try stdx.shell.writeCommand(.fish, out, &.{ "rm", "my notes.txt" });
@@ -100,6 +112,11 @@ pub fn writeCommand(
 }
 
 /// One quoted word, for `{f}` in a format string. `word` makes it.
+///
+/// ```zig
+/// const path: stdx.shell.Word = stdx.shell.word(.posix, "my notes.txt");
+/// try out.print("cat {f}", .{path}); // cat 'my notes.txt'
+/// ```
 pub const Word = struct {
     /// The shell that reads the word.
     dialect: Dialect,
@@ -137,7 +154,8 @@ pub fn word(
 
 /// Why a line that names a variable cannot be written.
 pub const ExportError = Io.Writer.Error || error{
-    /// The name is not letters, digits and `_`, or starts with a digit.
+    /// The name is empty, starts with a digit, or has a byte that is not a
+    /// letter, a digit or `_`.
     InvalidName,
 };
 
@@ -147,7 +165,11 @@ pub const ListError = ExportError || error{
     InvalidItem,
 };
 
-fn checkName(name: []const u8) error{InvalidName}!void {
+/// Returns `error.InvalidName` when `name` cannot be the name of a variable.
+fn checkName(
+    /// The name to check.
+    name: []const u8,
+) error{InvalidName}!void {
     if (name.len == 0 or std.ascii.isDigit(name[0])) return error.InvalidName;
     for (name) |byte| {
         if (!expand_module.isNameByte(byte)) return error.InvalidName;
@@ -257,8 +279,24 @@ pub fn writeExport(
 /// that is safe without quotes stays as it is, but not in `.fish`.
 ///
 /// A shell word cannot hold a zero byte, so a value with one does not come back.
-/// Do not write the word first in a command: `a=b` there sets a variable.
-pub fn quote(dialect: Dialect, out: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
+/// With `.posix`, do not write the word first in a command: `a=b` there sets a
+/// variable.
+///
+/// ```zig
+/// try out.writeAll("cd ");
+/// try stdx.shell.quote(.posix, out, "My Documents"); // cd 'My Documents'
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn quote(
+    /// The shell that reads the word.
+    dialect: Dialect,
+    /// Gets the text.
+    out: *Io.Writer,
+    /// The word. All bytes except zero are permitted.
+    bytes: []const u8,
+) Io.Writer.Error!void {
     if (bytes.len == 0) return out.writeAll("''");
 
     switch (dialect) {
@@ -268,7 +306,13 @@ pub fn quote(dialect: Dialect, out: *Io.Writer, bytes: []const u8) Io.Writer.Err
     }
 }
 
-fn quotePosix(out: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
+/// Writes the word for `.posix`, in single quotes when it is not safe without them.
+fn quotePosix(
+    /// Gets the text.
+    out: *Io.Writer,
+    /// The bytes of the word. It is not empty.
+    bytes: []const u8,
+) Io.Writer.Error!void {
     if (isBarePosix(bytes)) return out.writeAll(bytes);
 
     try out.writeByte('\'');
@@ -283,7 +327,11 @@ fn quotePosix(out: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
     try out.writeByte('\'');
 }
 
-fn isBarePosix(bytes: []const u8) bool {
+/// Whether the word is safe without quotes in `.posix`.
+fn isBarePosix(
+    /// The bytes of the word. It is not empty.
+    bytes: []const u8,
+) bool {
     // zsh expands a word such as `=ls` to the path of the command.
     if (bytes[0] == '=') return false;
 
@@ -296,7 +344,13 @@ fn isBarePosix(bytes: []const u8) bool {
     return true;
 }
 
-fn quoteBash(out: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
+/// Writes the word for `.bash`, in `$'...'` when it is not safe without quotes.
+fn quoteBash(
+    /// Gets the text.
+    out: *Io.Writer,
+    /// The bytes of the word.
+    bytes: []const u8,
+) Io.Writer.Error!void {
     if (isBareBash(bytes)) return out.writeAll(bytes);
 
     try out.writeAll("$'");
@@ -316,7 +370,10 @@ fn quoteBash(out: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
 }
 
 /// direnv keeps lowercase letters out of this set, so they get quotes.
-fn isBareBash(bytes: []const u8) bool {
+fn isBareBash(
+    /// The bytes of the word.
+    bytes: []const u8,
+) bool {
     for (bytes) |byte| {
         switch (byte) {
             ','...'9', '@'...'Z', '_' => {},
@@ -328,7 +385,12 @@ fn isBareBash(bytes: []const u8) bool {
 }
 
 /// Fish has no `$'...'`, so an escape for a byte goes between two quoted parts.
-fn quoteFish(out: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
+fn quoteFish(
+    /// Gets the text.
+    out: *Io.Writer,
+    /// The bytes of the word.
+    bytes: []const u8,
+) Io.Writer.Error!void {
     try out.writeByte('\'');
     for (bytes) |byte| {
         switch (byte) {

@@ -10,13 +10,32 @@ Writes and reads the words of a shell command, for sh, bash, zsh and fish.
 
 ## What is in it
 
-- `quote` and `writeCommand`: any bytes as safe words.
+### Write
+
+- `quote`: any bytes as one safe word.
+- `writeCommand`: a program and its arguments as one line.
 - `word`: the same as `quote`, for `{f}` in a format string.
-- `writeExport`, `writeList` and `writeUnset`: one line that sets or removes a
-  variable.
+- `Word`: the value that `word` makes.
+- `needsQuotes`: whether `quote` changes a word.
+
+### Variables
+
+- `writeExport`: one line that sets a variable.
+- `writeList`: one line that sets a variable to a list.
+- `writeUnset`: one line that removes a variable.
+- `ExportError`: why a line with a variable name cannot be written.
+- `ListError`: why `writeList` failed.
+
+### Read
+
 - `split`: the words of a command line. It is the opposite of `quote`.
+- `Words`: the words, which you free with `deinit`.
+- `SplitError`: why a text cannot be split.
 - `expand`: values in the place of `$NAME`.
-- `needsQuotes`: whether a word is safe as it is.
+
+### Shells
+
+- `Dialect`: the rules of `.posix`, `.bash` or `.fish`.
 - `Dialect.fromPath`: the dialect of the shell of the user.
 
 ## Example
@@ -43,4 +62,6 @@ compare the bytes that come back.
 
 - A shell word cannot hold a zero byte.
 - `split` does not run variables, patterns, pipes or comments.
+- In `.bash`, `split` keeps the `\` of `\?` in `$'...'`, and bash removes it.
+- With `.posix`, a first word such as `a=b` stays bare and sets a variable.
 - `expand` does not read quotes.

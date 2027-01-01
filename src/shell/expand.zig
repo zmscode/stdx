@@ -48,10 +48,15 @@ pub fn expand(
     try out.writeAll(rest);
 }
 
+/// A `$NAME` or `${NAME}` in a text, and the number of bytes that it takes.
 const Reference = struct { name: []const u8, len: usize };
 
 /// The reference at the start of `text`, which starts with `$`.
-fn read(text: []const u8) ?Reference {
+/// Null when no valid name follows the `$`, or a `{` has no `}`.
+fn read(
+    /// A text that starts with `$`.
+    text: []const u8,
+) ?Reference {
     const is_braced = text.len > 1 and text[1] == '{';
     const start: usize = if (is_braced) 2 else 1;
     var end = start;
@@ -65,6 +70,13 @@ fn read(text: []const u8) ?Reference {
 }
 
 /// Whether a variable name can have this byte.
-pub fn isNameByte(byte: u8) bool {
+///
+/// ```zig
+/// const is_name = isNameByte('_'); // true
+/// ```
+pub fn isNameByte(
+    /// The byte to check.
+    byte: u8,
+) bool {
     return std.ascii.isAlphanumeric(byte) or byte == '_';
 }

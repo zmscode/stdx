@@ -11,6 +11,12 @@ pub const SplitError = Allocator.Error || error{
 };
 
 /// The words of a command line. Free them with `deinit`.
+///
+/// ```zig
+/// var words: stdx.shell.Words = try stdx.shell.split(gpa, .posix, "cp a.txt 'b c.txt'");
+/// defer words.deinit(gpa);
+/// const target = words.items[words.items.len - 1]; // b c.txt
+/// ```
 pub const Words = struct {
     /// The words, in order, without their quotes.
     items: []const []const u8,
@@ -55,7 +61,7 @@ pub const Words = struct {
 ///
 /// Errors:
 /// - `error.Unterminated`: a quote or an escape has no end.
-/// - `error.OutOfMemory`.
+/// - `error.OutOfMemory`: `gpa` had no memory for the words.
 pub fn split(
     /// Holds the words.
     gpa: Allocator,
@@ -81,6 +87,7 @@ pub fn split(
     return .{ .items = try items.toOwnedSlice(gpa), .bytes = bytes };
 }
 
+/// The position in a text, and the bytes of the words that it gave.
 const Reader = struct {
     dialect: Dialect,
     text: []const u8,
@@ -89,28 +96,50 @@ const Reader = struct {
     out: std.ArrayList(u8),
 
     /// Goes to the start of the next word. False at the end.
-    fn skipSpaces(reader: *Reader) bool {
+    fn skipSpaces(
+        /// The reader.
+        reader: *Reader,
+    ) bool {
         while (reader.index < reader.text.len and isSpace(reader.text[reader.index])) {
             reader.index += 1;
         }
         return reader.index < reader.text.len;
     }
 
-    fn next(reader: *Reader) ?u8 {
+    /// The next byte, which it reads. Null at the end.
+    fn next(
+        /// The reader.
+        reader: *Reader,
+    ) ?u8 {
         if (reader.index == reader.text.len) return null;
         defer reader.index += 1;
         return reader.text[reader.index];
     }
 
-    fn peek(reader: *const Reader) ?u8 {
+    /// The next byte, which it does not read. Null at the end.
+    fn peek(
+        /// The reader.
+        reader: *const Reader,
+    ) ?u8 {
         return if (reader.index == reader.text.len) null else reader.text[reader.index];
     }
 
-    fn put(reader: *Reader, byte: u8) void {
+    /// Adds one byte to the current word.
+    fn put(
+        /// The reader.
+        reader: *Reader,
+        /// The byte of the word.
+        byte: u8,
+    ) void {
         reader.out.appendAssumeCapacity(byte);
     }
 
-    fn word(reader: *Reader) SplitError!void {
+    /// Reads one word. It stops before a space that is not quoted, and at the end.
+    /// Returns `error.Unterminated` when a quote or an escape has no end.
+    fn word(
+        /// The reader.
+        reader: *Reader,
+    ) SplitError!void {
         while (reader.peek()) |byte| {
             if (isSpace(byte)) return;
             reader.index += 1;
@@ -126,14 +155,20 @@ const Reader = struct {
     }
 
     /// `$'...'` in bash. Each other `$` stays as it is.
-    fn dollar(reader: *Reader) SplitError!void {
+    fn dollar(
+        /// The reader.
+        reader: *Reader,
+    ) SplitError!void {
         if (reader.dialect != .bash or reader.peek() != '\'') return reader.put('$');
         reader.index += 1;
         return reader.ansiQuoted();
     }
 
     /// The byte after a `\` that is not in quotes.
-    fn bare(reader: *Reader) SplitError!void {
+    fn bare(
+        /// The reader.
+        reader: *Reader,
+    ) SplitError!void {
         const byte = reader.next() orelse return error.Unterminated;
         // A `\` at the end of a line joins it to the next line.
         if (byte == '\n') return;
@@ -141,7 +176,11 @@ const Reader = struct {
         reader.put(byte);
     }
 
-    fn singleQuoted(reader: *Reader) SplitError!void {
+    /// Reads up to the closing `'`. Returns `error.Unterminated` when there is none.
+    fn singleQuoted(
+        /// The reader.
+        reader: *Reader,
+    ) SplitError!void {
         while (reader.next()) |byte| {
             if (byte == '\'') return;
 
@@ -154,7 +193,11 @@ const Reader = struct {
         return error.Unterminated;
     }
 
-    fn doubleQuoted(reader: *Reader) SplitError!void {
+    /// Reads up to the closing `"`. Returns `error.Unterminated` when there is none.
+    fn doubleQuoted(
+        /// The reader.
+        reader: *Reader,
+    ) SplitError!void {
         const escaped = if (reader.dialect == .fish) "\"\\$\n" else "\"\\$`\n";
         while (reader.next()) |byte| {
             if (byte == '"') return;
@@ -173,7 +216,10 @@ const Reader = struct {
     }
 
     /// The text of `$'...'`.
-    fn ansiQuoted(reader: *Reader) SplitError!void {
+    fn ansiQuoted(
+        /// The reader.
+        reader: *Reader,
+    ) SplitError!void {
         while (reader.next()) |byte| {
             if (byte == '\'') return;
 
@@ -187,7 +233,12 @@ const Reader = struct {
     }
 
     /// The bytes that `\` and `letter` stand for, in `$'...'` and in fish.
-    fn escape(reader: *Reader, letter: u8) SplitError!void {
+    fn escape(
+        /// The reader.
+        reader: *Reader,
+        /// The byte after the `\`.
+        letter: u8,
+    ) SplitError!void {
         if (reader.numberEscape(letter)) return;
 
         const byte: u8 = switch (letter) {
@@ -208,11 +259,17 @@ const Reader = struct {
         reader.put(byte);
     }
 
-    /// Reads an escape that gives a number or a control byte: `x` or `X` with 2
-    /// hexadecimal digits, 3 octal digits, `u` with 4 or `U` with 8 digits of a
-    /// character, and `c` with a letter. False for another escape, or one with
-    /// no correct value, and then nothing is read.
-    fn numberEscape(reader: *Reader, letter: u8) bool {
+    /// Reads an escape that gives a number or a control byte: `x` or `X` with up
+    /// to 2 hexadecimal digits, up to 3 octal digits, `u` with up to 4 or `U`
+    /// with up to 8 hexadecimal digits of a character, and `c` with a letter.
+    /// False for another escape, or one with no correct value, and then nothing
+    /// is read.
+    fn numberEscape(
+        /// The reader.
+        reader: *Reader,
+        /// The byte after the `\`.
+        letter: u8,
+    ) bool {
         switch (letter) {
             'x', 'X' => {
                 const value = reader.number(16, 2, 0xff) orelse return false;
@@ -239,7 +296,14 @@ const Reader = struct {
     }
 
     /// Writes a Unicode character as UTF-8. It is never longer than its escape.
-    fn codePoint(reader: *Reader, digits_max: usize) bool {
+    /// False when there is no digit, or the digits give a surrogate. Then nothing is
+    /// read.
+    fn codePoint(
+        /// The reader.
+        reader: *Reader,
+        /// The most hexadecimal digits of the escape.
+        digits_max: usize,
+    ) bool {
         const start = reader.index;
         const value = reader.number(16, digits_max, 0x10ffff) orelse return false;
         var encoded: [4]u8 = undefined;
@@ -254,7 +318,16 @@ const Reader = struct {
 
     /// Up to `digits_max` digits, as long as the number is not above
     /// `value_max`. Null when there is no digit.
-    fn number(reader: *Reader, base: u8, digits_max: usize, value_max: u32) ?u32 {
+    fn number(
+        /// The reader.
+        reader: *Reader,
+        /// The base of the digits, such as 16.
+        base: u8,
+        /// The most digits to read.
+        digits_max: usize,
+        /// The largest permitted number.
+        value_max: u32,
+    ) ?u32 {
         var value: u32 = 0;
         var digits_count: usize = 0;
         while (digits_count < digits_max) : (digits_count += 1) {
@@ -267,6 +340,10 @@ const Reader = struct {
     }
 };
 
-fn isSpace(byte: u8) bool {
+/// Whether `byte` divides words: a space, a tab or a newline.
+fn isSpace(
+    /// A byte of the text.
+    byte: u8,
+) bool {
     return byte == ' ' or byte == '\t' or byte == '\n';
 }
