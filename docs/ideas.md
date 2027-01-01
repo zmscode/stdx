@@ -16,15 +16,6 @@
     - [ ] avoid pointers to pointers and function pointers where possible
     - [ ] enforce a memory policy via compile time reflection
 
-### docs
-
-- [ ] refresh the design of the `toolsx docs`
-    - [ ] (?) possibly add in react, tailwind and routers for more functionality and components
-    - [ ] a proper navigation system between different modules
-- [ ] keep documentation as derived from the zig files themselves
-- [ ] add a #tag system or some way of linking similar/related concepts or functionality?
-- [ ] add a command palette component lookup, that maybe uses the #tag system or something else
-
 ### `stdx.config`
 
 - [ ] add functionality to adjust `config.zon` based on:
@@ -161,18 +152,6 @@
     - from: `stdx.math`
     - `stdx.math.exactCast`, and a table in `math.md` for the other two meanings
     - done: 2027-01-01 11:24 +1100, commit `0ef0cda9`
-- [x] phosphor icons
-    - from: `docs`, "refresh the design of the `toolsx docs`"
-    - in `toolsx`
-    - done: 2027-01-01 09:04 +1100, `toolsx` commit `e7fcb63d`
-- [x] more themes
-    - from: `docs`, "refresh the design of the `toolsx docs`"
-    - in `toolsx`
-    - done: 2027-01-01 09:04 +1100, `toolsx` commit `e7fcb63d`
-- [x] a refreshed sidebar
-    - from: `docs`, "refresh the design of the `toolsx docs`"
-    - in `toolsx`, with the new page layout
-    - done: 2027-01-01 09:04 +1100, `toolsx` commit `e7fcb63d`
 - [x] add the ability to add, remove, edit config settings programatically in the codebase
     - from: `stdx.config`
     - `stdx.zon.Document` has `set`, `append` and `remove`

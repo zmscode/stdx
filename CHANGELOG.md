@@ -13,6 +13,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   documents of one line each, and for a small config.
 - `docs/style.md` does not permit `while (true)`, and the loops of `stdx` and
   its examples name what ends them.
+- The ideas for `toolsx docs` moved from `docs/ideas.md` to `toolsx`.
 - `docs/ideas.md` rejects the `Owned` and `Borrowed` types, and the tables of
   the idea documents have aligned columns.
 - A cell of a `Screen` has 32 bytes, not 24.
