@@ -11,6 +11,19 @@ beside it. Use `jj` commands for status, diffs and commits.
 - After each commit, move the `main` bookmark to it, because `jj commit` does
   not move it: `jj bookmark set main -r @-`.
 
+## Workspaces
+
+When you work in a separate `jj workspace`, bring the main checkout up to date
+after you move `main`. Otherwise the owner builds the old code. Run this in the
+main checkout, not in your workspace:
+
+```bash
+jj rebase -r @ -d main
+```
+
+The rebase keeps the changes that are not committed. If it makes a conflict, run
+`jj undo` and tell the owner.
+
 ## Pushing
 
 Push only when the user asks. Push with the script, not with `jj git push`. The

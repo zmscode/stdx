@@ -73,6 +73,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- [AGENTS.md](AGENTS.md) tells an agent to bring the main checkout up to date
+  after work in a separate workspace.
 - `draw.writeHistogram` draws bars that stand on an axis. Set
   `.direction = .across` for the old rows.
 - `graph.View` zooms one level for three turns of the wheel. Set `wheel_notches`
