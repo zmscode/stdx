@@ -54,8 +54,10 @@ pub const ParseError = grammar.Document.ParseError || error{
 
 /// Why a value of an element cannot be read.
 pub const ValueError = Allocator.Error || grammar.DecodeError || error{
-    /// A geometry attribute is not a length.
+    /// A geometry attribute is not a length, or is too large.
     InvalidLength,
+    /// A width, a height or a radius is less than 0.
+    NegativeSize,
     /// A length in `%`, `em` or `ex`, which depends on other values.
     UnsupportedLength,
 };
@@ -282,7 +284,10 @@ fn numbers(
 ) ValueError!T {
     var result: T = undefined;
     inline for (@typeInfo(T).@"struct".field_names) |name| {
-        @field(result, name) = try document.number(arena, index, name) orelse 0;
+        const value = try document.number(arena, index, name) orelse 0;
+        const is_radius = comptime std.mem.startsWith(u8, name, "r");
+        if (is_radius and value < 0) return error.NegativeSize;
+        @field(result, name) = value;
     }
     return result;
 }
@@ -299,7 +304,7 @@ fn rectangle(
     const rx = try document.number(arena, index, "rx");
     const ry = try document.number(arena, index, "ry");
 
-    return .{
+    const result: shapes.Rectangle = .{
         .x = try document.number(arena, index, "x") orelse 0,
         .y = try document.number(arena, index, "y") orelse 0,
         .width = try document.number(arena, index, "width") orelse 0,
@@ -307,6 +312,10 @@ fn rectangle(
         .rx = rx orelse ry orelse 0,
         .ry = ry orelse rx orelse 0,
     };
+    if (result.width < 0 or result.height < 0 or result.rx < 0 or result.ry < 0) {
+        return error.NegativeSize;
+    }
+    return result;
 }
 
 /// Reads one geometry attribute in units of the drawing.
@@ -323,7 +332,11 @@ fn number(
     const text = try document.attribute(arena, index, name) orelse return null;
     const length = try values.Length.parse(text);
 
-    return length.pixels() orelse error.UnsupportedLength;
+    const pixels = length.pixels() orelse return error.UnsupportedLength;
+    // A large number of inches does not fit in pixels.
+    if (!std.math.isFinite(pixels)) return error.InvalidLength;
+
+    return pixels;
 }
 
 /// Gives the `viewBox` of the drawing.

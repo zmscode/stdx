@@ -100,3 +100,32 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 ```
+
+## Write a drawing
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+pub fn main() !void {
+    var buffer: [2048]u8 = undefined;
+    var out: std.Io.Writer = .fixed(&buffer);
+    var open: [8]stdx.grammars.xml.Writer.Open = undefined;
+    var names: [16][]const u8 = undefined;
+    var xml: stdx.grammars.xml.Writer = .init(&out, .{ .open = &open, .attributes = &names }, .{ .indent = 2 });
+    var svg: stdx.grammars.svg.Writer = .init(&xml);
+
+    try svg.begin(.{ .view_box = .{ .width = 100, .height = 50 } });
+    try svg.title("Two shapes");
+    try svg.rect(.{ .x = 1, .y = 1, .width = 8, .height = 4 }, .{ .fill = .none, .stroke = .current_colour });
+
+    var path = try svg.path(.{ .stroke_width = 0.5 });
+    try path.command(.{ .move_to = .{ .x = 0, .y = 0 } });
+    try path.command(.{ .line_to = .{ .x = 10, .y = 5 } });
+    try path.command(.close);
+    try path.end();
+
+    try svg.end();
+    std.debug.print("{s}", .{out.buffered()});
+}
+```

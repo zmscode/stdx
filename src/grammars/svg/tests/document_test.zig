@@ -74,3 +74,15 @@ test "Document refuses another root, and a length that needs more" {
     try testing.expectError(error.InvalidLength, document.shape(gpa, children.next().?));
     try testing.expectError(error.InvalidViewBox, document.viewBox(gpa));
 }
+
+test "Document refuses a negative size and a length that does not fit" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const gpa = arena.allocator();
+    var document: svg.Document = try .parse(gpa,
+        \\<svg><rect width="-1"/><rect rx="-1"/><circle r="-1"/><ellipse ry="-1"/><circle r="1e38in"/></svg>
+    , .{});
+    var children = document.elements(document.root());
+    for (0..4) |_| try testing.expectError(error.NegativeSize, document.shape(gpa, children.next().?));
+    try testing.expectError(error.InvalidLength, document.shape(gpa, children.next().?));
+}

@@ -1,10 +1,12 @@
 # stdx.grammars.svg
 
-SVG files as a tree, and the values that SVG keeps in its attributes.
+SVG files as a tree, an SVG writer, and the values that SVG keeps in its
+attributes.
 
 ## When to use it
 
 - You draw or change the paths, colours and transforms of an SVG file.
+- You make a drawing or a chart as SVG.
 - You have a `d`, `transform`, `viewBox` or `fill` value as text.
 
 To read or write the XML of a file yourself, use `stdx.grammars.xml`.
@@ -17,6 +19,14 @@ To read or write the XML of a file yourself, use `stdx.grammars.xml`.
   `property`, `shape` and `viewBox`.
 - `Shape`, with `Rectangle`, `Circle`, `Ellipse` and `Line`: the geometry of a
   basic shape.
+
+### Writer
+
+- `Writer`: `begin`, `group`, `end`, `rect`, `circle`, `ellipse`, `line`,
+  `polyline`, `polygon`, `path`, `text` and `title`.
+- `Root`: the `viewBox` and the size of the drawing.
+- `Properties`: `id`, `class`, `fill`, `stroke`, `stroke_width`, `opacity`,
+  `transform` and `style`.
 
 ### Path data
 
@@ -54,13 +64,27 @@ To read or write the XML of a file yourself, use `stdx.grammars.xml`.
 
 ## Behaviour
 
+The writer:
+
+- It writes on a `stdx.grammars.xml.Writer`, which sets the indent and the
+  memory. It needs room for 16 attributes.
+- It does not allocate.
+- It escapes text. It checks each value first, and a refused call writes nothing.
+- A number that is not finite is `error.NotFinite`.
+- A negative size or line width is `error.NegativeSize`.
+- The first command of a path is a move, or else it is `error.InvalidPath`.
+- `end` of the `<svg>` element also ends the XML document.
+- For an element that `Writer` has no function for, use the XML writer.
+
+The reader:
+
 - Only `Document` allocates. It points into your input, so keep the input.
 - `Document.property` takes the pair of `style`, and else the attribute. It does
   not take a value from a parent element.
 - `Document.shape` gives numbers in units of the drawing. It changes `mm`, `in`
   and the other fixed units. `%`, `em` and `ex` are `error.UnsupportedLength`.
-- `Document.shape` does not refuse a negative width or radius. SVG does not draw
-  such a shape.
+- `Document.shape` refuses a negative width, height or radius with
+  `error.NegativeSize`.
 - Each value is plain text. Decode an attribute with `stdx.grammars.xml.decode`
   first.
 - A value that has `parse` also has `format`, and reads back what it writes.

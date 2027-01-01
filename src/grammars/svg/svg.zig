@@ -1,4 +1,4 @@
-//! SVG: its files as a tree, and the values of its attributes.
+//! SVG: its files as a tree, a writer, and the values of its attributes.
 //!
 //! The overview of the module is in `docs/svg.md`, beside this file.
 //!
@@ -50,6 +50,8 @@ pub const PathData = path.PathData;
 pub const PathError = path.PathError;
 /// A point. Its `y` goes down.
 pub const Point = path.Point;
+/// The properties that `Writer` puts on an element.
+pub const Properties = @import("Writer.zig").Properties;
 /// The `points` attribute, one point at a time.
 pub const Points = values.Points;
 /// Why a list of points cannot be read on.
@@ -62,6 +64,8 @@ pub const Rect = values.Rect;
 pub const Rectangle = shapes.Rectangle;
 /// A turn round a point.
 pub const Rotate = transform.Rotate;
+/// What `Writer` puts on the `<svg>` element.
+pub const Root = @import("Writer.zig").Root;
 /// A change of size.
 pub const Scale = transform.Scale;
 /// One basic shape of a document.
@@ -84,3 +88,5 @@ pub const Translate = transform.Translate;
 pub const Unit = values.Unit;
 /// The `viewBox` attribute.
 pub const ViewBox = values.ViewBox;
+/// Writes SVG as it goes.
+pub const Writer = @import("Writer.zig");
