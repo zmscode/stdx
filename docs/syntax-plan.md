@@ -13,7 +13,7 @@ Two modules read and write text formats:
   diagnostic. It knows no format.
 - `stdx.grammars` holds one namespace for each format, on top of `stdx.syntax`.
 
-A format uses only the parts that it needs. A person can use `stdx.syntax` to
+Each grammar reads and writes its format. A format uses only the parts that it needs. A person can use `stdx.syntax` to
 write a parser for their own format. The API does not have to match `std`.
 
 The first targets are `csv` and `env`. They move into `stdx.grammars` as soon as
@@ -24,14 +24,17 @@ Mermaid and drawing an image.
 
 ## Decisions
 
-| Subject           | Decision                                                  |
-| ----------------- | --------------------------------------------------------- |
-| Shared parts      | `stdx.syntax`                                             |
-| Formats           | `stdx.grammars`                                           |
-| `csv` and `env`   | Move into `stdx.grammars`. No aliases stay at the old path |
-| `json` and `zon`  | Do not change. Each one is the parallel of a part of `std` |
-| Parser style      | Recursive descent. No parser combinators                  |
-| Memory            | Pull readers do not allocate. Trees do                    |
+| Subject          | Decision                                                          |
+| ---------------- | ----------------------------------------------------------------- |
+| Shared parts     | `stdx.syntax`                                                     |
+| Formats          | `stdx.grammars`                                                   |
+| `csv` and `env`  | Move into `stdx.grammars`. No aliases stay at the old path        |
+| `json` and `zon` | Do not change. Each one is the parallel of a part of `std`        |
+| Direction        | Each grammar reads and writes                                     |
+| Parser style     | Recursive descent. No parser combinators                          |
+| Memory           | Pull readers and writers do not allocate. Trees do                |
+| Test grammar     | INI tests `Lexer` and `Parser`                                    |
+| Overviews        | One `.md` file for each grammar. `toolsx docs` changes to show it |
 
 Zig has no closures, and the errors of parser combinators are hard to read.
 
@@ -50,15 +53,17 @@ src/syntax/
   lexer.zig         Lexer, Rule, TokenList
   parser.zig        Parser
   tree.zig          Tree
+  escape.zig        Escape, writeEscaped
   tests/
 src/grammars/
   grammars.zig      root
   grammars.md       overview
   csv/              csv.zig, Reader.zig, records.zig, Writer.zig, csv.md, tests/
   env/              env.zig, entries.zig, env.md, tests/
-  ini/              later
-  xml/              xml.zig, Reader.zig, Document.zig, xml.md, tests/
-  svg/              svg.zig, path.zig, transform.zig, paint.zig, Document.zig, svg.md, tests/
+  ini/              ini.zig, ini.md, tests/
+  xml/              xml.zig, Reader.zig, Writer.zig, Document.zig, xml.md, tests/
+  svg/              svg.zig, path.zig, transform.zig, paint.zig, Document.zig, Writer.zig,
+                    svg.md, tests/
 ```
 
 `stdx.syntax` imports only `std` and `stdx.simd`. `stdx.grammars` can also import
@@ -91,16 +96,16 @@ parameter. A test checks that a secret value is not in the diagnostic.
 
 A `Cursor` reads a slice: `text` and `index`.
 
-| Function    | Gives                                             |
-| ----------- | ------------------------------------------------- |
-| `peek`      | The next byte, or `null`                          |
-| `peekAt`    | A byte ahead, or `null`                           |
-| `next`      | The next byte, and moves                          |
-| `eat`       | `true` if the next byte matches, and moves        |
-| `eatText`   | The same, for a `comptime` text                   |
-| `takeWhile` | The run of bytes that are in a `ByteSet`          |
-| `takeUntil` | The run of bytes before the first byte of a set   |
-| `place`     | The `Place` of `index`                            |
+| Function    | Gives                                           |
+| ----------- | ----------------------------------------------- |
+| `peek`      | The next byte, or `null`                        |
+| `peekAt`    | A byte ahead, or `null`                         |
+| `next`      | The next byte, and moves                        |
+| `eat`       | `true` if the next byte matches, and moves      |
+| `eatText`   | The same, for a `comptime` text                 |
+| `takeWhile` | The run of bytes that are in a `ByteSet`        |
+| `takeUntil` | The run of bytes before the first byte of a set |
+| `place`     | The `Place` of `index`                          |
 
 `place` counts the lines only when you call it, which is usually after an error.
 Thus the usual path pays nothing for line numbers.
@@ -199,6 +204,32 @@ sibling, jump to the `end` of the child. The tree needs no lists of pointers.
 
 Nodes point into the source text, so the text must stay as long as the tree.
 
+### Writing
+
+Most of the work of a writer belongs to its format. The shared part is escaping:
+
+```zig
+pub const Escape = struct { byte: u8, text: []const u8 };
+
+/// Writes `text`, with each byte of `escapes` replaced by its text.
+pub fn writeEscaped(
+    out: *std.Io.Writer,
+    text: []const u8,
+    comptime escapes: []const Escape,
+) std.Io.Writer.Error!void
+```
+
+It writes the runs between the special bytes in one call each.
+
+### Rules for each writer
+
+- It writes to a `*std.Io.Writer`, and does not allocate.
+- The caller gives plain text. The writer escapes it.
+- It never writes what its reader refuses. It returns an error.
+- It checks the input of a call before it writes, so a failed call leaves no part
+  of a row or a name.
+- A fuzz test writes a value, reads it and compares the two.
+
 ## `stdx.grammars.csv`
 
 ### Public API
@@ -210,15 +241,19 @@ Nodes point into the source text, so the text must stay as long as the tree.
 - `error.MissingColumn` and `error.DuplicateColumn` put the field name in
   `diagnostic.name`. This fixes a known bug.
 
+### Writer
+
+The writer keeps its functions. It uses `writeEscaped` for the quotes.
+
 ### Reader
 
 The reader now takes one byte at a time. The new reader takes a run at a time with
 `takeRun`:
 
-| Place in a field | Stops                          |
-| ---------------- | ------------------------------ |
-| Plain            | Delimiter, `\n`, `\r` and `"`    |
-| Between quotes   | `"` and `\n`, to count lines   |
+| Place in a field | Stops                         |
+| ---------------- | ----------------------------- |
+| Plain            | Delimiter, `\n`, `\r` and `"` |
+| Between quotes   | `"` and `\n`, to count lines  |
 
 The behaviour must stay the same:
 
@@ -237,16 +272,34 @@ The behaviour must stay the same:
   `place.line`, and a syntax error gets a column.
 - `load` and `read` also read the environment of the process. They move with the
   rest of the module.
+- A new function, `write`, writes a struct as a `.env` file. It adds quotes when a
+  value needs them. A `null` field gives no line. An empty optional text reads
+  back as `null`.
 - The rules of the file do not change. This includes the `#` at the start of a
   value, which is in the list of bugs.
 
 ## `stdx.grammars.ini`
 
 CSV, `env`, XML and SVG do not need `Lexer` or `Parser`: each one is simpler or
-faster on a `Cursor`. A grammar must test those two parts, and INI is small.
+faster on a `Cursor`. INI is the grammar that tests those two parts. Its lexer has
+three modes: the start of a line, after a key, and a value.
 
-INI has no standard. Read `[section]`, `key = value` and comments that start with
-`;` or `#`, into a struct.
+INI has no standard. These are the rules of this reader:
+
+- UTF-8, with or without a byte order mark.
+- `[section]` starts a section. `key = value` sets a key.
+- A line that starts with `;` or `#` is a comment. No comment follows a value, so
+  `#ff8800` is a value.
+- A value loses the blanks at its ends. Double quotes keep them, and permit
+  `\"`, `\\`, `\n`, `\r` and `\t`.
+- A key or a section that is in the text two times is an error.
+
+`parse` reads into a struct. A field with a struct type is a section, but a type
+with a `parse` function is a value. The other fields are keys, which
+`stdx.fmt.parseValue` reads. Keys before the first section set the fields of the
+top struct. An unknown key is an error, unless the caller permits it.
+
+`write` writes a struct in the same form. It does not keep comments.
 
 ## `stdx.grammars.xml`
 
@@ -285,12 +338,42 @@ The reader refuses them.
 second `MultiArrayList`, in the order of their elements. The caller sets the
 largest number of nodes.
 
-A writer for XML is not in the first version.
+### Writer
+
+The writer streams. The caller gives the memory for the names of the open elements
+and of the attributes of one element. Each name must stay until its element ends.
+
+```zig
+var writer: stdx.grammars.xml.Writer = .init(out, .{ .open = &open, .attributes = &names }, .{});
+try writer.start("svg");
+try writer.attribute("viewBox", "0 0 10 10");
+try writer.start("title");
+try writer.text("a < b");
+try writer.end();
+try writer.end();
+try writer.finish();
+```
+
+- It also writes comments, CDATA and the XML declaration.
+- `attributeBegin`, `attributeValue` and `attributeEnd` write one long value in
+  parts, with no buffer.
+- Errors: `InvalidName`, `InvalidCharacter`, `InvalidComment`,
+  `DuplicateAttribute`, `LateAttribute`, `Unbalanced`, `TooDeep`,
+  `TooManyAttributes` and `WriteFailed`.
+- `indent` is 0 unless the caller sets it, which adds no line breaks. An element
+  with text gets no indent, because the spaces would change its text.
+
+`Document.write` writes a parsed tree. It keeps elements, attributes, text and
+comments. It does not keep the spaces inside tags or the type of the quotes. An
+edit of a parsed tree is not in the first version.
 
 ## `stdx.grammars.svg`
 
 SVG is XML with its own small languages in the attributes. Most of the work is in
 those languages.
+
+Each value type has `parse` and `format`, so the reader and the writer share one
+set of types: `Command`, `Transform`, `ViewBox`, `Length` and `Paint`.
 
 ### Path data
 
@@ -309,14 +392,14 @@ its own numbers.
 
 ### Other values
 
-| Value       | Type                                                                                      |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| Points      | `stdx.math.Geometry(f32, .{})`. Its `y` goes down, as in SVG                              |
+| Value       | Type                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| Points      | `stdx.math.Geometry(f32, .{})`. Its `y` goes down, as in SVG                                |
 | `transform` | A `stdx.math.Matrix`. Functions: `matrix`, `translate`, `scale`, `rotate`, `skewX`, `skewY` |
-| `viewBox`   | A rectangle. Refuse a negative size before `Rect.init`, which asserts                     |
-| Length      | A number and a unit: none, `px`, `pt`, `pc`, `mm`, `cm`, `in`, `em`, `ex`, `%`          |
-| Paint       | `none`, `currentColor`, a colour, or `url(#name)`                                         |
-| `style`     | `name: value` pairs. A pair wins over the attribute with the same name                    |
+| `viewBox`   | A rectangle. Refuse a negative size before `Rect.init`, which asserts                       |
+| Length      | A number and a unit: none, `px`, `pt`, `pc`, `mm`, `cm`, `in`, `em`, `ex`, `%`              |
+| Paint       | `none`, `currentColor`, a colour, or `url(#name)`                                           |
+| `style`     | `name: value` pairs. A pair wins over the attribute with the same name                      |
 
 `stdx.colour` reads only `#` and hexadecimal digits. SVG adds `rgb()`, `hsl()` and
 the colour names.
@@ -329,14 +412,33 @@ An element is a tag of an enum: `svg`, `g`, `defs`, `use`, `path`, `rect`, `circ
 Later: inheritance of styles, and gradients. Not planned: CSS selectors in
 `<style>`.
 
+### Writer
+
+`svg.Writer` is a layer on `xml.Writer`, with a function for each shape:
+
+```zig
+var svg: stdx.grammars.svg.Writer = .init(&xml);
+try svg.begin(.{ .view_box = .{ .x = 0, .y = 0, .width = 100, .height = 50 } });
+try svg.rect(.{ .x = 1, .y = 1, .width = 8, .height = 4 }, .{ .fill = .none });
+var path = try svg.path(.{});
+try path.command(.{ .move_to = .{ .x = 0, .y = 0 } });
+try path.command(.{ .line_to = .{ .x = 10, .y = 5 } });
+try path.end();
+try svg.end();
+```
+
+- A number that is not finite is `error.NotFinite`.
+- Path data has a space between the numbers, which each reader reads correctly.
+- An element with no function here goes through `xml.Writer`.
+
 ## `MultiArrayList`
 
-| Use             | Where                | Fields                                |
-| --------------- | -------------------- | ------------------------------------- |
-| Token list      | `syntax.TokenList`   | `kind`, `start`                       |
-| Document tree   | `syntax.Tree`        | `kind`, `start`, `len`, `parent`, `end` |
-| XML attributes  | `xml.Document`       | `owner`, `name`, `value`                |
-| Columns of CSV  | `csv.Reader.columns` | The fields of your struct             |
+| Use            | Where                | Fields                                  |
+| -------------- | -------------------- | --------------------------------------- |
+| Token list     | `syntax.TokenList`   | `kind`, `start`                         |
+| Document tree  | `syntax.Tree`        | `kind`, `start`, `len`, `parent`, `end` |
+| XML attributes | `xml.Document`       | `owner`, `name`, `value`                |
+| Columns of CSV | `csv.Reader.columns` | The fields of your struct               |
 
 `columns` reads a whole table, so that you can sum or search one column:
 
@@ -347,6 +449,7 @@ for (table.items(.price)) |price| total += price;
 ```
 
 The list is in `gpa`, and a copy of each text field is in `arena`.
+`csv.Writer.writeColumns` writes such a list back.
 
 The pull readers do not use `MultiArrayList`: they keep one row or one token.
 
@@ -361,6 +464,18 @@ The pull readers do not use `MultiArrayList`: they keep one row or one token.
   reader give the same rows and the same errors. Remove the old reader after.
 - Test `takeRun` with a 1 byte buffer, and with a refill at each offset.
 - Run the tests in Debug, ReleaseSafe and ReleaseFast.
+
+## Overviews
+
+Each grammar keeps its overview beside its root file, such as `csv/csv.md`.
+`toolsx docs` now shows an overview only for a module directly in `stdx`. The
+change in `toolsx`:
+
+- The server accepts `/overview/grammars/csv.md`, and reads
+  `grammars/csv/csv.md`. Each part of the path can hold only letters, digits and
+  `_`, so a request cannot leave the source directory.
+- The web pages ask for the overview of a nested module.
+- Build `app.js` again.
 
 ## Speed
 
@@ -377,74 +492,70 @@ Each step is one commit, with its changelog entry. A step is done when
 ### Phase 1: the parts that `csv` and `env` need
 
 - [ ] 1. Add `stdx.syntax` with `Diagnostic`, `Place`, `Cursor` and `ByteSet`.
-- [ ] 2. Add `findAnyOf` and `takeRun`.
-- [ ] 3. Add `csv-speed`, and record the numbers.
+- [ ] 2. Add `findAnyOf`, `takeRun` and `writeEscaped`.
+- [ ] 3. Add `csv-speed`, and record the numbers of the reader and the writer.
 
 ### Phase 2: move `csv` and `env`
 
 A move and a change are in different commits, so that the review is easy.
 
-- [ ] 4. Add `stdx.grammars`. Move `csv` with no change of code. Change
+- [ ] 4. In `toolsx`, show the overview of a nested module.
+- [ ] 5. Add `stdx.grammars`. Move `csv` with no change of code. Change
       `src/stdx.zig`, `README.md` and the doc comments that name `stdx.csv`.
-- [ ] 5. Write the new `csv.Reader` on `stdx.syntax`. The differential test passes,
-      and the speed gate passes.
-- [ ] 6. Move `env` with no change of code.
-- [ ] 7. Write the new `env.Entries` on `stdx.syntax`. The differential test passes.
-- [ ] 8. Fix the other bugs of `csv` in `docs/ideas.md`, one commit each.
+- [ ] 6. Write the new `csv.Reader` on `stdx.syntax`, and use `writeEscaped` in
+      `csv.Writer`. The differential test and the speed gate pass.
+- [ ] 7. Move `env` with no change of code.
+- [ ] 8. Write the new `env.Entries` on `stdx.syntax`. The differential test passes.
+- [ ] 9. Add `env.write`.
+- [ ] 10. Fix the other bugs of `csv` in `docs/ideas.md`, one commit each.
 
 ### Phase 3: lexer and parser
 
-- [ ] 9. Add `Lexer` and `TokenList`.
-- [ ] 10. Add `Parser`.
-- [ ] 11. Add `grammars.ini`.
+- [ ] 11. Add `Lexer` and `TokenList`.
+- [ ] 12. Add `Parser`.
+- [ ] 13. Add `grammars.ini`, which reads and writes.
 
 ### Phase 4: XML
 
-- [ ] 12. Add `Tree`.
-- [ ] 13. Add `xml.Reader`.
-- [ ] 14. Add `xml.Document`.
+- [ ] 14. Add `Tree`.
+- [ ] 15. Add `xml.Reader`.
+- [ ] 16. Add `xml.Writer`.
+- [ ] 17. Add `xml.Document`, with `write`.
 
 ### Phase 5: SVG
 
-- [ ] 15. Add `PathData`, `transform`, lengths and paint.
-- [ ] 16. Add `svg.Document`.
+- [ ] 18. Add the value types with `parse` and `format`, and `PathData`.
+- [ ] 19. Add `svg.Document`.
+- [ ] 20. Add `svg.Writer`.
 
 ### Phase 6
 
-- [ ] 17. Add `csv.Reader.columns`.
+- [ ] 21. Add `csv.Reader.columns` and `csv.Writer.writeColumns`.
 
-The API of `stdx.syntax` is not stable until step 14 is complete. CSV, INI and XML
+The API of `stdx.syntax` is not stable until step 17 is complete. CSV, INI and XML
 are very different, so the three of them test it.
 
 ## Risks
 
-| Risk                                      | What to do                                   |
-| ----------------------------------------- | -------------------------------------------- |
-| The shared parts make `csv` slower        | The speed gate of step 5                     |
-| The new reader reads a text differently   | The differential tests                       |
-| The core fits only the first formats      | Keep it unstable until XML works             |
-| `toolsx docs` does not show `csv.md`      | Refer to the first question below            |
-| The scope grows                           | Add a grammar only when a program needs it   |
+| Risk                                    | What to do                                 |
+| --------------------------------------- | ------------------------------------------ |
+| The shared parts make `csv` slower      | The speed gate of step 6                   |
+| The new reader reads a text differently | The differential tests                     |
+| The core fits only the first formats    | Keep it unstable until XML works           |
+| `toolsx docs` does not show `csv.md`    | Step 4 comes before the move               |
+| The scope grows                         | Add a grammar only when a program needs it |
 
 ## Sources
 
-| Source                                                                                   | Idea to take                                |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------- |
-| [lexy](https://github.com/foonathan/lexy) (BSL-1.0)                                      | Explicit lookahead and good errors          |
-| [parser-toolkit](https://github.com/ikskuh/parser-toolkit) (MIT)                         | A tokenizer apart from the parser core      |
-| [re2c](https://github.com/skvadrik/re2c) (check its licence)                             | Rules become direct branches, at `comptime`  |
-| [participle](https://github.com/alecthomas/participle) (MIT)                             | A grammar on the fields of a struct, later  |
-| [nom](https://github.com/rust-bakery/nom) (MIT)                                          | Small parts that work on slices             |
-| [XML 1.0](https://www.w3.org/TR/xml/)                                                    | The rules of XML                            |
-| [SVG path data](https://www.w3.org/TR/SVG11/paths.html#PathData)                         | The grammar of the `d` attribute             |
+| Source                                                           | Idea to take                                |
+| ---------------------------------------------------------------- | ------------------------------------------- |
+| [lexy](https://github.com/foonathan/lexy) (BSL-1.0)              | Explicit lookahead and good errors          |
+| [parser-toolkit](https://github.com/ikskuh/parser-toolkit) (MIT) | A tokenizer apart from the parser core      |
+| [re2c](https://github.com/skvadrik/re2c) (check its licence)     | Rules become direct branches, at `comptime` |
+| [participle](https://github.com/alecthomas/participle) (MIT)     | A grammar on the fields of a struct, later  |
+| [nom](https://github.com/rust-bakery/nom) (MIT)                  | Small parts that work on slices             |
+| [XML 1.0](https://www.w3.org/TR/xml/)                            | The rules of XML                            |
+| [SVG path data](https://www.w3.org/TR/SVG11/paths.html#PathData) | The grammar of the `d` attribute            |
 
 Take ideas, and write new code. If you copy code or a table, check its licence
 first and record it in [THIRD_PARTY.md](../THIRD_PARTY.md).
-
-## Questions for the review
-
-1. `toolsx docs` shows an overview only for a top-level module. It shows
-   `grammars.md`, and it does not show `csv.md` or `env.md`. Change `toolsx`, or
-   put the overview of each grammar in `grammars.md`?
-2. SVG: do you only read files, or do you also write them?
-3. Is INI a good grammar to test `Lexer` and `Parser`?
