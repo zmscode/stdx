@@ -28,19 +28,19 @@ const Job = struct {
     io: Io,
     gpa: std.mem.Allocator,
     argv: []const []const u8,
-    /// The environment of the command, which asks it for no colour.
+    /// The environment of the command, which asks it for colour.
     environ: *const std.process.Environ.Map,
     session: *Terminal.Session,
     buffer: [64]Message = undefined,
     queue: Io.Queue(Message) = undefined,
     task: ?Io.Future(Io.Cancelable!void) = null,
-    log: std.ArrayList(u8) = .empty,
+    log: Terminal.StyledText = .{},
     /// How the last run ended, or `null` while it runs.
     end: ?Message = null,
 
     fn start(job: *Job) !void {
         job.stop();
-        job.log.clearRetainingCapacity();
+        job.log.clear();
         job.end = null;
         job.queue = .init(&job.buffer);
         job.task = try job.io.concurrent(work, .{job});
@@ -103,10 +103,9 @@ const Job = struct {
     }
 
     fn append(job: *Job, bytes: []const u8) !void {
-        try job.log.appendSlice(job.gpa, bytes);
-        if (job.log.items.len <= log_max) return;
-        const extra = job.log.items.len - log_max / 2;
-        job.log.replaceRangeAssumeCapacity(0, extra, "");
+        try job.log.appendAnsi(job.gpa, bytes);
+        const len = job.log.text().len;
+        if (len > log_max) job.log.removeStart(len - log_max / 2);
     }
 };
 
@@ -129,10 +128,10 @@ pub fn main(init: std.process.Init) !void {
     };
     defer session.stop();
 
-    // The view shows plain text, so colour codes would be in the way.
+    // A program turns its colours off when its output is captured, unless asked.
     var environ = try init.environ_map.clone(arena);
-    _ = environ.swapRemove("CLICOLOR_FORCE");
-    try environ.put("NO_COLOR", "1");
+    _ = environ.swapRemove("NO_COLOR");
+    try environ.put("CLICOLOR_FORCE", "1");
     var job: Job = .{
         .io = init.io,
         .gpa = init.gpa,
@@ -150,9 +149,10 @@ fn show(job: *Job, command: []const u8) !void {
     const session = job.session;
     var view: Terminal.TextView = .{ .follow = true };
     var theme: Terminal.Theme = .dark;
+    var look: Look = .{};
     var frame: usize = 0;
     while (true) : (frame +%= 1) {
-        try draw(job, command, &view, theme, frame);
+        try draw(job, command, &view, theme, look, frame);
         // The spinner moves only while the command runs.
         const limit: ?Io.Duration = if (job.end == null) .fromMilliseconds(100) else null;
         const event = try session.next(limit) orelse continue;
@@ -162,7 +162,13 @@ fn show(job: *Job, command: []const u8) !void {
             .key => |key| {
                 if (key.is(.char('q')) or key.is(.ctrl('c'))) return;
                 if (key.is(.char('c'))) job.stop();
+                if (key.is(.char('w'))) look.wrap = !look.wrap;
+                if (key.is(.char('e'))) {
+                    look.error_line = lineOf(job.log.text(), "error:");
+                    if (look.error_line) |line| view.show(line);
+                }
                 if (key.is(.char('r'))) {
+                    look.error_line = null;
                     view = .{ .follow = true };
                     try job.start();
                 }
@@ -174,7 +180,28 @@ fn show(job: *Job, command: []const u8) !void {
     }
 }
 
-fn draw(job: *Job, command: []const u8, view: *Terminal.TextView, theme: Terminal.Theme, frame: usize) !void {
+/// How the user looks at the output.
+const Look = struct {
+    wrap: bool = true,
+    /// The line with the first error, after `e`.
+    error_line: ?usize = null,
+};
+
+/// The number of the first line with `needle`, from 1.
+fn lineOf(text: []const u8, needle: []const u8) ?usize {
+    const at = std.mem.find(u8, text, needle) orelse return null;
+
+    return std.mem.countScalar(u8, text[0..at], '\n') + 1;
+}
+
+fn draw(
+    job: *Job,
+    command: []const u8,
+    view: *Terminal.TextView,
+    theme: Terminal.Theme,
+    look: Look,
+    frame: usize,
+) !void {
     const area = try job.session.frame();
     const header, const body, const footer = area.splitRows(.{ .{ .fixed = 1 }, .fill, .{ .fixed = 1 } });
     var buffer: [128]u8 = undefined;
@@ -185,8 +212,15 @@ fn draw(job: *Job, command: []const u8, view: *Terminal.TextView, theme: Termina
     try theme.box(body, "Output", true);
     // A command can succeed and print nothing, so say what happened.
     const empty = if (job.end == null) "No output yet." else "The command printed nothing.";
-    view.draw(body.inset(1), if (job.log.items.len > 0) job.log.items else empty, theme.textView());
-    footer.print("r run again   c cancel   arrows and wheel scroll   q quit", theme.muted);
+    const has_output = job.log.text().len > 0;
+    var shown = theme.textView();
+    shown.wrap = look.wrap;
+    shown.line_numbers = theme.muted;
+    if (has_output) shown.spans = job.log.spans.items;
+    const mark: Terminal.Style = .{ .bold = true, .background = .{ .basic = .red }, .foreground = .{ .basic = .white } };
+    if (look.error_line) |line| shown.mark = .{ .line = line, .style = mark };
+    view.draw(body.inset(1), if (has_output) job.log.text() else empty, shown);
+    footer.print("r run again   c cancel   e first error   w wrap   q quit", theme.muted);
     try job.session.render();
 }
 

@@ -242,6 +242,71 @@ test "a terminal gets the nearest colour that it shows" {
     }
 }
 
+test "colour codes of a program become styles, also when a code is cut in two" {
+    var styled: terminal.StyledText = .{};
+    defer styled.deinit(testing.allocator);
+    try styled.appendAnsi(testing.allocator, "a\x1b[1;3");
+    try styled.appendAnsi(testing.allocator, "1mred\x1b[0m b\r\n\x1b]8;;http://x\x1b\\c\x1b(0mq\x1b(Bm");
+    try testing.expectEqualStrings("ared b\nc└─m", styled.text());
+    try testing.expectEqual(1, styled.spans.items.len);
+    const span = styled.spans.items[0];
+    try testing.expectEqualStrings("red", styled.text()[span.start..span.end]);
+    try testing.expect(span.style.bold);
+    try testing.expectEqualDeep(terminal.Colour{ .basic = .red }, span.style.foreground);
+
+    try styled.appendAnsi(testing.allocator, "\x1b[38;5;208mx\x1b[48;2;1;2;3my");
+    const last = styled.spans.items[styled.spans.items.len - 1];
+    try testing.expectEqualDeep(terminal.Colour{ .indexed = 208 }, last.style.foreground);
+    try testing.expectEqualDeep(terminal.Colour{ .rgb = .{ .r = 1, .g = 2, .b = 3 } }, last.style.background);
+
+    styled.removeStart(2);
+    try testing.expectEqualStrings("ed", styled.text()[styled.spans.items[0].start..styled.spans.items[0].end]);
+}
+
+test "a text view with no wrap has line numbers, a mark and a sideways scroll" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 3, .columns = 10 });
+    defer screen.deinit(testing.allocator);
+    var view: terminal.TextView = .{};
+    const text = "one\ntwo two two two\nthree\nfour\nfive\nsix\nseven";
+    const options: terminal.TextView.DrawOptions = .{
+        .wrap = false,
+        .scrollbar = null,
+        .line_numbers = .{},
+        .mark = .{ .line = 2, .style = .{ .bold = true } },
+    };
+    view.draw(screen.area(), text, options);
+    try expectText(&screen, "1 one\n2 two two\n3 three\n");
+
+    try testing.expect(view.handle(.{ .key = .{ .code = .right } }));
+    screen.clear();
+    view.draw(screen.area(), text, options);
+    // 15 cells in a view of 8 move by 7 at most.
+    try expectText(&screen, "1\n2  two two\n3\n");
+
+    view.show(6);
+    screen.clear();
+    view.draw(screen.area(), text, options);
+    try expectText(&screen, "5 five\n6 six\n7 seven\n");
+}
+
+test "a wrapped text view numbers each line of the text one time, far into a long text" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 2, .columns = 8 });
+    defer screen.deinit(testing.allocator);
+    var view: terminal.TextView = .{};
+    // More lines than the view keeps starts for, and each wraps to two.
+    var text: [600 * 8]u8 = undefined;
+    for (0..600) |line| @memcpy(text[line * 8 ..][0..8], "aaa bbb\n");
+    const options: terminal.TextView.DrawOptions = .{ .scrollbar = null, .line_numbers = .{} };
+
+    view.show(500);
+    view.draw(screen.area(), &text, options);
+    try expectText(&screen, "500 aaa\n    bbb\n");
+    view.offset = 7;
+    screen.clear();
+    view.draw(screen.area(), &text, options);
+    try expectText(&screen, "    bbb\n  5 aaa\n");
+}
+
 test "fuzz a text view with any text" {
     try testing.fuzz({}, fuzzView, .{});
 }
@@ -251,8 +316,18 @@ fn fuzzView(_: void, smith: *testing.Smith) !void {
     defer screen.deinit(testing.allocator);
     var buffer: [128]u8 = undefined;
     const text = buffer[0..smith.slice(&buffer)];
-    var view: terminal.TextView = .{ .offset = smith.value(u8) };
-    view.draw(screen.area(), text, .{});
+    var styled: terminal.StyledText = .{};
+    defer styled.deinit(testing.allocator);
+    try styled.appendAnsi(testing.allocator, text);
+    var view: terminal.TextView = .{ .offset = smith.value(u8), .column = smith.value(u8) };
+    view.show(smith.value(u8));
+    view.draw(screen.area(), styled.text(), .{
+        .spans = styled.spans.items,
+        .wrap = smith.value(bool),
+        .line_numbers = .{},
+        .mark = .{ .line = smith.value(u8), .style = .{ .bold = true } },
+    });
     try testing.expect(view.offset <= view.total);
-    try testing.expect(view.total <= text.len);
+    // A line drawing character is longer than its letter.
+    try testing.expect(view.total <= styled.text().len);
 }

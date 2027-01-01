@@ -12,10 +12,14 @@ const std = @import("std");
 const terminal_module = @import("../terminal.zig");
 const input_parser = @import("../input/input_parser.zig");
 const scrollbar = @import("../draw/scrollbar.zig");
+const glyph_module = @import("../screen/glyph.zig");
 const Region = @import("../screen/Region.zig");
 const Lines = @import("../screen/wrap.zig").Lines;
+const StyledText = @import("../screen/StyledText.zig");
+const drawText = @import("../screen/line.zig").drawText;
 
 const TextView = @This();
+const Style = terminal_module.Style;
 
 /// The first line of the view. A line is a line of the screen, after the wrap.
 offset: usize = 0,
@@ -35,22 +39,53 @@ dragging: bool = false,
 wheel_lines: u8 = 1,
 /// The half rows from the top of the thumb to the place that the user holds.
 grip: usize = 0,
+/// The cells that the view is moved to the right, when it does not wrap.
+column: usize = 0,
+/// The line that `show` asked for. The next `draw` moves to it.
+wanted: ?usize = null,
+/// `false` when the last `draw` did not wrap.
+is_wrapped: bool = true,
+/// The cells of the longest line, and of the view, when it does not wrap.
+longest: usize = 0,
+width: usize = 0,
 /// The text and the widths that `starts` is for.
 key: ?Key = null,
 /// Where each `stride`th line starts in the text, so that a draw does not read
 /// all of the text before the view.
 starts: [starts_max]usize = undefined,
+/// The number of the line of the text at each start, from 0.
+numbers: [starts_max]usize = undefined,
 starts_len: usize = 0,
 stride: usize = 1,
 
 const starts_max = 128;
+/// The cells of one press of Left or Right.
+const columns_step = 8;
 
-const Key = struct { hash: u64, len: usize, width: u16, tab_width: u8 };
+const Key = struct { hash: u64, len: usize, width: usize, tab_width: u8 };
+
+/// A line of the text that stands out.
+pub const Mark = struct {
+    /// The number of the line, from 1.
+    line: usize,
+    /// Goes over the styles of the line.
+    style: Style,
+};
 
 /// The settings of `draw`.
 pub const DrawOptions = struct {
     /// The style of the text.
-    style: terminal_module.Style = .{},
+    style: Style = .{},
+    /// Styles for parts of the text, in the order of the text, such as those of a
+    /// `StyledText`.
+    spans: []const StyledText.Span = &.{},
+    /// Cuts long lines at words. With `false`, Left and Right move the view
+    /// sideways, as for source code.
+    wrap: bool = true,
+    /// Shows the number of each line, in this style.
+    line_numbers: ?Style = null,
+    /// A line that stands out. `show` moves the view to a line.
+    mark: ?Mark = null,
     /// The cells between two tab stops. 0 shows a tab as one space.
     tab_width: u8 = 4,
     /// Shows a bar at the right side when the text does not fit.
@@ -73,27 +108,62 @@ pub fn draw(
     /// The style, the tabs and the bar.
     options: DrawOptions,
 ) void {
+    const gutter = gutterWidth(area, text, options);
+    const body = area.sub(.{ .column = gutter }, .{ .rows = area.rows, .columns = area.columns - gutter });
     // The bar takes a column only when the text is taller than the view.
-    const has_bar = options.scrollbar != null and area.columns > 1 and
-        isTaller(text, area, options.tab_width);
-    const width = area.columns - @intFromBool(has_bar);
-    view.index(text, width, options.tab_width);
+    const has_bar = options.scrollbar != null and body.columns > 1 and isTaller(text, body, options);
+    const columns = body.columns - @intFromBool(has_bar);
+    view.is_wrapped = options.wrap;
+    view.width = columns;
+    view.index(text, if (options.wrap) columns else std.math.maxInt(usize), options.tab_width);
     view.page = area.rows;
     const end = view.total -| view.page;
     view.offset = if (view.follow) end else @min(view.offset, end);
+    view.column = if (options.wrap) 0 else @min(view.column, view.longest -| columns);
+    view.reveal(text);
     view.bounds = area.rect();
     view.bar = null;
 
-    view.drawLines(area, text, width, options);
+    view.drawLines(area, text, gutter, columns, options);
     if (has_bar) {
-        const bar = area.sub(.{ .column = width }, .{ .rows = area.rows, .columns = 1 });
+        const bar = body.sub(.{ .column = columns }, .{ .rows = area.rows, .columns = 1 });
         view.bar = bar.rect();
         scrollbar.writeScrollbar(bar, view.scroll(), options.scrollbar.?);
     }
 }
 
-fn isTaller(text: []const u8, area: Region, tab_width: u8) bool {
-    var lines: Lines = .{ .text = text, .width = area.columns, .tab_width = tab_width };
+/// Moves the view to a line of the text at the next `draw`, with some lines
+/// above it in sight.
+///
+/// ```zig
+/// view.show(finding.line);
+/// ```
+pub fn show(
+    /// The view.
+    view: *TextView,
+    /// The number of the line, from 1.
+    line: usize,
+) void {
+    view.wanted = line;
+    view.follow = false;
+}
+
+/// The cells for the line numbers and the space after them.
+fn gutterWidth(area: Region, text: []const u8, options: DrawOptions) u16 {
+    if (options.line_numbers == null) return 0;
+    var rest = std.mem.countScalar(u8, text, '\n') + 1;
+    var digits: u16 = 1;
+    while (rest >= 10) : (rest /= 10) digits += 1;
+
+    return @min(digits + 1, area.columns);
+}
+
+fn isTaller(text: []const u8, area: Region, options: DrawOptions) bool {
+    var lines: Lines = .{
+        .text = text,
+        .width = if (options.wrap) area.columns else std.math.maxInt(usize),
+        .tab_width = options.tab_width,
+    };
     for (0..area.rows) |_| {
         if (lines.next() == null) return false;
     }
@@ -102,7 +172,7 @@ fn isTaller(text: []const u8, area: Region, tab_width: u8) bool {
 }
 
 /// Counts the lines, and keeps where some of them start.
-fn index(view: *TextView, text: []const u8, width: u16, tab_width: u8) void {
+fn index(view: *TextView, text: []const u8, width: usize, tab_width: u8) void {
     const key: Key = .{ .hash = std.hash.Wyhash.hash(0, text), .len = text.len, .width = width, .tab_width = tab_width };
     if (view.key) |old| {
         if (std.meta.eql(old, key)) return;
@@ -111,48 +181,138 @@ fn index(view: *TextView, text: []const u8, width: u16, tab_width: u8) void {
     view.total = 0;
     view.stride = 1;
     view.starts_len = 0;
+    view.longest = 0;
     var lines: Lines = .{ .text = text, .width = width, .tab_width = tab_width };
     var start: usize = 0;
-    while (lines.next()) |_| : (view.total += 1) {
-        if (view.total % view.stride == 0) view.keep(start);
+    var number: usize = 0;
+    while (lines.next()) |line| : (view.total += 1) {
+        if (view.total > 0 and text[start - 1] == '\n') number += 1;
+        if (view.total % view.stride == 0) view.keep(start, number);
+        // Only a view that does not wrap has a use for the longest line.
+        if (width == std.math.maxInt(usize)) view.longest = @max(view.longest, cellsOf(line, tab_width));
         start = text.len - lines.text.len;
     }
 }
 
+fn cellsOf(line: []const u8, tab_width: u8) usize {
+    var cells: usize = 0;
+    var parts = std.mem.splitScalar(u8, line, '\t');
+    while (parts.next()) |part| {
+        cells += glyph_module.textWidth(part);
+        if (parts.index == null) break;
+        cells += if (tab_width == 0) 1 else tab_width - cells % tab_width;
+    }
+
+    return cells;
+}
+
 /// Adds a start. When the list is full, it keeps each second one.
-fn keep(view: *TextView, start: usize) void {
+fn keep(view: *TextView, start: usize, number: usize) void {
     if (view.starts_len == starts_max) {
-        for (0..starts_max / 2) |at| view.starts[at] = view.starts[at * 2];
+        for (0..starts_max / 2) |at| {
+            view.starts[at] = view.starts[at * 2];
+            view.numbers[at] = view.numbers[at * 2];
+        }
         view.starts_len = starts_max / 2;
         view.stride *= 2;
     }
     view.starts[view.starts_len] = start;
+    view.numbers[view.starts_len] = number;
     view.starts_len += 1;
 }
 
-fn drawLines(view: *const TextView, area: Region, text: []const u8, width: u16, options: DrawOptions) void {
+/// One line of the screen, and where it is in the text.
+const Line = struct {
+    bytes: []const u8,
+    /// The number of the line of the text, from 0.
+    number: usize,
+    /// `false` for the next parts of a wrapped line.
+    is_first: bool,
+};
+
+/// Gives the lines of the screen from one of the kept starts.
+const Walk = struct {
+    text: []const u8,
+    lines: Lines,
+    /// The number of the next line of the screen.
+    row: usize,
+    /// The number of its line of the text.
+    number: usize,
+    /// `true` at the kept start, where `number` is correct already.
+    is_at_start: bool = true,
+
+    fn next(walk: *Walk) ?Line {
+        const start = walk.text.len - walk.lines.text.len;
+        const bytes = walk.lines.next() orelse return null;
+        const is_first = start == 0 or walk.text[start - 1] == '\n';
+        if (is_first and !walk.is_at_start) walk.number += 1;
+        walk.is_at_start = false;
+        defer walk.row += 1;
+
+        return .{ .bytes = bytes, .number = walk.number, .is_first = is_first };
+    }
+};
+
+/// Starts at the kept start `at`.
+fn walkFrom(view: *const TextView, text: []const u8, at: usize) Walk {
+    const key = view.key.?;
+
+    return .{
+        .text = text,
+        .lines = .{ .text = text[view.starts[at]..], .width = key.width, .tab_width = key.tab_width },
+        .row = at * view.stride,
+        .number = view.numbers[at],
+    };
+}
+
+/// Moves to the line that `show` asked for.
+fn reveal(view: *TextView, text: []const u8) void {
+    const line = view.wanted orelse return;
+    view.wanted = null;
     if (view.total == 0) return;
-    const from = view.offset / view.stride;
-    var lines: Lines = .{ .text = text[view.starts[from]..], .width = width, .tab_width = options.tab_width };
-    var number = from * view.stride;
-    while (lines.next()) |line| : (number += 1) {
-        if (number < view.offset) continue;
-        if (number - view.offset >= area.rows) break;
-        const row = area.row(@intCast(number - view.offset));
-        drawLine(row.sub(.{}, .{ .rows = 1, .columns = width }), line, options);
+    const number = line -| 1;
+    var at: usize = 0;
+    while (at + 1 < view.starts_len and view.numbers[at + 1] < number) at += 1;
+    var walk = view.walkFrom(text, at);
+    var found = view.total - 1;
+    while (walk.next()) |part| {
+        if (part.number >= number) {
+            found = walk.row - 1;
+            break;
+        }
+    }
+    view.offset = @min(found -| view.page / 3, view.total -| view.page);
+    view.column = 0;
+}
+
+fn drawLines(view: *const TextView, area: Region, text: []const u8, gutter: u16, columns: u16, options: DrawOptions) void {
+    if (view.total == 0) return;
+    var walk = view.walkFrom(text, view.offset / view.stride);
+    while (walk.next()) |line| {
+        if (walk.row <= view.offset) continue;
+        const index_of_row = walk.row - 1 - view.offset;
+        if (index_of_row >= area.rows) break;
+        const row = area.row(@intCast(index_of_row));
+        const mark: ?Style = if (options.mark) |mark| if (mark.line == line.number + 1) mark.style else null else null;
+        const body = row.sub(.{ .column = gutter }, .{ .rows = 1, .columns = columns });
+        if (mark) |style| body.fill(" ", style);
+        if (line.is_first) drawNumber(row, gutter, line.number + 1, mark orelse options.line_numbers);
+        drawText(body, text, line.bytes, .{
+            .style = options.style,
+            .spans = options.spans,
+            .mark = mark,
+            .tab_width = options.tab_width,
+            .skip = view.column,
+        });
     }
 }
 
-/// Writes one line, with each tab up to the next tab stop.
-fn drawLine(row: Region, line: []const u8, options: DrawOptions) void {
-    if (options.tab_width == 0) return row.print(line, options.style);
-    var column: u16 = 0;
-    var parts = std.mem.splitScalar(u8, line, '\t');
-    while (parts.next()) |part| {
-        column = row.printAt(.{ .column = column }, part, options.style);
-        if (parts.index == null) break;
-        column +|= options.tab_width - column % options.tab_width;
-    }
+fn drawNumber(row: Region, gutter: u16, number: usize, style: ?Style) void {
+    if (gutter == 0) return;
+    var buffer: [24]u8 = undefined;
+    const digits = std.fmt.bufPrint(&buffer, "{d}", .{number}) catch return;
+    const column: u16 = @intCast(gutter -| 1 -| digits.len);
+    _ = row.printAt(.{ .column = column }, digits, style orelse .{});
 }
 
 /// Gives the position, for `draw.writeScrollbar` or for a line such as "3/40".
@@ -216,7 +376,15 @@ fn handleKey(view: *TextView, key: input_parser.Key) bool {
         .down => view.move(1),
         .page_up => view.move(-page),
         .page_down => view.move(page),
-        .home => view.move(-@as(isize, @intCast(view.offset))),
+        .left, .right => {
+            if (view.is_wrapped) return false;
+            const last = view.longest -| view.width;
+            view.column = if (key.code == .left) view.column -| columns_step else @min(view.column + columns_step, last);
+        },
+        .home => {
+            view.column = 0;
+            view.move(-@as(isize, @intCast(view.offset)));
+        },
         .end => {
             view.offset = view.total -| view.page;
             view.follow = true;

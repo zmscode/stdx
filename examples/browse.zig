@@ -43,6 +43,8 @@ const App = struct {
     list: Terminal.ListState = .{},
     filter: Terminal.TextField,
     view: Terminal.TextView = .{},
+    /// `false` shows long lines as they are, with a sideways scroll.
+    is_wrapped: bool = true,
     tabs: Terminal.Tabs = .{},
     focus: Focused = .{},
     split: Terminal.Splitter = .{ .percent = 32, .min = 16, .rest_min = 30 },
@@ -302,14 +304,18 @@ fn onKey(app: *App, key: Terminal.Key) !void {
             if (key.is(.char('/'))) app.focus.current = .filter;
             if (key.is(.char('q'))) app.dialog = .{ .selected = 1 };
         },
-        .preview => {
-            if (app.tabs.handle(.{ .key = key })) {
-                app.view = .{};
-            } else if (!app.view.handle(.{ .key = key })) {
-                if (key.is(.char('q'))) app.dialog = .{ .selected = 1 };
-            }
-        },
+        .preview => onPreviewKey(app, key),
     }
+}
+
+fn onPreviewKey(app: *App, key: Terminal.Key) void {
+    if (key.is(.char('w'))) app.is_wrapped = !app.is_wrapped;
+    if (key.is(.char('q'))) app.dialog = .{ .selected = 1 };
+    // Without a wrap, Left and Right move sideways, and not to the other tab.
+    if (!app.is_wrapped and app.view.handle(.{ .key = key })) return;
+    if (app.tabs.handle(.{ .key = key })) {
+        app.view = .{};
+    } else _ = app.view.handle(.{ .key = key });
 }
 
 fn onMouse(app: *App, mouse: Terminal.Mouse) !void {
@@ -353,7 +359,7 @@ fn view(app: *App, area: Terminal.Region) !void {
     const left, const right = app.split.areas(body);
     try drawFiles(app, left);
     try drawPreview(app, right);
-    footer.print("tab move   enter open   backspace up   / filter   esc quit", app.theme.muted);
+    footer.print("tab move   enter open   backspace up   / filter   w wrap   esc quit", app.theme.muted);
     if (app.dialog) |*dialog| {
         return dialog.draw(area, app.theme.dialog("Quit", "Close the browser?", &.{ "Quit", "Stay" }));
     }
@@ -377,7 +383,10 @@ fn drawPreview(app: *App, area: Terminal.Region) !void {
     try app.theme.box(area, "", app.focus.is(.preview));
     const titles, _, const text = area.inset(1).splitRows(.{ .{ .fixed = 1 }, .{ .fixed = 1 }, .fill });
     app.tabs.draw(titles, &.{ "Preview", "Info" }, app.theme.tabs());
-    app.view.draw(text, if (app.tabs.selected == 0) app.preview else app.info, app.theme.textView());
+    var options = app.theme.textView();
+    options.wrap = app.is_wrapped;
+    if (app.tabs.selected == 0) options.line_numbers = app.theme.muted;
+    app.view.draw(text, if (app.tabs.selected == 0) app.preview else app.info, options);
     app.hits.add(.preview, area);
     app.hits.add(.tabs, titles);
 }

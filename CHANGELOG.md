@@ -43,6 +43,15 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.Io.Terminal.StyledText` and `Span`, for text with more than one style.
+  `appendAnsi` reads the colour codes of a program, also when a part ends in the
+  middle of one.
+- `wrap`, `line_numbers`, `mark` and `spans` of `TextView.DrawOptions`, and
+  `TextView.show`, which moves to a line. With no wrap, Left and Right scroll
+  sideways. A `switch` on the keys that a `TextView` used gets these two more.
+- `zig build browse` shows line numbers, and `w` turns the wrap off.
+  `zig build live` shows the colours of the command, and `e` moves to the first
+  error.
 - `docs/documentation-plan.md`, the plan to document each module as the style
   guide asks.
 - `stdx.Io.Terminal.Session.wake` and the `.wake` option and event, for news from

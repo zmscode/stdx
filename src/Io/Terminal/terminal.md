@@ -65,6 +65,10 @@ window size of a terminal. These are parts for a terminal program, not a framewo
   itself, and for the first two with `.focus` and `.colour_scheme`.
 - [`TextView`](widgets/TextView.zig): long text that wraps at words and scrolls, with a
   scrollbar and a mode that follows a log. It shows tabs up to the next tab stop.
+  For source code, it also has line numbers, a line that stands out, `show` to
+  move to a line, and a sideways scroll with `.wrap = false`.
+- [`StyledText`](screen/StyledText.zig): text with more than one style, for a
+  `TextView`. `appendAnsi` reads the colour codes of a program.
   `draw.writeScrollbar` draws the bar for a view of your own.
 - [`Focus`](widgets/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
 - [`Tabs`](widgets/Tabs.zig): a row of titles, and [`Dialog`](widgets/Dialog.zig): a question
