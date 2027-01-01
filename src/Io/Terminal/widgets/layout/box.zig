@@ -12,6 +12,7 @@ const Line = @import("rule.zig").Line;
 const Alignment = @import("rule.zig").Alignment;
 const writeClipped = @import("rule.zig").writeClipped;
 const writeEdge = @import("rule.zig").writeEdge;
+const Lines = @import("../../screen/wrap.zig").Lines;
 
 /// A box that you write one line at a time: `top`, then `row` and `divider`, and
 /// then `bottom`. Use it when you do not have all the rows at the start. Use
@@ -42,6 +43,8 @@ pub const Box = struct {
     title_style: Style = .{},
     /// How the text of a row looks.
     text_style: Style = .{},
+    /// Continues a long row on the next line, and does not cut it.
+    wrap: bool = false,
     /// Writes a new line after each part. Set it to `false` when you move the
     /// cursor yourself.
     newline: bool = true,
@@ -81,7 +84,26 @@ pub const Box = struct {
         text: []const u8,
     ) Error!void {
         var canvas: Canvas = .of(target);
-        try box.writeRow(&canvas, text);
+        if (!box.wrap) return box.writeRow(&canvas, text);
+        var lines = box.wrapping(text);
+        var line: []const u8 = lines.next() orelse "";
+        // Each turn takes a line of the text, so it ends.
+        for (0..text.len + 1) |_| {
+            try box.writeRow(&canvas, line);
+            line = lines.next() orelse break;
+        }
+    }
+
+    /// Cuts the text of a row into lines.
+    fn wrapping(
+        /// The box.
+        box: Box,
+        /// The text of the row.
+        text: []const u8,
+    ) Lines {
+        const inner: usize = box.width -| 2;
+
+        return .{ .text = text, .width = inner - @min(box.padding, inner / 2) * 2 };
     }
 
     /// Writes a row on a canvas.
@@ -148,6 +170,25 @@ pub const Box = struct {
         try box.edge(&canvas, box.line.bottom_left, box.line.bottom_right, "");
     }
 
+    /// Gives the lines that the rows take.
+    fn lineCount(
+        /// The box.
+        box: Box,
+        /// The rows of the box.
+        rows: []const []const u8,
+    ) usize {
+        if (!box.wrap) return rows.len;
+        var count: usize = 0;
+        for (rows) |text| {
+            var wrapped = box.wrapping(text);
+            var taken: usize = 0;
+            while (wrapped.next()) |_| taken += 1;
+            count += @max(1, taken);
+        }
+
+        return count;
+    }
+
     /// Writes a horizontal line of the box.
     ///
     /// Errors: those of `writeStyled`.
@@ -204,6 +245,8 @@ pub const BoxOptions = struct {
     title_style: Style = .{},
     /// How the rows look.
     text_style: Style = .{},
+    /// Continues a long row on the next line. Set `width` too.
+    wrap: bool = false,
     /// The cell of the top left corner: of the screen for a terminal, and of the
     /// region for a region. `null` starts at the cursor. A terminal without escape
     /// codes cannot move, so it gets the box at the cursor.
@@ -248,7 +291,6 @@ fn writeBoxOn(
     /// How it looks.
     options: BoxOptions,
 ) Error!void {
-    const count: usize = if (options.height) |height| height -| 2 else rows.len;
     if (options.height) |height| {
         if (height < 2) return;
     }
@@ -262,16 +304,31 @@ fn writeBoxOn(
         .style = options.style,
         .title_style = options.title_style,
         .text_style = options.text_style,
+        .wrap = options.wrap,
         .newline = at == null,
     };
+    const count: usize = if (options.height) |height| height - 2 else box.lineCount(rows);
 
     var position = at orelse Position{};
     if (at != null) try canvas.moveTo(position);
     try box.edge(canvas, box.line.top_left, box.line.top_right, options.title);
-    for (0..count) |index| {
+    var index: usize = 0;
+    var wrapped: Lines = .{ .text = "", .width = 0 };
+    for (0..count) |_| {
+        var text: []const u8 = "";
+        if (wrapped.next()) |line| {
+            text = line;
+        } else if (index < rows.len) {
+            text = rows[index];
+            if (box.wrap) {
+                wrapped = box.wrapping(text);
+                text = wrapped.next() orelse "";
+            }
+            index += 1;
+        }
         position.row +|= 1;
         if (at != null) try canvas.moveTo(position);
-        try box.writeRow(canvas, if (index < rows.len) rows[index] else "");
+        try box.writeRow(canvas, text);
     }
     position.row +|= 1;
     if (at != null) try canvas.moveTo(position);

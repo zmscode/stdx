@@ -17,6 +17,13 @@ pub const Lines = struct {
     width: usize,
     /// The cells between two tab stops. 0 makes a tab one space.
     tab_width: usize = 0,
+    /// The cells by which the lines after the first one are narrower, for a
+    /// hanging indent. Write that many spaces before each of them: see `indent`.
+    hang: usize = 0,
+    /// The spaces to write before the line that `next` gave last.
+    indent: usize = 0,
+    /// `true` after `next` gave a line.
+    is_continuation: bool = false,
 
     /// Gives the next line. A word that is wider than a line is cut. A character
     /// that is wider than a line gets a line of its own.
@@ -34,6 +41,10 @@ pub const Lines = struct {
     ) ?[]const u8 {
         const text = lines.text;
         if (text.len == 0 or lines.width == 0) return null;
+        // A hang leaves at least one cell.
+        lines.indent = if (lines.is_continuation) @min(lines.hang, lines.width - 1) else 0;
+        const room = lines.width - lines.indent;
+        lines.is_continuation = true;
         var index: usize = 0;
         var width: usize = 0;
         var space: ?usize = null;
@@ -51,7 +62,7 @@ pub const Lines = struct {
             }
             if (byte == '\t' and lines.tab_width > 0) cells = lines.tab_width - width % lines.tab_width;
             // A character wider than the whole line still goes somewhere.
-            if (width + cells > lines.width and index > 0) break;
+            if (width + cells > room and index > 0) break;
             if (byte == ' ' or byte == '\t') space = index;
             width += cells;
             index += len;

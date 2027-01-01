@@ -49,6 +49,8 @@ pub const TextField = @import("widgets/controls/TextField.zig");
 pub const Length = @import("../../math/layout.zig").Length;
 /// Writes text without its escape codes.
 pub const writeWithoutEscapes = @import("escape/strip.zig").writeWithoutEscapes;
+pub const writeSafe = @import("widgets/text/safe.zig").writeSafe;
+pub const Lines = @import("screen/wrap.zig").Lines;
 
 const input_parser = @import("input/input_parser.zig");
 const colour_module = @import("../../colour/colour.zig");

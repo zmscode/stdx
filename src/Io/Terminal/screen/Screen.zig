@@ -20,6 +20,7 @@ const Region = @import("Region.zig");
 const Cell = @import("cell.zig").Cell;
 const LinkTable = @import("LinkTable.zig");
 const render_module = @import("render.zig");
+const plain_module = @import("plain.zig");
 const Pointer = @import("../escape/pointer.zig").Pointer;
 
 const Size = terminal_module.Size;
@@ -214,6 +215,26 @@ pub fn render(
     terminal: Io.Terminal,
 ) RenderError!void {
     try render_module.render(screen, terminal);
+}
+
+/// Writes the next frame as lines with their styles, and no codes that move the
+/// cursor. A report can thus use the widgets that need a region, such as
+/// `writeTable`. Spaces at the end of a line and empty lines at the end do not
+/// show. The `mode` of `terminal` decides if it gets style codes.
+///
+/// ```zig
+/// stdx.Io.Terminal.draw.writeTable(screen.area(), rows, &state, .{});
+/// try screen.writeLines(terminal);
+/// ```
+///
+/// Errors: those of `writeStyled`.
+pub fn writeLines(
+    /// The screen.
+    screen: *const Screen,
+    /// Gets the lines. Each one ends in a new line.
+    terminal: Io.Terminal,
+) terminal_module.StyleError!void {
+    try plain_module.writeLines(screen, terminal);
 }
 
 /// Tells if the cell is under a large character and shows as a space in text.

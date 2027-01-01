@@ -1,0 +1,140 @@
+//! Writes a screen as lines of text with their styles, and no cursor codes.
+
+const std = @import("std");
+const Io = std.Io;
+const terminal_module = @import("../terminal.zig");
+const Screen = @import("Screen.zig");
+const cell_module = @import("cell.zig");
+
+const Style = terminal_module.Style;
+const Colour = terminal_module.Colour;
+const Error = terminal_module.StyleError;
+const Cell = cell_module.Cell;
+
+/// The most bytes of cells with one style that go out in one write.
+const run_len_max = 256;
+
+/// Writes the rows of `screen`, with no spaces at the end of a line and no empty
+/// lines at the end. See `Screen.writeLines`.
+pub fn writeLines(
+    /// The screen.
+    screen: *const Screen,
+    /// Gets the lines.
+    terminal: Io.Terminal,
+) Error!void {
+    var rows: usize = screen.size.rows;
+    while (rows > 0 and rowLen(screen, rows - 1) == 0) rows -= 1;
+    for (0..rows) |row| {
+        try writeRow(screen, terminal, row);
+        try terminal.writer.writeByte('\n');
+    }
+}
+
+/// The cells of a row up to the last one that shows.
+fn rowLen(
+    /// The screen.
+    screen: *const Screen,
+    /// The row.
+    row: usize,
+) usize {
+    const columns: usize = screen.size.columns;
+    var end = columns;
+    while (end > 0 and isBlank(&screen.cells[row * columns + end - 1])) end -= 1;
+
+    return end;
+}
+
+/// Tells if a cell shows nothing: a space with no background and no line.
+fn isBlank(
+    /// The cell.
+    cell: *const Cell,
+) bool {
+    // The second column of a wide character is part of it.
+    if (cell.shape.width == 0) return false;
+
+    return cell.isSpace() and cell.background == 0 and !cell.attributes.underline and !cell.attributes.strikethrough;
+}
+
+/// Writes one row, with one style code for each run of cells that look the same.
+fn writeRow(
+    /// The screen.
+    screen: *const Screen,
+    /// Gets the row.
+    terminal: Io.Terminal,
+    /// The row.
+    row: usize,
+) Error!void {
+    const line = screen.cells[row * screen.size.columns ..][0..rowLen(screen, row)];
+    var buffer: [run_len_max]u8 = undefined;
+    var len: usize = 0;
+    var first: ?*const Cell = null;
+    for (line) |*cell| {
+        if (cell.shape.width == 0) continue;
+        // A large character shows as its text only.
+        if (cell.scale.factor != 0 and (cell.scale.row != 0 or cell.scale.column != 0)) continue;
+        if (first) |start| {
+            if (!looksSame(start, cell) or len + cell.shape.len > buffer.len) {
+                try terminal_module.writeStyled(terminal, styleOf(screen, start), buffer[0..len]);
+                len = 0;
+                first = cell;
+            }
+        } else {
+            first = cell;
+        }
+        @memcpy(buffer[len..][0..cell.shape.len], cell.bytes());
+        len += cell.shape.len;
+    }
+    if (first) |start| try terminal_module.writeStyled(terminal, styleOf(screen, start), buffer[0..len]);
+}
+
+/// Tells if two cells have the same style and link.
+fn looksSame(
+    /// One cell.
+    a: *const Cell,
+    /// The other cell.
+    b: *const Cell,
+) bool {
+    const attributes: u8 = @bitCast(a.attributes);
+
+    return attributes == @as(u8, @bitCast(b.attributes)) and a.foreground == b.foreground and
+        a.background == b.background and a.underline_colour == b.underline_colour and a.link == b.link;
+}
+
+/// Gives the style of a cell, with the nearest colours that the screen shows.
+fn styleOf(
+    /// The screen.
+    screen: *const Screen,
+    /// The cell.
+    cell: *const Cell,
+) Style {
+    return .{
+        .foreground = colourOf(screen, cell.foreground),
+        .background = colourOf(screen, cell.background),
+        .underline_colour = colourOf(screen, cell.underline_colour),
+        .bold = cell.attributes.bold,
+        .dim = cell.attributes.dim,
+        .italic = cell.attributes.italic,
+        .underline = cell.attributes.underline,
+        .strikethrough = cell.attributes.strikethrough,
+        .underline_style = @fromBackingInt(@intCast(cell.attributes.underline_style)),
+        .link = if (cell.link == 0) "" else screen.links.get(cell.link),
+    };
+}
+
+/// Gives a colour from the bits of `packColour`.
+fn colourOf(
+    /// The screen.
+    screen: *const Screen,
+    /// The colour of a cell.
+    bits: u32,
+) Colour {
+    const colour: Colour = switch (bits >> 24) {
+        0 => return .default,
+        1 => return .{ .basic = @fromBackingInt(@intCast(@as(u8, @truncate(bits)))) },
+        2 => .{ .indexed = @truncate(bits) },
+        // lint:allow switch_else: `packColour` makes no other kind.
+        else => .{ .rgb = .{ .r = @truncate(bits >> 16), .g = @truncate(bits >> 8), .b = @truncate(bits) } },
+    };
+
+    return screen.colour_depth.reduce(colour);
+}

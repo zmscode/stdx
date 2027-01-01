@@ -7,6 +7,14 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 ### 2027-01-01
 
+#### Added
+
+- Widgets for reports: `draw.Columns`, `draw.fitWidths`, `draw.writeBars`,
+  `draw.Tree`, `draw.writeFields`, `draw.LiveLine` and `draw.truncate`.
+- `Terminal.writeSafe`, `Terminal.Lines` with a hanging indent, `Screen.writeLines`,
+  and `wrap` for the rows of a box.
+- `Fill.line` has a half cell, so a thin progress bar moves in smaller steps.
+
 #### Changed
 
 - The files of the terminal drawing parts are now in `widgets/`, in the groups

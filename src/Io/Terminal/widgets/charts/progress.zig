@@ -32,7 +32,7 @@ pub const Fill = struct {
     pub const shades: Fill = .{ .full = "█", .empty = "░" };
 
     /// A thick line on a thin line: `━━───`.
-    pub const line: Fill = .{ .full = "━", .empty = "─" };
+    pub const line: Fill = .{ .full = "━", .empty = "─", .partial = &.{"╸"} };
 
     /// ASCII only: `##---`.
     pub const ascii: Fill = .{ .full = "#", .empty = "-" };

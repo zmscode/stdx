@@ -29,6 +29,11 @@ const gradient_module = @import("text/gradient.zig");
 const progress_module = @import("charts/progress.zig");
 const sparkline_module = @import("charts/sparkline.zig");
 const spinner_module = @import("live/spinner.zig");
+const safe_module = @import("text/safe.zig");
+const fields_module = @import("text/fields.zig");
+const columns_module = @import("layout/columns.zig");
+const tree_module = @import("layout/tree.zig");
+const bars_module = @import("charts/bars.zig");
 
 pub const writeScrollbar = scrollbar_module.writeScrollbar;
 pub const ScrollbarOptions = scrollbar_module.ScrollbarOptions;
@@ -202,3 +207,31 @@ pub const writeSparkline = sparkline_module.writeSparkline;
 /// const clock: draw.Spinner = .{ .frames = &.{ "◐", "◓", "◑", "◒" } };
 /// ```
 pub const Spinner = spinner_module.Spinner;
+/// Which part of a text that is too long goes away.
+pub const Cut = safe_module.Cut;
+/// How `truncate` cuts.
+pub const TruncateOptions = safe_module.TruncateOptions;
+/// Cuts a text to a width at a character border, and marks the cut.
+pub const truncate = safe_module.truncate;
+/// Rows of cells that line up, for a report.
+pub const Columns = columns_module.Columns;
+/// What `fitWidths` fits.
+pub const FitOptions = columns_module.FitOptions;
+/// Gives each column a width, and drops columns in a narrow space.
+pub const fitWidths = columns_module.fitWidths;
+/// One line of `writeBars`.
+pub const Bar = bars_module.Bar;
+/// How `writeBars` draws.
+pub const BarsOptions = bars_module.BarsOptions;
+/// Ranked bars: a label, a bar and a value on each line.
+pub const writeBars = bars_module.writeBars;
+/// The guides of a tree, one node at a time.
+pub const Tree = tree_module.Tree;
+/// One pair of `writeFields`.
+pub const Field = fields_module.Field;
+/// How `writeFields` draws.
+pub const FieldsOptions = fields_module.FieldsOptions;
+/// Pairs of a name and a value, with the values in one column.
+pub const writeFields = fields_module.writeFields;
+/// One line that changes in place, for progress without a full screen.
+pub const LiveLine = @import("live/LiveLine.zig");

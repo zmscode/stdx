@@ -108,6 +108,25 @@ the mouse on, many terminals open a link only with Shift also down.
 - [`draw.writeRepeated`](widgets/draw.zig): one text many times, for parts of your own.
 - [`draw.textWidth`](screen/glyph.zig): the number of cells of a text.
 
+### Reports
+
+These write lines at the cursor, so they work in a pipe. They also draw in a
+`Region`. Text from outside the program shows with each control character
+replaced.
+
+- [`draw.Columns`](widgets/layout/columns.zig): rows that line up, one at a time.
+- [`draw.fitWidths`](widgets/layout/columns.zig): widths that fit a space, with
+  columns that go away first.
+- [`draw.writeBars`](widgets/charts/bars.zig): ranked bars with labels and values.
+- [`draw.Tree`](widgets/layout/tree.zig): the guides before each node of a tree.
+- [`draw.writeFields`](widgets/text/fields.zig): names and values in two columns.
+- [`draw.LiveLine`](widgets/live/LiveLine.zig): one line that changes in place.
+- [`draw.truncate`](widgets/text/safe.zig): a text cut at its start, middle or end.
+- [`writeSafe`](widgets/text/safe.zig): text that cannot send a code.
+- [`Lines`](screen/wrap.zig): a text cut into lines, with a hanging indent.
+- [`Screen.writeLines`](screen/Screen.zig): a screen as styled lines, for a
+  report that uses `writeTable` or another widget of a region.
+
 ### Colour
 
 - [`setColourMode`](terminal.zig): `.auto`, `.always` or `.never`, for the whole program.
