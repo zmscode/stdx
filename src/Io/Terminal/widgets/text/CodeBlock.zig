@@ -34,6 +34,9 @@ pub const lines_max = 1_000_000;
 scroller: Scroller = .{},
 /// The line that `show` asked for. The next `draw` moves to it.
 wanted: ?usize = null,
+/// Where the last `draw` wrote the code, without the line numbers and the
+/// border, in cells of the screen. Give it to `Selection.allow`.
+text_place: ?Region.Rect = null,
 
 /// Lines that stand out, by the numbers that show.
 ///
@@ -368,6 +371,12 @@ pub fn draw(
         layout.width -= 1;
         layout.body -|= 1;
     }
+    const left: u16 = @intCast(@min(layout.gutter + @as(usize, if (layout.border != null) 2 else 0), area.columns));
+    const code = area.sub(
+        .{ .row = @intCast(top), .column = left },
+        .{ .rows = @intCast(rows), .columns = @intCast(@min(layout.body, area.columns - left)) },
+    );
+    block.text_place = code.rect();
     block.scroller.fit(area.rect(), layout.count, rows);
     block.scroller.column_max = layout.longest -| layout.body;
     block.scroller.column = @min(block.scroller.column, block.scroller.column_max);

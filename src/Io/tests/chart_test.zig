@@ -36,11 +36,11 @@ test "writeDivergingBar goes left and right from the centre" {
     try draw.writeDivergingBar(out, 1, .{ .width = 5, .max = 0, .glyphs = .ascii });
 
     try fixed.expect(
-        \\  ━━│     
-        \\    │━━   
+        \\  ██│     
+        \\    │██   
         \\    │     
-        \\    │━━━▶ 
-        \\◀━━━│     
+        \\    │███▶ 
+        \\◀███│     
         \\    │     
         \\│  |  
     );

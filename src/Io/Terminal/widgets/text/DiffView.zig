@@ -40,6 +40,9 @@ is_folded: bool = true,
 change: usize = 0,
 /// `true` until the next `draw` moves to `change`.
 is_jumping: bool = false,
+/// Where the last `draw` wrote the lines, in cells of the screen. With one side it
+/// leaves out the line numbers. Give it to `Selection.allow`.
+text_place: ?Region.Rect = null,
 
 /// The smallest width where `.auto` shows two sides.
 const auto_split_width = 120;
@@ -766,6 +769,9 @@ pub fn draw(
     var title: Canvas = .of(area);
     // A region has no errors.
     writeTitle(&title, frame) catch unreachable;
+    const left: u16 = if (frame.is_split) 0 else @intCast(@min(frame.gutter(), body.columns));
+    const columns = body.columns - left - @intFromBool(has_bar and body.columns > left);
+    view.text_place = body.sub(.{ .column = left }, .{ .rows = body.rows, .columns = columns }).rect();
     view.drawRows(body, frame);
     if (!has_bar) return;
     const bar = body.sub(.{ .column = area.columns - 1 }, .{ .rows = body.rows, .columns = 1 });

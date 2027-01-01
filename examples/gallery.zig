@@ -37,19 +37,18 @@ const yellow = rgb(240, 200, 110);
 const teal = rgb(110, 220, 210);
 const violet = rgb(190, 150, 250);
 const grey = rgb(110, 110, 125);
-const panel_fill = rgb(30, 32, 42);
 
 const muted = fg(grey);
 
 // The flowchart page.
 
 const calls_nodes = [_]graph.Node{
-    .{ .label = "ratatui?\nno, stdx", .title = "source", .style = fg(blue), .fill = panel_fill },
+    .{ .label = "ratatui?\nno, stdx", .title = "source", .style = fg(blue) },
     .{ .label = "", .title = "requests/s", .style = fg(green), .width_min = 22, .height_min = 3 },
-    .{ .label = "tokenise\nparse", .title = "parser", .style = fg(violet), .fill = panel_fill },
+    .{ .label = "tokenise\nparse", .title = "parser", .style = fg(violet) },
     .{ .label = "valid?", .shape = .diamond, .style = fg(yellow) },
-    .{ .label = "emit code", .title = "backend", .style = fg(teal), .fill = panel_fill },
-    .{ .label = "report\nthe error", .style = fg(pink), .fill = panel_fill },
+    .{ .label = "emit code", .title = "backend", .style = fg(teal) },
+    .{ .label = "report\nthe error", .style = fg(pink) },
     .{ .label = "binary", .shape = .double, .style = fg(blue) },
 };
 
@@ -174,6 +173,12 @@ const Gallery = struct {
     link: Terminal.Progress.Task = undefined,
     rates: [60]u64 = @splat(0),
 
+    selection: Terminal.Selection = .{},
+    /// `true` when the next frame reads the selected text.
+    is_copying: bool = false,
+    copied: [16 * 1024]u8 = undefined,
+    copied_len: usize = 0,
+
     list: Terminal.ListState = .{},
     choices: Terminal.Choices = .{ .kind = .many, .chosen = &.{} },
     checked: [3]bool = .{ true, false, false },
@@ -245,10 +250,19 @@ const Gallery = struct {
         gallery.toasts.update(now_ms);
     }
 
+    /// Puts the text that the last frame read on the clipboard.
+    fn copy(gallery: *Gallery, session: *Terminal.Session) !void {
+        if (gallery.copied_len == 0) return;
+        try session.copyToClipboard(gallery.copied[0..gallery.copied_len]);
+        gallery.copied_len = 0;
+        _ = gallery.toasts.push(gallery.tick * step_ms, .success, "sent to the clipboard", .{ .title = "Copied", .duration_ms = 2000 });
+    }
+
     // Drawing.
 
     fn frame(gallery: *Gallery, area: Region) !void {
         area.clear();
+        gallery.selection.reset();
         gallery.tabs.draw(area.row(0), &pages, .{ .gap = 3, .selected_style = .{ .bold = true, .foreground = blue, .underline = true }, .style = muted });
         const body = area.sub(.{ .row = 2 }, .{ .rows = area.rows -| 3, .columns = area.columns });
         const foot = area.row(area.rows -| 1);
@@ -263,15 +277,21 @@ const Gallery = struct {
             .reports => try gallery.reportPage(body),
             .text => try gallery.textPage(body),
         }
+        gallery.selection.draw(area.screen);
+        if (gallery.is_copying) {
+            gallery.is_copying = false;
+            gallery.copied_len = gallery.selection.read(area.screen, &gallery.copied).len;
+        }
+        gallery.toasts.draw(body, gallery.tick * step_ms, .{ .corner = .bottom_right });
         foot.print(switch (gallery.page) {
-            .flow => "arrows/Tab select · Shift+arrows pan · drag a node · drag a lower ● to a node to connect · f fit · c centre · q quit",
+            .flow => "arrows/Tab select · Esc or a click on the background deselects · drag to move or pan · drag a lower ● to connect · q quit",
             .spinners, .charts => "PageUp/PageDown or 1-9 change the page · q quit",
-            .code => "arrows/wheel scroll · n/p next change · f fold · PageUp/PageDown page · q quit",
+            .code => "drag over text to copy it · arrows/wheel scroll · n/p next change · f fold · q quit",
             .forms => "Tab move · Space/arrows change · F2 moves to the tree · PageUp/PageDown page · Ctrl-C quit",
-            .live => "t toast · e error line · arrows scroll the log · q quit",
+            .live => "drag over the log to copy it · t toast · e error line · arrows scroll · q quit",
             .basics => "arrows select · Space toggles · q quit",
-            .reports => "arrows select a row · q quit",
-            .text => "type to filter · arrows select · F3 dialog · F4 menu · PageUp/PageDown page · Ctrl-C quit",
+            .reports => "drag over the numbers to copy them · arrows select a row · q quit",
+            .text => "drag over text to copy · type to filter · F3 dialog · F4 menu · PageUp/PageDown page · Ctrl-C quit",
         }, muted);
     }
 
@@ -289,7 +309,8 @@ const Gallery = struct {
         gallery.view.drawMap(side.sub(.{ .row = 5 }, .{ .rows = 10, .columns = side.columns }), &gallery.places);
         if (gallery.view.selected) |index| {
             side.row(17).print("Selected:", muted);
-            side.row(18).print(calls_nodes[index].title, .{ .bold = true, .foreground = blue });
+            const node = calls_nodes[index];
+            side.row(18).print(if (node.title.len > 0) node.title else node.label, .{ .bold = true, .foreground = blue });
         }
     }
 
@@ -408,6 +429,9 @@ const Gallery = struct {
         gallery.json.draw(stacked[1], sample_json, .{ .title = "package.json", .language = .json });
         const right = draw.panel(stacked[0], .{ .title = "Diff" });
         gallery.diff_view.draw(right, gallery.lines, .{ .language = .zig, .title = "small.zig" });
+        for ([_]?Region.Rect{ gallery.code.text_place, gallery.json.text_place, gallery.diff_view.text_place }) |place| {
+            if (place) |text| gallery.selection.allow(text);
+        }
     }
 
     fn formPage(gallery: *Gallery, body: Region) void {
@@ -430,8 +454,9 @@ const Gallery = struct {
         draw.writeGauge(gauges.row(2), 0.62, .{ .label = "mem " });
         draw.writeGauge(gauges.row(4), 0.93, .{ .label = "disk" });
         _ = gallery.progress.draw(draw.panel(tiles[2], .{ .title = "Jobs" }), gallery.tick, .{});
-        gallery.log.draw(draw.panel(rows[1], .{ .title = "Log" }), .{});
-        gallery.toasts.draw(body, gallery.tick * step_ms, .{ .corner = .bottom_right });
+        const log = draw.panel(rows[1], .{ .title = "Log" });
+        gallery.log.draw(log, .{});
+        gallery.selection.allow(log.sub(.{}, .{ .rows = log.rows -| 1, .columns = log.columns }).rect());
     }
 
     fn basicsPage(gallery: *Gallery, body: Region) !void {
@@ -470,10 +495,7 @@ const Gallery = struct {
         try draw.writeRange(range.row(0), .{ .min = 8, .low = 20, .middle = 31, .high = 44, .max = 70 }, options);
         try draw.writeRange(range.row(2), .{ .min = 30, .low = 45, .middle = 60, .high = 71, .max = 96 }, options);
         try draw.writeAxis(range.row(4), options);
-        const diverging = draw.panel(tiles[0][2], .{ .title = "Diverging" });
-        for ([_]f64{ -0.42, -0.1, 0.05, 0.31, 0.8 }, 0..) |change, at| {
-            try draw.writeDivergingBar(diverging.row(@intCast(at)), change, .{ .width = diverging.columns, .max = 0.5, .left_style = fg(green), .right_style = fg(pink) });
-        }
+        try changes(draw.panel(tiles[0][2], .{ .title = "Since the last run" }));
         const columns = draw.panel(tiles[1][0], .{ .title = "Columns and fields" });
         const layout: draw.Columns = .{ .widths = &.{ 14, 8, 8 }, .alignments = &.{ .left, .right, .right } };
         try layout.header(columns.row(0), &.{ "span", "self%", "self" });
@@ -485,7 +507,30 @@ const Gallery = struct {
         }, .{});
         const table = draw.panel(tiles[1][1], .{ .title = "Table" });
         draw.writeTable(table, &.{ &.{ "Screen.zig", "12 kB" }, &.{ "Region.zig", "9 kB" }, &.{ "cell.zig", "3 kB" } }, &gallery.table, .{ .widths = &.{ .fill, .{ .fixed = 8 } }, .header = &.{ "file", "size" } });
+        gallery.selection.allow(columns.rect());
+        gallery.selection.allow(table.rect());
         try treeGuides(draw.panel(tiles[1][2], .{ .title = "Tree guides" }));
+    }
+
+    /// A diverging bar with a name and a number on each row.
+    fn changes(area: Region) !void {
+        const rows = [_]struct { []const u8, f64 }{
+            .{ "parse", -0.42 }, .{ "format", -0.13 }, .{ "lex", 0.05 }, .{ "link", 0.27 }, .{ "emit", 0.8 },
+        };
+        const width = area.columns -| 16;
+        for (rows, 0..) |change, at| {
+            const line = area.row(@intCast(at * 2));
+            const look = fg(if (change[1] < 0) green else pink);
+            line.print(change[0], muted);
+            const bar = line.sub(.{ .column = 8 }, .{ .rows = 1, .columns = width });
+            try draw.writeDivergingBar(bar, change[1], .{ .width = width, .max = 0.5, .left_style = look, .right_style = look });
+            var buffer: [8]u8 = undefined;
+            const percent: i32 = @intFromFloat(@round(change[1] * 100));
+            const sign = if (percent > 0) "+" else "";
+            const value = std.fmt.bufPrint(&buffer, "{s}{d}%", .{ sign, percent }) catch unreachable;
+            line.sub(.{ .column = area.columns -| 6 }, .{ .rows = 1, .columns = 6 }).print(value, look);
+        }
+        area.row(11).print("green is faster, pink is slower", muted);
     }
 
     fn treeGuides(area: Region) !void {
@@ -503,6 +548,7 @@ const Gallery = struct {
     fn textPage(gallery: *Gallery, body: Region) !void {
         const tiles = draw.grid(2, 2, body);
         gallery.text_view.draw(draw.panel(tiles[0][0], .{ .title = "TextView" }), prose, .{ .line_numbers = muted });
+        if (gallery.text_view.text_place) |place| gallery.selection.allow(place);
         const filter = draw.panel(tiles[0][1], .{ .title = "Filter" });
         gallery.filter.draw(filter, &fruit, gallery.query.text(), .{});
         const field = draw.panel(tiles[1][0], .{ .title = "TextField and CodeField" });
@@ -551,6 +597,15 @@ const Gallery = struct {
 
     /// Returns `false` to end the program.
     fn handle(gallery: *Gallery, event: Terminal.Event) bool {
+        switch (gallery.selection.handle(event)) {
+            .ignored => {},
+            .changed => return true,
+            .selected => {
+                gallery.is_copying = true;
+
+                return true;
+            },
+        }
         // Only the mouse goes to the tabs. The arrows belong to the page.
         if (event == .mouse and gallery.tabs.handle(event)) {
             return gallery.show(@min(gallery.tabs.selected, pages.len - 1));
@@ -561,7 +616,8 @@ const Gallery = struct {
             if (key.is(.page_down)) return gallery.show((@backingInt(gallery.page) + 1) % pages.len);
             if (key.is(.page_up)) return gallery.show((@backingInt(gallery.page) + pages.len - 1) % pages.len);
             if (gallery.page != .forms and gallery.page != .text) {
-                if (key.is(.char('q')) or key.is(.escape)) return false;
+                const deselects = gallery.page == .flow and gallery.view.selected != null;
+                if (key.is(.char('q')) or (key.is(.escape) and !deselects)) return false;
                 for (0..pages.len) |at| {
                     if (key.is(.char(@intCast('1' + at)))) return gallery.show(at);
                 }
@@ -673,6 +729,7 @@ pub fn main(init: std.process.Init) !void {
     while (is_open) {
         try gallery.frame((try session.frame()));
         try session.render();
+        try gallery.copy(session);
 
         const now = Io.Timestamp.now(init.io, .awake);
         const left = now.durationTo(next_step);

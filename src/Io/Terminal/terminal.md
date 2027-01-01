@@ -180,7 +180,11 @@ For a question with the arrow keys and no full screen, use
 
 - [`Form`](widgets/controls/Form.zig): labelled fields with checks, submit and cancel.
 - [`Button`](widgets/controls/Button.zig): a button for Enter, Space or a click.
-- [`Toggle`](widgets/controls/Toggle.zig): an on and off switch.
+- [`Toggle`](widgets/controls/Toggle.zig): an on and off switch, with a track
+  and a knob.
+- [`Selection`](widgets/controls/Selection.zig): text that the user selects with
+  the mouse, in any part of a screen. A program that reads the mouse stops the
+  selection of the terminal, and this gives it back.
 - [`Slider`](widgets/controls/Slider.zig): a number on a track.
 - [`NumberStepper`](widgets/controls/NumberStepper.zig): a whole number that goes up and down.
 - [`Select`](widgets/controls/Select.zig): a dropdown.

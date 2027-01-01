@@ -55,10 +55,16 @@ test "a toggle changes with Space, arrows and a click" {
     var toggle: terminal.Toggle = .{};
 
     toggle.draw(screen.area(), .{});
-    try expectText(&screen, "○── off\n");
+    try expectText(&screen,
+        \\▐██  ▌ off
+        \\
+    );
     try testing.expectEqual(.changed, toggle.handle(key(.char(' '))));
     toggle.draw(screen.area(), .{ .marks = .ascii });
-    try expectText(&screen, "--O on\n");
+    try expectText(&screen,
+        \\[  ##] on
+        \\
+    );
     try testing.expectEqual(.used, toggle.handle(key(.right)));
     try testing.expectEqual(.changed, toggle.handle(key(.left)));
     toggle.draw(screen.area(), .{});
@@ -248,7 +254,7 @@ test "a form draws each control, and shows the messages of its checks" {
     try expectText(&screen,
         \\▸ Name        [ your name            ]
         \\  Email       [                      ]
-        \\  Wrap lines  ○── off
+        \\  Wrap lines  ▐██  ▌ off
         \\  Volume      ━━━━━━━━●───────────  40
         \\  Retries     [−]  3 [+]
         \\  Mode        [ Debug       ▾ ]
@@ -269,7 +275,7 @@ test "a form draws each control, and shows the messages of its checks" {
         \\              ! enter a value
         \\  Email       [                      ]
         \\              ! enter an email address, such a..
-        \\  Wrap lines  o-- off
+        \\  Wrap lines  [##  ] off
         \\  Volume      ========O-----------  40
         \\  Retries     [-]  3 [+]
         \\  Mode        [ Debug       v ]

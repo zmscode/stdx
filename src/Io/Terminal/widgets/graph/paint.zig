@@ -150,7 +150,8 @@ const Border = struct {
     right: []const u8,
 };
 
-/// Gives the characters of an outline.
+/// Gives the characters of an outline. A node with round corners keeps them when
+/// it is selected, so its marks show the selection with no colour.
 fn borderOf(
     /// The shape of the node.
     shape: Shape,
@@ -160,17 +161,51 @@ fn borderOf(
     is_selected: bool,
 ) Border {
     if (glyphs == .ascii) return asciiBorder(shape, is_selected);
-    if (is_selected) {
-        const corners: [4][]const u8 = if (shape == .diamond) .{ "╱", "╲", "╲", "╱" } else .{ "┏", "┓", "┗", "┛" };
-        return .{ .corners = corners, .across = "━", .side = "┃", .down = "┳", .right = "┣" };
+    if (is_selected and !isRound(shape)) {
+        return .{ .corners = .{ "┏", "┓", "┗", "┛" }, .across = "━", .side = "┃", .down = "┳", .right = "┣" };
     }
 
     return switch (shape) {
         .box => .{ .corners = .{ "┌", "┐", "└", "┘" }, .across = "─", .side = "│", .down = "┬", .right = "├" },
         .rounded => .{ .corners = .{ "╭", "╮", "╰", "╯" }, .across = "─", .side = "│", .down = "┬", .right = "├" },
-        .diamond => .{ .corners = .{ "╱", "╲", "╲", "╱" }, .across = "─", .side = "│", .down = "┬", .right = "├" },
+        .diamond => .{ .corners = .{ "╭", "╮", "╰", "╯" }, .across = "─", .side = "│", .down = "┬", .right = "├" },
         .double => .{ .corners = .{ "╔", "╗", "╚", "╝" }, .across = "═", .side = "║", .down = "╤", .right = "╟" },
     };
+}
+
+/// Tells if a shape has round corners.
+fn isRound(
+    /// The shape of the node.
+    shape: Shape,
+) bool {
+    return shape == .rounded or shape == .diamond;
+}
+
+/// Writes the marks in the sides of a diamond, and of a selected node with round
+/// corners.
+fn drawMarks(
+    /// The pen.
+    pen: Pen,
+    /// The shape of the node.
+    shape: Shape,
+    /// Its place.
+    place: Place,
+    /// `true` for the selected node.
+    is_selected: bool,
+    /// How the outline looks.
+    style: Style,
+) void {
+    const is_ascii = pen.options.glyphs == .ascii;
+    const row = place.row +| place.height / 2;
+    const left = place.column;
+    const right = place.column +| place.width -| 1;
+    if (shape == .diamond) {
+        pen.put(.{ .column = left, .row = row }, if (is_ascii) "<" else "◇", 1, style);
+        pen.put(.{ .column = right, .row = row }, if (is_ascii) ">" else "◇", 1, style);
+    }
+    if (!is_selected or !isRound(shape) or is_ascii) return;
+    pen.put(.{ .column = left +| 1, .row = row }, "▸", 1, style);
+    pen.put(.{ .column = right -| 1, .row = row }, "◂", 1, style);
 }
 
 /// Gives the characters of an outline in ASCII.
@@ -377,14 +412,49 @@ const Pen = struct {
         return screen.cells[row * screen.size.columns + column].bytes();
     }
 
+    /// Gives the character of a cell a new colour, and keeps the character.
+    fn recolour(
+        /// The pen.
+        pen: Pen,
+        /// A cell of the graph.
+        cell: Cell,
+        /// The new look.
+        style: Style,
+    ) void {
+        const at = pen.locate(cell) orelse return;
+        var buffer: [16]u8 = undefined;
+        const bytes = pen.bytesAt(at);
+        const copy = buffer[0..@min(bytes.len, buffer.len)];
+        @memcpy(copy, bytes[0..copy.len]);
+        _ = pen.area.printAt(at, copy, style);
+    }
+
+    /// Writes a dot in a cell of a line, in the colour that the cell has.
+    fn bead(
+        /// The pen.
+        pen: Pen,
+        /// A cell of the graph.
+        cell: Cell,
+    ) void {
+        const at = pen.locate(cell) orelse return;
+        const screen = pen.area.screen;
+        const row = @as(usize, pen.area.position.row) + at.row;
+        const column = @as(usize, pen.area.position.column) + at.column;
+        if (row >= screen.size.rows or column >= screen.size.columns) return;
+        const target = &screen.cells[row * screen.size.columns + column];
+        const old = target.*;
+        _ = pen.area.printAt(at, if (pen.options.glyphs == .ascii) "*" else "•", .{});
+        target.foreground = old.foreground;
+        target.background = old.background;
+        target.attributes = old.attributes;
+    }
+
     /// Draws the dots that move along an animated line.
     fn flow(
         /// The pen.
         pen: Pen,
         /// The line.
         route: Route,
-        /// How the dots look.
-        style: Style,
     ) void {
         // The cells of the line so far.
         var walked: u64 = 0;
@@ -400,7 +470,7 @@ const Pen = struct {
                     .column = one.column +| std.math.sign(two.column -| one.column) * move,
                     .row = one.row +| std.math.sign(two.row -| one.row) * move,
                 };
-                pen.put(cell, if (pen.options.glyphs == .ascii) "*" else "•", 1, style);
+                pen.bead(cell);
             }
             walked += len;
         }
@@ -431,7 +501,6 @@ const Pen = struct {
         if (is_title) return;
         const is_selected = pen.options.selected == index;
         var look = if (is_selected) pen.options.selected_style else node.style;
-        if (node.fill) |fill| look.background = fill;
         if (!pen.options.handles) {
             const border = borderOf(node.shape, pen.options.glyphs, is_selected);
             if (cell.row == place.row +| place.height -| 1) return pen.put(cell, border.down, 1, look);
@@ -657,6 +726,59 @@ fn isMarked(
     return edge.from == selected or edge.to == selected;
 }
 
+/// Tells if edges of different looks leave one node. Their shared first part then
+/// has the look of the node, so that no edge takes the colour of another. The
+/// selected node and its edges keep the look of the selection.
+fn isShared(
+    /// The nodes and edges.
+    graph: Graph,
+    /// The number of edges with a line.
+    count: usize,
+    /// The node.
+    from: usize,
+    /// The settings.
+    options: DrawOptions,
+) bool {
+    if (from >= graph.nodes.len) return false;
+    var first: ?Style = null;
+    for (graph.edges[0..count]) |edge| {
+        if (edge.from != from) continue;
+        if (isMarked(edge, options)) return false;
+        const style = first orelse {
+            first = edge.style;
+            continue;
+        };
+        if (!std.meta.eql(style, edge.style)) return true;
+    }
+
+    return false;
+}
+
+/// Gives the shared first part of the lines of a node the look of the node.
+fn drawTrunks(
+    /// The pen.
+    pen: Pen,
+    /// The nodes and edges.
+    graph: Graph,
+    /// The lines of the edges.
+    routes: []const Route,
+) void {
+    const direction = pen.options.direction;
+    for (routes, graph.edges[0..routes.len]) |route, edge| {
+        if (route.len < 2 or edge.path != .step) continue;
+        if (!isShared(graph, routes.len, edge.from, pen.options)) continue;
+        const from = cellOf(route.points[0], direction);
+        const to = cellOf(route.points[1], direction);
+        const length = @min(@abs(to.column -| from.column) + @abs(to.row -| from.row), flow_cells_max);
+        var cell = from;
+        for (0..length + 1) |_| {
+            pen.recolour(cell, graph.nodes[edge.from].style);
+            cell.column +|= std.math.sign(to.column -| from.column);
+            cell.row +|= std.math.sign(to.row -| from.row);
+        }
+    }
+}
+
 /// Draws one box with its label over anything below it.
 fn drawNode(
     /// The pen.
@@ -670,11 +792,11 @@ fn drawNode(
 ) void {
     const border = borderOf(node.shape, pen.options.glyphs, is_selected);
     var style = if (is_selected) pen.options.selected_style else node.style;
+    // Many fonts draw a bold arc apart from its lines. The marks show the selection.
+    if (is_selected and isRound(node.shape)) style.bold = false;
     var body: Style = .{};
-    if (node.fill) |fill| {
-        style.background = fill;
-        body.background = fill;
-    }
+    // The fill stops inside the outline, so the corners stay round.
+    if (node.fill) |fill| body.background = fill;
     const offset = pen.options.offset;
     const right = place.column +| place.width -| 1;
     const bottom = place.row +| place.height -| 1;
@@ -695,6 +817,7 @@ fn drawNode(
     }
     drawTitle(pen, node.title, place, style);
     drawLabel(pen, node, place);
+    drawMarks(pen, node.shape, place, is_selected, style);
 }
 
 /// Writes a title in the top line of a frame.
@@ -767,8 +890,9 @@ fn drawEnds(
         const style = if (isMarked(edge, options)) options.selected_edge_style else edge.style;
         const head = cellOf(route.points[route.len - 1], options.direction);
         const heading = headingOf(route, options.direction);
-        if (edge.animated and edge.path == .step) pen.flow(route, options.selected_edge_style);
-        pen.handle(graph, places, edge.from, sourceCell(route, options.direction), style);
+        if (edge.animated and edge.path == .step) pen.flow(route);
+        const leaves = if (isShared(graph, routes.len, edge.from, options)) graph.nodes[edge.from].style else style;
+        pen.handle(graph, places, edge.from, sourceCell(route, options.direction), leaves);
         pen.put(head, headGlyph(heading, options.glyphs), 1, style);
         const behind: Cell = .{
             .column = head.column +| @as(i32, @intFromBool(heading.right)) - @intFromBool(heading.left),
@@ -934,6 +1058,7 @@ pub fn draw(
     drawGroups(pen, graph, places);
     drawLines(pen, graph, routes, false);
     drawLines(pen, graph, routes, true);
+    drawTrunks(pen, graph, routes);
 
     const count = @min(graph.nodes.len, places.len);
     for (graph.nodes[0..count], places[0..count], 0..) |node, place, index| {

@@ -24,19 +24,24 @@ is_on: bool = false,
 /// Where the last `draw` wrote the switch, in cells of the screen.
 place: ?Region.Rect = null,
 
-/// The characters of the switch. The two states differ with no colour.
+/// The characters of the switch: a track with a knob. The two states differ with
+/// no colour, because the knob moves.
 ///
 /// ```zig
 /// wrap.draw(area, .{ .marks = .ascii });
 /// ```
 pub const Marks = struct {
-    /// The switch when it is on.
-    on: []const u8 = "──●",
-    /// The switch when it is off.
-    off: []const u8 = "○──",
+    /// The track when the switch is on, with the knob at the right.
+    on: []const u8 = "  ██",
+    /// The track when the switch is off, with the knob at the left.
+    off: []const u8 = "██  ",
+    /// The left end of the track, in the colour of the track.
+    left: []const u8 = "▐",
+    /// The right end of the track, in the colour of the track.
+    right: []const u8 = "▌",
 
     /// ASCII only.
-    pub const ascii: Marks = .{ .on = "--O", .off = "o--" };
+    pub const ascii: Marks = .{ .on = "  ##", .off = "##  ", .left = "[", .right = "]" };
 };
 
 /// How `draw` looks.
@@ -51,10 +56,11 @@ pub const Options = struct {
     on_label: []const u8 = "on",
     /// After the switch when it is off.
     off_label: []const u8 = "off",
-    /// How the switch looks when it is on.
-    on_style: Style = .{ .foreground = .{ .basic = .green } },
+    /// How the switch looks when it is on. The foreground is the knob, and the
+    /// background is the track.
+    on_style: Style = .{ .foreground = .{ .basic = .bright_white }, .background = .{ .basic = .green } },
     /// How the switch looks when it is off.
-    off_style: Style = .{ .dim = true },
+    off_style: Style = .{ .foreground = .{ .basic = .white }, .background = .{ .basic = .bright_black } },
     /// Added to the label with the focus: the label is bold.
     focused_style: Style = .{ .bold = true },
     /// The characters.
@@ -76,11 +82,16 @@ pub fn draw(
 ) void {
     const mark = if (toggle.is_on) options.marks.on else options.marks.off;
     const label = if (toggle.is_on) options.on_label else options.off_label;
-    const cells = safe.safeWidth(mark) +| 1 +| safe.safeWidth(label);
+    const ends = safe.safeWidth(options.marks.left) +| safe.safeWidth(options.marks.right);
+    const cells = ends +| safe.safeWidth(mark) +| 1 +| safe.safeWidth(label);
     const line = area.sub(.{}, .{ .rows = 1, .columns = @intCast(@min(cells, 65535)) });
     toggle.place = line.rect();
     const style = if (toggle.is_on) options.on_style else options.off_style;
-    const column = control.put(line, 0, mark, style);
+    // An end is half a cell of the colour of the track.
+    const end: Style = .{ .foreground = style.background };
+    var column = control.put(line, 0, options.marks.left, end);
+    column = control.put(line, column, mark, style);
+    column = control.put(line, column, options.marks.right, end);
     _ = control.put(line, column +| 1, label, if (options.focused) options.focused_style else .{});
 }
 

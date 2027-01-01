@@ -66,6 +66,7 @@ pub const Scroller = @import("widgets/text/Scroller.zig");
 pub const ControlResult = @import("widgets/controls/control.zig").Result;
 pub const Button = @import("widgets/controls/Button.zig");
 pub const Toggle = @import("widgets/controls/Toggle.zig");
+pub const Selection = @import("widgets/controls/Selection.zig");
 pub const NumberStepper = @import("widgets/controls/NumberStepper.zig");
 pub const Slider = @import("widgets/controls/Slider.zig");
 pub const Select = @import("widgets/controls/Select.zig");

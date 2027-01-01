@@ -34,6 +34,9 @@ total: usize = 0,
 page: usize = 1,
 /// Where the last `draw` was, in cells of the screen.
 bounds: ?Region.Rect = null,
+/// Where the last `draw` wrote the text, without the line numbers and the bar, in
+/// cells of the screen. Give it to `Selection.allow`.
+text_place: ?Region.Rect = null,
 /// Where the bar of the last `draw` was, or `null` when it had no bar.
 bar: ?Region.Rect = null,
 /// `true` while the user drags the bar.
@@ -146,6 +149,7 @@ pub fn draw(
     view.reveal(text);
     view.bounds = area.rect();
     view.bar = null;
+    view.text_place = area.sub(.{ .column = gutter }, .{ .rows = area.rows, .columns = columns }).rect();
 
     view.drawLines(area, text, gutter, columns, options);
     if (has_bar) {

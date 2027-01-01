@@ -63,6 +63,8 @@ pub const Drag = struct {
     last: Position,
     /// `true` when the drag started on the handle of `node` and makes an edge.
     is_link: bool = false,
+    /// `true` after the mouse moved with its button down.
+    is_moved: bool = false,
 };
 
 /// What an event did.
@@ -321,7 +323,9 @@ pub fn reveal(
 /// - The arrows select the nearest node on that side. With Shift they pan.
 /// - Tab and Shift-Tab select the next and the previous node.
 /// - `c` centres the selected node, and `f` fits the whole graph.
-/// - A click selects a node. A drag moves the node, or the view.
+/// - A click selects a node, and a click on the background selects none. A drag
+///   moves the node, or the view.
+/// - Escape selects none. With no selected node, the view ignores it.
 /// - The wheel pans. With Shift it pans across.
 ///
 /// ```zig
@@ -360,6 +364,10 @@ fn handleKey(
     if (key.is(.enter)) return if (view.selected == null) .ignored else .activated;
     if (key.is(.char('f'))) {
         view.fit();
+        return .changed;
+    }
+    if (key.is(.escape) and view.selected != null) {
+        view.selected = null;
         return .changed;
     }
     if (places.len == 0) return .ignored;
@@ -498,6 +506,8 @@ fn handleMouse(
         .release => {
             const drag = view.drag orelse return .ignored;
             view.drag = null;
+            // A click on the background, and not a pan, selects nothing.
+            if (drag.node == null and !drag.is_moved) view.selected = null;
             if (drag.is_link) return view.link(drag.node.?, at, places);
         },
         .scroll_up, .scroll_down => {
@@ -547,7 +557,7 @@ fn dragTo(
 ) void {
     const columns = @as(i32, at.column) - drag.last.column;
     const rows = @as(i32, at.row) - drag.last.row;
-    view.drag = .{ .node = drag.node, .last = at, .is_link = drag.is_link };
+    view.drag = .{ .node = drag.node, .last = at, .is_link = drag.is_link, .is_moved = true };
     if (drag.is_link) return;
     const node = drag.node orelse {
         // The graph follows the mouse, so the view goes the other way.

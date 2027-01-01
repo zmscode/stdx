@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `Terminal.Selection`: drag to select text of any widget, then copy it.
+  `CodeBlock`, `DiffView` and `TextView` give `text_place` for it.
 - `zig build gallery`: a program that shows the terminal widgets.
 - Widgets for reports: `draw.Columns`, `draw.fitWidths`, `draw.writeBars`,
   `draw.Tree`, `draw.writeFields`, `draw.LiveLine` and `draw.truncate`.
@@ -40,6 +42,11 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `Toggle` shows a track with a knob, and `draw.writeDivergingBar` shows blocks
+  in steps of half a cell.
+- Graphs: a diamond has round corners and a mark on each side, a selected node
+  keeps its round corners, moving dots take the colour of their line, and a
+  click on the background or Escape selects no node.
 - `stdx.json.parse` and `parseBorrowed` use their faster parser also for tagged
   unions, tuples, `[N]u8` arrays, single pointers, vectors, slices with a
   sentinel, byte slices written as lists, `std.json.Value` and
