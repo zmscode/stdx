@@ -40,11 +40,11 @@ test "a tree view draws guides, marks and details" {
 
     tree.draw(screen.area(), &nodes, .{});
     try expectText(&screen,
-        \\  ▾ src
-        \\  ├─ ▾ Io
+        \\  ▼ src
+        \\  ├─ ▼ Io
         \\› │  ├─   M reader.zig     3 kB
-        \\  │  └─ ▸ Terminal
-        \\  ├─ ▾ math
+        \\  │  └─ ▶ Terminal
+        \\  ├─ ▼ math
         \\  │  └─   big.zig
         \\  └─   stdx.zig            2 kB
         \\    build.zig
@@ -70,7 +70,17 @@ test "a tree view opens, closes and moves with keys" {
     var expanded: [nodes.len]bool = @splat(false);
     var tree: terminal.TreeView = .{ .expanded = &expanded };
     tree.draw(screen.area(), &nodes, .{});
-    try expectText(&screen, "› ▸ src\n    build.zig\n\n\n\n\n\n\n");
+    try expectText(&screen,
+        \\› ▶ src
+        \\    build.zig
+        \\
+        \\
+        \\
+        \\
+        \\
+        \\
+        \\
+    );
 
     try testing.expectEqual(0, tree.handle(key(.right), &nodes).toggled);
     try testing.expectEqual(.used, tree.handle(key(.right), &nodes));

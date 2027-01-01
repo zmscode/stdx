@@ -44,16 +44,16 @@ list_place: ?Region.Rect = null,
 /// ```
 pub const Marks = struct {
     /// Before the chosen item.
-    left: []const u8 = "[ ",
+    left: []const u8 = " ",
     /// After the chosen item.
-    right: []const u8 = " ▾ ]",
+    right: []const u8 = " ▼ ",
     /// Before the highlighted item of the list.
     cursor: []const u8 = "› ",
     /// The lines of the box of the list.
     line: rule_module.Line = .rounded,
 
     /// ASCII only.
-    pub const ascii: Marks = .{ .right = " v ]", .cursor = "> ", .line = .ascii };
+    pub const ascii: Marks = .{ .left = "[ ", .right = " v ]", .cursor = "> ", .line = .ascii };
 };
 
 /// How `draw` and `drawList` look.
@@ -70,6 +70,10 @@ pub const Options = struct {
     rows_max: u16 = 8,
     /// How the closed control looks.
     style: Style = .{},
+    /// How the field of the value looks, behind `style`.
+    field_style: Style = .{ .background = .{ .rgb = .{ .r = 52, .g = 55, .b = 72 } } },
+    /// How the part with the arrow looks.
+    arrow_style: Style = .{ .bold = true, .foreground = .{ .basic = .black }, .background = .{ .basic = .cyan } },
     /// How the closed control looks with the focus.
     focused_style: Style = .{ .bold = true },
     /// How the border of the list looks.
@@ -130,7 +134,9 @@ pub fn draw(
     const width: u16 = @intCast(@min(select.widest(options.placeholder) +| extra, area.columns));
     const line = area.sub(.{}, .{ .rows = 1, .columns = width });
     select.place = line.rect();
-    const style = if (options.focused) options.focused_style else options.style;
+    var style = if (options.focused) options.focused_style else options.style;
+    if (style.background == .default) style.background = options.field_style.background;
+    line.fill(" ", style);
     var column = control.put(line, 0, marks.left, style);
     var text_style = style;
     if (select.chosen() == null) text_style.dim = true;
@@ -139,7 +145,7 @@ pub fn draw(
     const room = line.sub(.{}, .{ .rows = 1, .columns = line.columns - right });
     _ = control.put(room, column, select.chosen() orelse options.placeholder, text_style);
     column = line.columns - right;
-    _ = control.put(line, column, marks.right, style);
+    _ = control.put(line, column, marks.right, options.arrow_style);
 }
 
 /// Writes the open list below the control, or above it when there is more room.

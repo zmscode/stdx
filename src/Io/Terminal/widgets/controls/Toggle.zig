@@ -32,14 +32,18 @@ place: ?Region.Rect = null,
 /// ```
 pub const Marks = struct {
     /// The track when the switch is on, with the knob at the right.
-    on: []const u8 = "  ██",
+    on: []const u8 = "   ██",
     /// The track when the switch is off, with the knob at the left.
-    off: []const u8 = "██  ",
-    /// The left end of the track, in the colour of the track.
-    left: []const u8 = "▐",
-    /// The right end of the track, in the colour of the track.
-    right: []const u8 = "▌",
+    off: []const u8 = "██   ",
+    /// Before the track. An end has the colour of what it touches: the knob or the
+    /// track.
+    left: []const u8 = "",
+    /// After the track.
+    right: []const u8 = "",
 
+    /// Round ends. It needs a font with the Powerline characters, such as a Nerd
+    /// Font.
+    pub const pill: Marks = .{ .on = "  █", .off = "█  ", .left = "\u{e0b6}", .right = "\u{e0b4}" };
     /// ASCII only.
     pub const ascii: Marks = .{ .on = "  ##", .off = "##  ", .left = "[", .right = "]" };
 };
@@ -87,12 +91,25 @@ pub fn draw(
     const line = area.sub(.{}, .{ .rows = 1, .columns = @intCast(@min(cells, 65535)) });
     toggle.place = line.rect();
     const style = if (toggle.is_on) options.on_style else options.off_style;
-    // An end is half a cell of the colour of the track.
-    const end: Style = .{ .foreground = style.background };
-    var column = control.put(line, 0, options.marks.left, end);
+    var column = control.put(line, 0, options.marks.left, endStyle(style, mark, 0));
     column = control.put(line, column, mark, style);
-    column = control.put(line, column, options.marks.right, end);
+    column = control.put(line, column, options.marks.right, endStyle(style, mark, mark.len -| 1));
     _ = control.put(line, column +| 1, label, if (options.focused) options.focused_style else .{});
+}
+
+/// Gives the look of an end of the track: the colour of the knob when the knob
+/// is at that end, and else the colour of the track.
+fn endStyle(
+    /// The look of the switch.
+    style: Style,
+    /// The track with its knob.
+    mark: []const u8,
+    /// The first or the last byte at that end.
+    at: usize,
+) Style {
+    const is_track = at >= mark.len or mark[at] == ' ';
+
+    return .{ .foreground = if (is_track) style.background else style.foreground };
 }
 
 /// Changes with Space or a click. Right puts the switch on, and Left puts it off.

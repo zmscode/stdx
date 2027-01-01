@@ -5,6 +5,7 @@ const layout = @import("../../../../math/layout.zig");
 const terminal_module = @import("../../terminal.zig");
 const Region = @import("../../screen/Region.zig");
 const ListState = @import("../controls/ListState.zig");
+const rule = @import("rule.zig");
 
 const Style = terminal_module.Style;
 
@@ -44,6 +45,13 @@ pub const TableOptions = struct {
     selected_style: Style = .{ .bold = true, .foreground = .{ .basic = .black }, .background = .{ .basic = .cyan } },
     /// The cells between two columns.
     gap: u16 = 1,
+    /// Draws a line between two columns and under the header, so that the rows
+    /// read as a table. The lines take the middle of a gap of 3 cells or more.
+    lines: ?rule.Line = null,
+    /// How those lines look.
+    line_style: Style = .{ .dim = true },
+    /// How each second row looks, or `null` for `style`.
+    stripe_style: ?Style = null,
 };
 
 /// One line of a list for the program to fill.
@@ -186,17 +194,56 @@ pub fn writeTable(
 ) void {
     var storage: [columns_max]u16 = undefined;
     const sizes = columnSizes(area.columns, options, &storage);
-    const head: u16 = @intFromBool(options.header.len > 0);
+    var head: u16 = @intFromBool(options.header.len > 0);
     if (head == 1) writeCells(area.row(0), options.header, sizes, options.gap, options.header_style);
+    if (head == 1 and options.lines != null) {
+        const across = area.row(1);
+        across.fill(options.lines.?.horizontal, options.line_style);
+        head = 2;
+    }
 
     const body = area.sub(.{ .row = head }, .{ .rows = area.rows, .columns = area.columns });
     const range = state.view(rows.len, body.rows);
     for (rows[range.start..range.end], range.start..) |cells, index| {
         const line = body.row(@intCast(index - range.start));
         const chosen = index == state.selected;
-        const style = if (chosen) options.selected_style else options.style;
-        if (chosen) line.fill(" ", style);
+        const striped = if (index % 2 == 1) options.stripe_style else null;
+        const style = if (chosen) options.selected_style else striped orelse options.style;
+        if (chosen or striped != null) line.fill(" ", style);
         writeCells(line, cells, sizes, options.gap, style);
+    }
+    const used: u16 = @intCast(@min(head + (range.end - range.start), area.rows));
+    writeColumnLines(area.sub(.{}, .{ .rows = used, .columns = area.columns }), sizes, options);
+}
+
+/// Draws the lines between the columns, in the middle of each gap.
+fn writeColumnLines(
+    /// The region of the table.
+    area: Region,
+    /// The width of each column.
+    sizes: []const u16,
+    /// The settings.
+    options: TableOptions,
+) void {
+    const lines = options.lines orelse return;
+    var column: u16 = 0;
+    for (sizes[0..sizes.len -| 1]) |size| {
+        column +|= size;
+        const at = column +| options.gap / 2;
+        column +|= options.gap;
+        if (at >= area.columns) return;
+        for (0..area.rows) |index| {
+            const row: u16 = @intCast(index);
+            const is_rule = row == 1 and options.header.len > 0;
+            const style = options.line_style;
+            // The line keeps the colour behind the row.
+            const screen = area.screen;
+            const index_of = (@as(usize, area.position.row) + row) * screen.size.columns + area.position.column + at;
+            const under = screen.cells[index_of].background;
+            const cell = area.sub(.{ .row = row, .column = at }, .{ .rows = 1, .columns = 1 });
+            cell.print(if (is_rule) lines.cross else lines.vertical, style);
+            if (!is_rule) screen.cells[index_of].background = under;
+        }
     }
 }
 

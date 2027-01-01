@@ -36,7 +36,6 @@ const tree_module = @import("layout/tree.zig");
 const bars_module = @import("charts/bars.zig");
 const diverging_module = @import("charts/diverging.zig");
 const histogram_module = @import("charts/histogram.zig");
-const range_module = @import("charts/range.zig");
 const keys_module = @import("controls/keys.zig");
 const dots_module = @import("charts/dots.zig");
 const plot_module = @import("charts/plot.zig");
@@ -259,16 +258,8 @@ pub const bin = histogram_module.bin;
 pub const HistogramOptions = histogram_module.HistogramOptions;
 /// One line for each bin: its label, a bar and its count.
 pub const writeHistogram = histogram_module.writeHistogram;
-/// The five values of one row of a range plot.
-pub const Range = range_module.Range;
-/// The characters of a range plot.
-pub const RangeGlyphs = range_module.RangeGlyphs;
-/// How `writeRange` and `writeAxis` draw.
-pub const RangeOptions = range_module.RangeOptions;
-/// One row of a range plot.
-pub const writeRange = range_module.writeRange;
-/// An axis with labels at round values.
-pub const writeAxis = range_module.writeAxis;
+/// Which way the bars of a histogram go.
+pub const HistogramDirection = @import("charts/histogram.zig").HistogramDirection;
 /// How `writeHints` and `writeKeyHelp` draw.
 pub const HintsOptions = keys_module.HintsOptions;
 /// The keys of a program in one line.

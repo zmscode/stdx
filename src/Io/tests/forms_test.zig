@@ -56,7 +56,7 @@ test "a toggle changes with Space, arrows and a click" {
 
     toggle.draw(screen.area(), .{});
     try expectText(&screen,
-        \\▐██  ▌ off
+        \\██    off
         \\
     );
     try testing.expectEqual(.changed, toggle.handle(key(.char(' '))));
@@ -93,7 +93,10 @@ test "a number stepper stays inside its limits" {
     try testing.expectEqual(.changed, stepper.handle(mouse(.scroll_down, 0, 4)));
     try testing.expectEqual(.ignored, stepper.handle(key(.up)));
     stepper.draw(screen.area(), .{ .marks = .ascii });
-    try expectText(&screen, "[-]  9 [+]\n");
+    try expectText(&screen,
+        \\[-] 9 [+]
+        \\
+    );
 
     var huge: terminal.NumberStepper = .{
         .value = std.math.maxInt(i64),
@@ -172,14 +175,27 @@ test "a dropdown opens its list, and chooses with keys and clicks" {
 
     select.draw(screen.area(), .{});
     select.drawList(screen.area(), .{});
-    try expectText(&screen, "[ choose ▾ ]\n\n\n\n\n\n");
+    try expectText(&screen,
+        \\ choose ▼
+        \\
+        \\
+        \\
+        \\
+        \\
+        \\
+    );
     try testing.expectEqual(.used, select.handle(key(.enter)));
     try testing.expectEqual(.used, select.handle(key(.down)));
     select.draw(screen.area(), .{});
     select.drawList(screen.area(), .{});
-    try expectText(
-        &screen,
-        "[ choose ▾ ]\n╭──────────╮\n│  Debug   │\n│› Safe    │\n│  發布    │\n╰──────────╯\n",
+    try expectText(&screen,
+        \\ choose ▼
+        \\╭─────────╮
+        \\│  Debug  │
+        \\│› Safe   │
+        \\│  發布   │
+        \\╰─────────╯
+        \\
     );
     try testing.expectEqual(.changed, select.handle(key(.enter)));
     try testing.expectEqualStrings("Safe", select.chosen().?);
@@ -254,10 +270,10 @@ test "a form draws each control, and shows the messages of its checks" {
     try expectText(&screen,
         \\▸ Name        [ your name            ]
         \\  Email       [                      ]
-        \\  Wrap lines  ▐██  ▌ off
+        \\  Wrap lines  ██    off
         \\  Volume      ━━━━━━━━●───────────  40
-        \\  Retries     [−]  3 [+]
-        \\  Mode        [ Debug       ▾ ]
+        \\  Retries     [−] 3 [+]
+        \\  Mode         Debug       ▼
         \\  Targets     [ ] linux
         \\              [ ] macos
         \\
@@ -277,7 +293,7 @@ test "a form draws each control, and shows the messages of its checks" {
         \\              ! enter an email address, such a..
         \\  Wrap lines  [##  ] off
         \\  Volume      ========O-----------  40
-        \\  Retries     [-]  3 [+]
+        \\  Retries     [-] 3 [+]
         \\  Mode        [ Debug       v ]
         \\  Targets     [ ] linux
         \\              [ ] macos

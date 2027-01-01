@@ -39,6 +39,7 @@ const violet = rgb(190, 150, 250);
 const grey = rgb(110, 110, 125);
 
 const muted = fg(grey);
+const panel_fill = rgb(30, 32, 42);
 
 // The flowchart page.
 
@@ -83,27 +84,51 @@ const tree_nodes = [_]Terminal.TreeView.Node{
 const old_code =
     \\const std = @import("std");
     \\
-    \\/// Tells if a value is small.
-    \\fn isSmall(value: u32) bool {
-    \\    if (value < 10) {
-    \\        return true;
-    \\    }
-    \\    return false;
-    \\}
+    \\/// A cache with a fixed size.
+    \\pub const Cache = struct {
+    \\    items: [64]u32 = undefined,
+    \\    len: usize = 0,
     \\
+    \\    /// Adds a value. The oldest value leaves.
+    \\    pub fn put(cache: *Cache, value: u32) void {
+    \\        if (cache.len < 64) {
+    \\            cache.items[cache.len] = value;
+    \\            cache.len += 1;
+    \\        }
+    \\    }
+    \\
+    \\    pub fn has(cache: Cache, value: u32) bool {
+    \\        for (cache.items) |item| {
+    \\            if (item == value) return true;
+    \\        }
+    \\        return false;
+    \\    }
+    \\};
 ;
 
 const new_code =
     \\const std = @import("std");
     \\
-    \\/// Tells if a value is small.
-    \\fn isSmall(value: u32) bool {
-    \\    if (value <= 10) {
-    \\        return true;
-    \\    }
-    \\    return false;
-    \\}
+    \\/// A cache with a fixed size.
+    \\pub const Cache = struct {
+    \\    items: [128]u32 = undefined,
+    \\    len: usize = 0,
+    \\    next: usize = 0,
     \\
+    \\    /// Adds a value. The oldest value leaves.
+    \\    pub fn put(cache: *Cache, value: u32) void {
+    \\        cache.items[cache.next] = value;
+    \\        cache.next = (cache.next + 1) % cache.items.len;
+    \\        cache.len = @min(cache.len + 1, cache.items.len);
+    \\    }
+    \\
+    \\    pub fn has(cache: Cache, value: u32) bool {
+    \\        for (cache.items[0..cache.len]) |item| {
+    \\            if (item == value) return true;
+    \\        }
+    \\        return false;
+    \\    }
+    \\};
 ;
 
 const sample_json =
@@ -126,6 +151,8 @@ const prose =
     \\No widget here depends on more than the standard library.
     \\
 ;
+
+const targets = [_]Terminal.Choices.Item{ .{ .label = "linux" }, .{ .label = "macos" }, .{ .label = "windows" } };
 
 const Gallery = struct {
     page: Page = .flow,
@@ -181,7 +208,10 @@ const Gallery = struct {
 
     list: Terminal.ListState = .{},
     choices: Terminal.Choices = .{ .kind = .many, .chosen = &.{} },
-    checked: [3]bool = .{ true, false, false },
+    checked: [3]bool = .{ true, true, false },
+    picked: [3]bool = .{ false, true, false },
+    /// `true` to copy text as soon as the mouse selects it.
+    copy_on_select: bool = false,
     name_buffer: [64]u8 = undefined,
 
     /// Sets the parts that point into the gallery itself.
@@ -286,12 +316,12 @@ const Gallery = struct {
         foot.print(switch (gallery.page) {
             .flow => "arrows/Tab select · Esc or a click on the background deselects · drag to move or pan · drag a lower ● to connect · q quit",
             .spinners, .charts => "PageUp/PageDown or 1-9 change the page · q quit",
-            .code => "drag over text to copy it · arrows/wheel scroll · n/p next change · f fold · q quit",
-            .forms => "Tab move · Space/arrows change · F2 moves to the tree · PageUp/PageDown page · Ctrl-C quit",
-            .live => "drag over the log to copy it · t toast · e error line · arrows scroll · q quit",
+            .code => "drag to select · y copies · o copies on select · n/p next change · f fold · q quit",
+            .forms => "Tab move · Space/arrows change · Ctrl+T moves to the tree · PageUp/PageDown page · Ctrl-C quit",
+            .live => "drag to select · y copies · t toast · e error line · arrows scroll · q quit",
             .basics => "arrows select · Space toggles · q quit",
-            .reports => "drag over the numbers to copy them · arrows select a row · q quit",
-            .text => "drag over text to copy · type to filter · F3 dialog · F4 menu · PageUp/PageDown page · Ctrl-C quit",
+            .reports => "drag to select · y copies · arrows select a row · q quit",
+            .text => "type to filter · Ctrl+F dialog · Ctrl+G menu · drag and Ctrl+Y copy · PageUp/PageDown page · Ctrl-C quit",
         }, muted);
     }
 
@@ -406,29 +436,70 @@ const Gallery = struct {
     }
 
     fn chartPage(gallery: *Gallery, body: Region) void {
-        const tiles = draw.grid(2, 2, body);
+        const tiles = draw.grid(2, 3, body);
         const rates = ratesAsFloats(gallery.rates);
         var slow: [rates.len]f64 = undefined;
         for (&slow, rates, 0..) |*value, rate, at| value.* = rate / 2 + @as(f64, @floatFromInt(at % 3));
-        draw.writeLineChart(draw.panel(tiles[0][0], .{ .title = "Line" }), &.{
+        const limit: [rates.len]f64 = @splat(45);
+        draw.writeLineChart(draw.panel(tiles[0][0], .{ .title = "Live lines" }), &.{
             .{ .name = "build", .values = &rates, .style = fg(teal) },
             .{ .name = "test", .values = &slow, .style = fg(pink) },
         }, .{ .unit = " ms", .x_labels = &.{ "then", "now" } });
-        draw.writeLineChart(draw.panel(tiles[0][1], .{ .title = "Scatter" }), &.{.{ .values = &slow, .style = fg(yellow) }}, .{ .kind = .scatter });
-        draw.writeColumnChart(draw.panel(tiles[1][0], .{ .title = "Columns" }), &.{.{ .values = &.{ 12, 30, 22, 41, 9, 27 }, .style = fg(blue) }}, .{ .labels = &.{ "mon", "tue", "wed", "thu", "fri", "sat" }, .highlight = 3 });
-        draw.writeColumnChart(draw.panel(tiles[1][1], .{ .title = "Grouped" }), &.{
-            .{ .name = "old", .values = &.{ 12, 18, 25, 16 }, .style = fg(violet) },
-            .{ .name = "new", .values = &.{ 9, 11, 14, 8 }, .style = fg(green) },
-        }, .{ .labels = &.{ "lex", "parse", "sema", "emit" }, .show_values = false });
+        draw.writeLineChart(draw.panel(tiles[0][1], .{ .title = "Budget and cursor" }), &.{
+            .{ .name = "p99", .values = &rates, .style = fg(violet) },
+            .{ .name = "budget", .values = &limit, .style = fg(yellow), .pattern = .dashed },
+        }, .{ .min = 0, .max = 70, .cursor = @intCast(gallery.tick % 30) });
+        scatter(draw.panel(tiles[0][2], .{ .title = "Scatter" }));
+        draw.writeColumnChart(draw.panel(tiles[1][0], .{ .title = "Columns, one marked" }), &.{.{ .values = &.{ 12, 30, 22, 41, 9, 27 }, .style = fg(blue) }}, .{ .labels = &.{ "mon", "tue", "wed", "thu", "fri", "sat" }, .highlight = 3, .highlight_style = fg(yellow) });
+        draw.writeColumnChart(draw.panel(tiles[1][1], .{ .title = "Grouped series" }), &.{
+            .{ .name = "debug", .values = &.{ 12, 18, 25, 16 }, .style = fg(violet) },
+            .{ .name = "safe", .values = &.{ 9, 11, 14, 8 }, .style = fg(teal) },
+            .{ .name = "fast", .values = &.{ 5, 7, 9, 4 }, .style = fg(green) },
+        }, .{ .labels = &.{ "lex", "parse", "sema", "emit" }, .show_values = false, .unit = "ms" });
+        gallery.sparks(draw.panel(tiles[1][2], .{ .title = "Sparklines and bars" }));
+    }
+
+    /// Two clouds of points with their own `x` values.
+    fn scatter(area: Region) void {
+        var x: [2][40]f64 = undefined;
+        var y: [2][40]f64 = undefined;
+        for (0..40) |at| {
+            const turn: f64 = @floatFromInt(at);
+            x[0][at] = 30 + 18 * @sin(turn * 2.4) + turn / 4;
+            y[0][at] = 30 + 14 * @cos(turn * 1.7);
+            x[1][at] = 70 + 16 * @cos(turn * 2.9);
+            y[1][at] = 60 + 18 * @sin(turn * 1.3);
+        }
+        draw.writeLineChart(area, &.{
+            .{ .name = "cold", .x = &x[0], .values = &y[0], .style = fg(blue) },
+            .{ .name = "warm", .x = &x[1], .values = &y[1], .style = fg(pink) },
+        }, .{ .kind = .scatter, .min = 0, .max = 90, .x_min = 0, .x_max = 100 });
+    }
+
+    fn sparks(gallery: *const Gallery, area: Region) void {
+        const names = [_][]const u8{ "cpu", "net", "disk" };
+        const colours = [_]Colour{ green, blue, yellow };
+        for (names, colours, 0..) |name, colour, at| {
+            const line = area.row(@intCast(at * 2));
+            line.print(name, muted);
+            const values = gallery.rates[at * 9 ..][0..36];
+            draw.writeSparkline(line.sub(.{ .column = 6 }, .{ .rows = 1, .columns = line.columns -| 6 }), values, .{ .style = fg(colour) }) catch unreachable;
+        }
+        const rest = area.sub(.{ .row = 7 }, .{ .rows = area.rows -| 7, .columns = area.columns });
+        draw.writeBars(rest, &.{
+            .{ .label = "zig", .value = 71, .text = "71%", .style = fg(yellow) },
+            .{ .label = "fish", .value = 18, .text = "18%", .style = fg(teal) },
+            .{ .label = "web", .value = 11, .text = "11%", .style = fg(violet) },
+        }, .{ .width = rest.columns }) catch unreachable;
     }
 
     fn codePage(gallery: *Gallery, body: Region) void {
-        const halves = body.splitColumns([_]Terminal.Length{ .fill, .fill });
-        gallery.code.draw(halves[0], new_code, .{ .title = "small.zig", .highlighted = .{ .first = 5, .last = 5 } });
-        const stacked = halves[1].splitRows([_]Terminal.Length{ .{ .fixed = 16 }, .fill });
-        gallery.json.draw(stacked[1], sample_json, .{ .title = "package.json", .language = .json });
-        const right = draw.panel(stacked[0], .{ .title = "Diff" });
-        gallery.diff_view.draw(right, gallery.lines, .{ .language = .zig, .title = "small.zig" });
+        const halves = body.splitColumns([_]Terminal.Length{ .{ .percent = 45 }, .fill });
+        const left = halves[0].splitRows([_]Terminal.Length{ .fill, .{ .fixed = 10 } });
+        gallery.code.draw(left[0], new_code, .{ .title = "cache.zig", .highlighted = .{ .first = 11, .last = 13 } });
+        gallery.json.draw(left[1], sample_json, .{ .title = "package.json", .language = .json });
+        const right = draw.panel(halves[1], .{ .title = "Diff" });
+        gallery.diff_view.draw(right, gallery.lines, .{ .language = .zig, .title = "cache.zig" });
         for ([_]?Region.Rect{ gallery.code.text_place, gallery.json.text_place, gallery.diff_view.text_place }) |place| {
             if (place) |text| gallery.selection.allow(text);
         }
@@ -436,10 +507,30 @@ const Gallery = struct {
 
     fn formPage(gallery: *Gallery, body: Region) void {
         const halves = body.splitColumns([_]Terminal.Length{ .fill, .fill });
-        const right = draw.panel(halves[1], .{ .title = if (gallery.tree_focused) "Tree (focused)" else "Tree" });
-        gallery.tree.draw(right, &tree_nodes, .{});
+        const right = halves[1].splitRows([_]Terminal.Length{ .fill, .{ .fixed = 12 } });
+        const tree = draw.panel(right[0], .{ .title = if (gallery.tree_focused) "Tree (focused)" else "Tree" });
+        gallery.tree.draw(tree, &tree_nodes, .{});
+        variants(draw.panel(right[1], .{ .title = "Other looks" }));
         const left = draw.panel(halves[0], .{ .title = "Form" });
         gallery.form.draw(left, .{ .gap = 1 });
+    }
+
+    /// The marks that the controls can have.
+    fn variants(area: Region) void {
+        var on: Terminal.Toggle = .{ .is_on = true };
+        var off: Terminal.Toggle = .{};
+        const marks = [_]struct { []const u8, Terminal.Toggle.Marks }{ .{ "block", .{} }, .{ "pill", .pill }, .{ "ascii", .ascii } };
+        for (marks, 0..) |set, at| {
+            const line = area.row(@intCast(at * 2));
+            line.print(set[0], muted);
+            on.draw(line.sub(.{ .column = 8 }, .{ .rows = 1, .columns = 12 }), .{ .marks = set[1] });
+            off.draw(line.sub(.{ .column = 22 }, .{ .rows = 1, .columns = 12 }), .{ .marks = set[1] });
+        }
+        area.row(6).print("trees   ▼ ▶    ⌄ ›    ⊟ ⊞", .{});
+        area.row(8).print("menus", muted);
+        var select: Terminal.Select = .{ .items = &.{"Debug"}, .selected = 0 };
+        select.draw(area.sub(.{ .row = 8, .column = 8 }, .{ .rows = 1, .columns = 12 }), .{});
+        select.draw(area.sub(.{ .row = 8, .column = 22 }, .{ .rows = 1, .columns = 14 }), .{ .marks = .{ .right = " ⇕ " } });
     }
 
     fn livePage(gallery: *Gallery, body: Region) !void {
@@ -460,56 +551,138 @@ const Gallery = struct {
     }
 
     fn basicsPage(gallery: *Gallery, body: Region) !void {
-        const tiles = draw.grid(2, 3, body);
-        const list = draw.panel(tiles[0][0], .{ .title = "List" });
-        draw.writeList(list, &.{ "alpha", "bravo", "charlie", "delta", "echo", "foxtrot" }, &gallery.list, .{});
-        const choices = draw.panel(tiles[0][1], .{ .title = "Choices" });
-        gallery.choices.draw(choices, &.{ .{ .label = "linux" }, .{ .label = "macos" }, .{ .label = "windows" } }, .{});
-        const bars_area = draw.panel(tiles[0][2], .{ .title = "Bars" });
-        try draw.writeBars(bars_area, &.{
-            .{ .label = "sort", .value = 66, .text = "66%", .style = fg(pink) },
-            .{ .label = "hash", .value = 21, .text = "21%", .style = fg(teal) },
-            .{ .label = "read", .value = 13, .text = "13%", .style = fg(blue) },
-        }, .{ .width = bars_area.columns });
-        const progress = draw.panel(tiles[1][0], .{ .title = "Progress and sparkline" });
+        const rows = body.splitRows([_]Terminal.Length{ .{ .fixed = 3 }, .{ .fixed = 13 }, .fill });
+        try banner(rows[0], gallery.tick);
+        const top = rows[1].splitColumns([_]Terminal.Length{ .fill, .fill, .fill });
+        gallery.buttonsPanel(draw.panel(top[0], .{ .title = "Buttons and choices" }));
+        try gallery.progressPanel(draw.panel(top[1], .{ .title = "Progress" }));
+        const list = draw.panel(top[2], .{ .title = "List" });
+        draw.writeList(list, &.{ "● parser", "● checker", "● codegen", "○ linker", "○ docs", "○ release" }, &gallery.list, .{});
+        const bottom = rows[2].splitColumns([_]Terminal.Length{ .fill, .fill, .fill });
+        try boxes(draw.panel(bottom[0], .{ .title = "Boxes" }));
+        badges(draw.panel(bottom[1], .{ .title = "Badges" }));
+        swatches(draw.panel(bottom[2], .{ .title = "24-bit colour, two pixels in a cell" }), gallery.tick);
+    }
+
+    fn banner(area: Region, tick: u64) !void {
+        const text = "✦  s t d x   ·   t e r m i n a l   w i d g e t s  ✦";
+        const width: u16 = @intCast(draw.textWidth(text));
+        const line = area.sub(.{ .row = 1, .column = (area.columns -| width) / 2 }, .{ .rows = 1, .columns = width });
+        const stops = [_]Terminal.Rgb{ .{ .r = 95, .g = 175, .b = 255 }, .{ .r = 190, .g = 150, .b = 250 }, .{ .r = 240, .g = 150, .b = 190 }, .{ .r = 240, .g = 200, .b = 110 } };
+        const turn = tick / 12 % stops.len;
+        try draw.writeGradient(line, text, .{ .stops = &.{ stops[turn], stops[(turn + 1) % stops.len], stops[(turn + 2) % stops.len] } }, .{ .bold = true });
+    }
+
+    fn buttonsPanel(gallery: *Gallery, area: Region) void {
+        var button: Terminal.Button = .{};
+        button.draw(area.row(0), "Build", .{ .focused = true });
+        button.draw(area.sub(.{ .column = 12 }, .{ .rows = 1, .columns = 10 }), "Test", .{});
+        button.draw(area.sub(.{ .column = 22 }, .{ .rows = 1, .columns = 10 }), "Ship", .{ .disabled = true });
+        const list = area.sub(.{ .row = 2 }, .{ .rows = 3, .columns = area.columns });
+        gallery.choices.draw(list, &targets, .{});
+        var radio: Terminal.Choices = .{ .kind = .one, .chosen = &gallery.picked };
+        radio.draw(area.sub(.{ .row = 6 }, .{ .rows = 3, .columns = area.columns }), &.{ .{ .label = "small" }, .{ .label = "fast" }, .{ .label = "safe" } }, .{});
+    }
+
+    fn progressPanel(gallery: *const Gallery, area: Region) !void {
         const part = @as(f64, @floatFromInt(gallery.tick % 101)) / 100;
-        try draw.writeProgressBar(progress.row(0), part, .{ .percent = true, .style = fg(green) });
-        try draw.writeProgressBar(progress.row(2), part, .{ .fill = .line, .style = fg(blue) });
-        try draw.writeSparkline(progress.row(4), &gallery.rates, .{ .style = fg(yellow) });
-        const boxes = draw.panel(tiles[1][1], .{ .title = "Rules and gradient" });
-        try draw.writeRule(boxes.row(0), boxes.columns, .{ .title = "light", .style = muted });
-        try draw.writeRule(boxes.row(2), boxes.columns, .{ .title = "heavy", .line = .heavy, .style = fg(violet) });
-        try draw.writeGradient(boxes.row(4), "a gradient across the text", .{ .stops = &.{ .{ .r = 95, .g = 175, .b = 255 }, .{ .r = 240, .g = 150, .b = 190 } } }, .{});
-        const text = draw.panel(tiles[1][2], .{ .title = "Boxes" });
-        try draw.writeBox(text, &.{ "rounded", "with a title" }, .{ .title = "box", .width = text.columns, .style = fg(teal) });
+        try draw.writeProgressBar(area.row(0), part, .{ .percent = true, .gradient = .{ .stops = &.{ .{ .r = 95, .g = 175, .b = 255 }, .{ .r = 135, .g = 215, .b = 135 } } } });
+        try draw.writeProgressBar(area.row(2), part, .{ .fill = .line, .style = fg(pink), .percent = true });
+        try draw.writeProgressBar(area.row(4), part, .{ .fill = .shades, .style = fg(violet), .percent = true });
+        try draw.writeProgressBar(area.row(6), part, .{ .fill = .{ .full = "▰", .empty = "▱" }, .style = fg(yellow), .percent = true });
+        try draw.writeProgressBar(area.row(8), part, .{ .fill = .ascii, .percent = true });
+        draw.writeGauge(area.row(10), part, .{ .label = "disk" });
+    }
+
+    fn boxes(area: Region) !void {
+        const tiles = draw.grid(3, 2, area);
+        const sets = [_]struct { []const u8, draw.Line, Colour }{
+            .{ "light", .light, blue },   .{ "rounded", .rounded, teal },  .{ "heavy", .heavy, violet },
+            .{ "double", .double, pink }, .{ "dashed", .rounded, yellow }, .{ "ascii", .ascii, grey },
+        };
+        for (sets, 0..) |set, at| {
+            try draw.writeBox(tiles[at / 2][at % 2], &.{set[0]}, .{ .width = tiles[at / 2][at % 2].columns, .height = tiles[at / 2][at % 2].rows, .line = set[1], .style = fg(set[2]) });
+        }
+    }
+
+    fn badges(area: Region) void {
+        const sets = [_]struct { []const u8, Colour, []const u8 }{
+            .{ " PASS ", green, "848 tests" },   .{ " WARN ", yellow, "2 slow tests" },
+            .{ " FAIL ", pink, "link step" },    .{ " INFO ", blue, "cache is warm" },
+            .{ " SKIP ", grey, "windows only" }, .{ " NEW  ", violet, "Selection widget" },
+        };
+        for (sets, 0..) |set, at| {
+            const line = area.row(@intCast(at * 2));
+            line.print(set[0], .{ .bold = true, .foreground = rgb(20, 20, 28), .background = set[1] });
+            line.sub(.{ .column = 8 }, .{ .rows = 1, .columns = line.columns -| 8 }).print(set[2], .{});
+        }
+    }
+
+    /// A field of colour. The upper half block has two colours in one cell.
+    fn swatches(area: Region, tick: u64) void {
+        for (0..area.rows) |row| {
+            for (0..area.columns) |column| {
+                const red: u8 = @intCast(column * 255 / @max(area.columns, 1));
+                const down: u8 = @intCast(row * 255 / @max(area.rows, 1));
+                const blue_part: u8 = @intCast((tick * 3 + column) % 256);
+                const cell = area.sub(.{ .row = @intCast(row), .column = @intCast(column) }, .{ .rows = 1, .columns = 1 });
+                cell.print("▀", .{ .foreground = rgb(red, down, 255 - blue_part / 2), .background = rgb(red, down +| 20, 200 - blue_part / 2) });
+            }
+        }
     }
 
     fn reportPage(gallery: *Gallery, body: Region) !void {
-        const tiles = draw.grid(2, 3, body);
-        const samples = [_]f64{ 11, 12, 12, 13, 13, 13, 14, 14, 14, 14, 15, 15, 16, 18, 21, 12, 13, 14 };
-        var counts: [8]u64 = undefined;
-        const histogram = draw.panel(tiles[0][0], .{ .title = "Histogram" });
-        try draw.writeHistogram(histogram, draw.bin(&samples, &counts, .{}), .{ .width = histogram.columns, .bar_style = fg(blue) });
-        const range = draw.panel(tiles[0][1], .{ .title = "Range" });
-        const options: draw.RangeOptions = .{ .width = range.columns, .from = 0, .to = 100, .box_style = fg(teal) };
-        try draw.writeRange(range.row(0), .{ .min = 8, .low = 20, .middle = 31, .high = 44, .max = 70 }, options);
-        try draw.writeRange(range.row(2), .{ .min = 30, .low = 45, .middle = 60, .high = 71, .max = 96 }, options);
-        try draw.writeAxis(range.row(4), options);
-        try changes(draw.panel(tiles[0][2], .{ .title = "Since the last run" }));
-        const columns = draw.panel(tiles[1][0], .{ .title = "Columns and fields" });
-        const layout: draw.Columns = .{ .widths = &.{ 14, 8, 8 }, .alignments = &.{ .left, .right, .right } };
-        try layout.header(columns.row(0), &.{ "span", "self%", "self" });
-        try layout.row(columns.row(1), &.{ .{ .text = "sort" }, .{ .text = "66.6" }, .{ .text = "404 ms" } });
-        try layout.row(columns.row(2), &.{ .{ .text = "hash" }, .{ .text = "21.0" }, .{ .text = "127 ms" } });
-        try draw.writeFields(columns.sub(.{ .row = 4 }, .{ .rows = columns.rows -| 4, .columns = columns.columns }), &.{
-            .{ .name = "target", .value = "aarch64-macos" },
-            .{ .name = "mode", .value = "ReleaseFast" },
-        }, .{});
-        const table = draw.panel(tiles[1][1], .{ .title = "Table" });
-        draw.writeTable(table, &.{ &.{ "Screen.zig", "12 kB" }, &.{ "Region.zig", "9 kB" }, &.{ "cell.zig", "3 kB" } }, &gallery.table, .{ .widths = &.{ .fill, .{ .fixed = 8 } }, .header = &.{ "file", "size" } });
-        gallery.selection.allow(columns.rect());
+        const rows = body.splitRows([_]Terminal.Length{ .{ .fixed = 16 }, .fill });
+        const top = rows[0].splitColumns([_]Terminal.Length{ .fill, .{ .percent = 38 } });
+        try histogram(draw.panel(top[0], .{ .title = "Request time, ms" }));
+        try changes(draw.panel(top[1], .{ .title = "Since the last run" }));
+        const bottom = rows[1].splitColumns([_]Terminal.Length{ .fill, .fill });
+        const profile_area = draw.panel(bottom[0], .{ .title = "Profile" });
+        try profile(profile_area);
+        const table = draw.panel(bottom[1], .{ .title = "Files" });
+        draw.writeTable(table, &.{
+            &.{ "Screen.zig", "12.4 kB", "2 min", "changed" }, &.{ "Region.zig", "9.1 kB", "1 h", "" },
+            &.{ "cell.zig", "3.0 kB", "3 d", "" },             &.{ "render.zig", "7.7 kB", "3 d", "new" },
+            &.{ "glyph.zig", "5.2 kB", "6 d", "" },
+        }, &gallery.table, .{
+            .widths = &.{ .fill, .{ .fixed = 9 }, .{ .fixed = 7 }, .{ .fixed = 9 } },
+            .header = &.{ "file", "size", "age", "state" },
+            .header_style = .{ .bold = true, .foreground = blue },
+            .gap = 3,
+            .lines = .light,
+            .stripe_style = .{ .background = panel_fill },
+        });
+        gallery.selection.allow(profile_area.rect());
         gallery.selection.allow(table.rect());
-        try treeGuides(draw.panel(tiles[1][2], .{ .title = "Tree guides" }));
+    }
+
+    fn histogram(area: Region) !void {
+        var samples: [600]f64 = undefined;
+        var random: std.Random.DefaultPrng = .init(7);
+        for (&samples) |*sample| sample.* = @max(4, 20 + random.random().floatNorm(f64) * 5);
+        var counts: [16]u64 = undefined;
+        try draw.writeHistogram(area, draw.bin(&samples, &counts, .{}), .{ .width = area.columns, .height = area.rows -| 2, .bar_style = fg(blue), .text_style = muted });
+    }
+
+    /// A profiler table: each cell has its own colour, and a bar shows the share.
+    fn profile(area: Region) !void {
+        const layout: draw.Columns = .{ .widths = &.{ 14, 7, 8, 18 }, .alignments = &.{ .left, .right, .right, .left } };
+        try layout.header(area.row(0), &.{ "function", "calls", "self", "share" });
+        const spans = [_]struct { []const u8, []const u8, []const u8, []const u8, Colour }{
+            .{ "sort", "60", "404 ms", "████████████▌", pink },
+            .{ "hash", "8 120", "127 ms", "████▏", yellow },
+            .{ "parse", "1", "98 ms", "███▏", yellow },
+            .{ "read", "12", "44 ms", "█▍", green },
+            .{ "render", "240", "31 ms", "█", green },
+            .{ "flush", "240", "6 ms", "▎", green },
+        };
+        for (spans, 2..) |span, row| {
+            try layout.row(area.row(@intCast(row)), &.{
+                .{ .text = span[0], .style = .{ .bold = true } }, .{ .text = span[1], .style = muted },
+                .{ .text = span[2], .style = fg(span[4]) },       .{ .text = span[3], .style = fg(span[4]) },
+            });
+        }
+        area.row(1).fill("─", muted);
     }
 
     /// A diverging bar with a name and a number on each row.
@@ -519,46 +692,81 @@ const Gallery = struct {
         };
         const width = area.columns -| 16;
         for (rows, 0..) |change, at| {
-            const line = area.row(@intCast(at * 2));
+            const line = area.row(@intCast(at * 2 + 1));
             const look = fg(if (change[1] < 0) green else pink);
             line.print(change[0], muted);
             const bar = line.sub(.{ .column = 8 }, .{ .rows = 1, .columns = width });
-            try draw.writeDivergingBar(bar, change[1], .{ .width = width, .max = 0.5, .left_style = look, .right_style = look });
+            // The largest change fills a side, so no bar goes past its end.
+            try draw.writeDivergingBar(bar, change[1], .{ .width = width, .max = 0.8, .left_style = look, .right_style = look });
             var buffer: [8]u8 = undefined;
             const percent: i32 = @intFromFloat(@round(change[1] * 100));
             const sign = if (percent > 0) "+" else "";
             const value = std.fmt.bufPrint(&buffer, "{s}{d}%", .{ sign, percent }) catch unreachable;
             line.sub(.{ .column = area.columns -| 6 }, .{ .rows = 1, .columns = 6 }).print(value, look);
         }
-        area.row(11).print("green is faster, pink is slower", muted);
-    }
-
-    fn treeGuides(area: Region) !void {
-        const names = [_]struct { u16, bool, []const u8 }{
-            .{ 0, true, "main" }, .{ 1, false, "parse" }, .{ 2, true, "tokenise" }, .{ 1, true, "emit" }, .{ 2, true, "write" },
-        };
-        var tree: draw.Tree = .{ .style = muted };
-        for (names, 0..) |node, at| {
-            const line = area.row(@intCast(at));
-            try tree.guide(line, node[0], node[1]);
-            line.sub(.{ .column = node[0] * 3 }, .{ .rows = 1, .columns = line.columns -| node[0] * 3 }).print(node[2], .{});
-        }
+        area.row(12).print("green is faster, pink is slower", muted);
     }
 
     fn textPage(gallery: *Gallery, body: Region) !void {
-        const tiles = draw.grid(2, 2, body);
-        gallery.text_view.draw(draw.panel(tiles[0][0], .{ .title = "TextView" }), prose, .{ .line_numbers = muted });
-        if (gallery.text_view.text_place) |place| gallery.selection.allow(place);
-        const filter = draw.panel(tiles[0][1], .{ .title = "Filter" });
+        const rows = body.splitRows([_]Terminal.Length{ .{ .fixed = 15 }, .fill });
+        const top = rows[0].splitColumns([_]Terminal.Length{ .fill, .fill, .fill });
+        const styled = draw.panel(top[0], .{ .title = "Styles" });
+        styles(styled);
+        try colourPanel(draw.panel(top[1], .{ .title = "Colours and gradients" }));
+        const words = draw.panel(top[2], .{ .title = "Unicode and links" });
+        unicode(words);
+        const bottom = rows[1].splitColumns([_]Terminal.Length{ .fill, .fill, .fill });
+        gallery.text_view.draw(draw.panel(bottom[0], .{ .title = "TextView" }), prose, .{ .line_numbers = muted });
+        const filter = draw.panel(bottom[1], .{ .title = "Filter: type to search" });
         gallery.filter.draw(filter, &fruit, gallery.query.text(), .{});
-        const field = draw.panel(tiles[1][0], .{ .title = "TextField and CodeField" });
-        gallery.query.draw(field.row(0), .{ .placeholder = "filter the fruit" });
-        gallery.pin.draw(field.sub(.{ .row = 2 }, .{ .rows = field.rows -| 2, .columns = field.columns }), .{ .group = 3 });
-        const keys = draw.panel(tiles[1][1], .{ .title = "Popups" });
-        keys.row(0).print("F3 opens a Dialog.", .{});
-        keys.row(1).print("F4 opens a Menu.", .{});
+        const field = draw.panel(bottom[2], .{ .title = "CodeField" });
+        gallery.pin.draw(field, .{ .group = 3 });
+        field.row(4).print("Ctrl+F opens a dialog.", muted);
+        field.row(5).print("Ctrl+G opens a menu.", muted);
+        for ([_]Region{ styled, words }) |part| gallery.selection.allow(part.rect());
+        if (gallery.text_view.text_place) |place| gallery.selection.allow(place);
         if (gallery.menu) |*menu| try menu.draw(body, .{ .items = &.{ "Open", "Rename", "Delete" } });
         if (gallery.dialog) |*dialog| try dialog.draw(body, .{ .title = "Quit", .message = "Close the gallery?", .buttons = &.{ "Yes", "No" } });
+    }
+
+    fn styles(area: Region) void {
+        const sets = [_]struct { []const u8, Style }{
+            .{ "bold", .{ .bold = true } },
+            .{ "dim", .{ .dim = true } },
+            .{ "italic", .{ .italic = true } },
+            .{ "strikethrough", .{ .strikethrough = true } },
+            .{ "underline", .{ .underline = true } },
+            .{ "double underline", .{ .underline = true, .underline_style = .double } },
+            .{ "curly, in red", .{ .underline = true, .underline_style = .curly, .underline_colour = pink } },
+            .{ "dotted, in blue", .{ .underline = true, .underline_style = .dotted, .underline_colour = blue } },
+            .{ "dashed, in green", .{ .underline = true, .underline_style = .dashed, .underline_colour = green } },
+            .{ " highlighted ", .{ .bold = true, .foreground = rgb(20, 20, 28), .background = yellow } },
+            .{ "bold italic teal", .{ .bold = true, .italic = true, .foreground = teal } },
+        };
+        for (sets, 0..) |set, at| area.row(@intCast(at)).print(set[0], set[1]);
+    }
+
+    fn colourPanel(area: Region) !void {
+        const basic = [_]Colour{ .{ .basic = .red }, .{ .basic = .green }, .{ .basic = .yellow }, .{ .basic = .blue }, .{ .basic = .magenta }, .{ .basic = .cyan }, .{ .basic = .white }, .{ .basic = .bright_black } };
+        for (basic, 0..) |colour, index| {
+            const chip = area.sub(.{ .column = @intCast(index * 4) }, .{ .rows = 2, .columns = 3 });
+            chip.fill(" ", .{ .background = colour });
+        }
+        const words = "gradients run across any text you like";
+        try draw.writeGradient(area.row(3), words, .{ .stops = &.{ .{ .r = 95, .g = 175, .b = 255 }, .{ .r = 240, .g = 150, .b = 190 } } }, .{});
+        try draw.writeGradient(area.row(5), words, .{ .stops = &.{ .{ .r = 135, .g = 215, .b = 135 }, .{ .r = 240, .g = 200, .b = 110 } } }, .{ .bold = true });
+        try draw.writeGradient(area.row(7), "████████████████████████████████████████", .{ .stops = &.{ .{ .r = 240, .g = 90, .b = 110 }, .{ .r = 240, .g = 200, .b = 110 }, .{ .r = 135, .g = 215, .b = 135 }, .{ .r = 95, .g = 175, .b = 255 }, .{ .r = 190, .g = 150, .b = 250 } } }, .{});
+        try draw.writeRule(area.row(9), area.columns, .{ .title = "a titled rule", .style = muted });
+    }
+
+    fn unicode(area: Region) void {
+        area.row(0).print("wide:    世界 こんにちは 한글", .{});
+        area.row(2).print("emoji:   🚀 ✨ 🐙 ✅", .{});
+        area.row(4).print("marks:   é ñ ü å ø", .{});
+        area.row(6).print("maths:   ∑ ∫ √ ≤ ≠ → ∞", .{});
+        area.row(8).print("braille: ⣀⣤⣶⣿⣷⣆⡀", fg(teal));
+        area.row(10).print("stdx on GitHub", .{ .foreground = blue, .underline = true, .link = "https://github.com/zmscode/stdx" });
+        area.row(11).print("(a link that you can click)", muted);
     }
 
     fn textEvent(gallery: *Gallery, event: Terminal.Event) void {
@@ -584,9 +792,9 @@ const Gallery = struct {
             gallery.filter.update(&fruit, gallery.query.text());
         }
         if (event != .key) return;
-        if (event.key.is(.function(3))) {
+        if (isCommand(event.key, 'f')) {
             gallery.dialog = .{};
-        } else if (event.key.is(.function(4))) {
+        } else if (isCommand(event.key, 'g')) {
             gallery.menu = .{ .at = .{ .row = 20, .column = 70 } };
         } else if (!gallery.filter.list.handle(event.key, gallery.filter.count) and gallery.query.handle(event.key)) {
             gallery.filter.update(&fruit, gallery.query.text());
@@ -601,11 +809,12 @@ const Gallery = struct {
             .ignored => {},
             .changed => return true,
             .selected => {
-                gallery.is_copying = true;
+                gallery.is_copying = gallery.copy_on_select;
 
                 return true;
             },
         }
+        if (event == .key and gallery.copyKey(event.key)) return true;
         // Only the mouse goes to the tabs. The arrows belong to the page.
         if (event == .mouse and gallery.tabs.handle(event)) {
             return gallery.show(@min(gallery.tabs.selected, pages.len - 1));
@@ -624,6 +833,23 @@ const Gallery = struct {
             }
         }
         gallery.pageEvent(event);
+
+        return true;
+    }
+
+    /// Handles the keys that copy the selection. Returns `true` for one of them.
+    fn copyKey(gallery: *Gallery, key: Terminal.Key) bool {
+        const types = gallery.page == .forms or gallery.page == .text;
+        if (!types and key.is(.char('o'))) {
+            gallery.copy_on_select = !gallery.copy_on_select;
+            const text = if (gallery.copy_on_select) "text copies when you select it" else "press y to copy";
+            _ = gallery.toasts.push(gallery.tick * step_ms, .info, text, .{ .duration_ms = 2500 });
+
+            return true;
+        }
+        const wants = isCommand(key, 'y') or (!types and key.is(.char('y')));
+        if (!wants or !gallery.selection.is_selected) return false;
+        gallery.is_copying = true;
 
         return true;
     }
@@ -652,7 +878,7 @@ const Gallery = struct {
             .forms => gallery.formEvent(event),
             .live => gallery.liveEvent(event),
             .basics => if (event == .key) {
-                if (!gallery.list.handle(event.key, 6)) _ = gallery.choices.handle(event.key, &.{ .{ .label = "linux" }, .{ .label = "macos" }, .{ .label = "windows" } });
+                if (!gallery.list.handle(event.key, 6)) _ = gallery.choices.handle(event.key, &targets);
             },
             .text => gallery.textEvent(event),
             .spinners, .charts, .reports => {},
@@ -660,7 +886,7 @@ const Gallery = struct {
     }
 
     fn formEvent(gallery: *Gallery, event: Terminal.Event) void {
-        if (event == .key and event.key.is(.function(2))) {
+        if (event == .key and isCommand(event.key, 't')) {
             gallery.tree_focused = !gallery.tree_focused;
 
             return;
@@ -696,6 +922,14 @@ const Gallery = struct {
         _ = gallery.log.handle(event);
     }
 };
+
+/// Tells if a key is Ctrl or Cmd with a letter. Most terminals keep Cmd for
+/// themselves, so Ctrl is the one to show.
+fn isCommand(key: Terminal.Key, letter: u8) bool {
+    if (key.is(.ctrl(letter))) return true;
+
+    return key.mods.super and key.code == .char and key.code.char == letter;
+}
 
 fn ratesAsFloats(rates: [60]u64) [60]f64 {
     var values: [60]f64 = undefined;

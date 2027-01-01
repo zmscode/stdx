@@ -70,32 +70,12 @@ test "writeHistogram shows each bin with its count" {
     var counts: [3]u64 = undefined;
     const bins = draw.bin(&.{ 1, 1, 1, 1, 4 }, &counts, .{ .min = 1, .max = 4 });
 
-    try draw.writeHistogram(out, bins, .{ .width = 16 });
+    try draw.writeHistogram(out, bins, .{ .direction = .across, .width = 16 });
 
     try fixed.expect(
         \\1.0 │▇▇▇▇▇▇▇▇  4
         \\2.0 │          0
         \\3.0 │▇▇        1
-        \\
-    );
-}
-
-test "writeRange and writeAxis share a scale" {
-    var fixed: Fixed = .{};
-    const out = fixed.start(.no_color);
-    const options: draw.RangeOptions = .{ .width = 21, .from = 0, .to = 20, .unit = " ms" };
-
-    try draw.writeRange(out, .{ .min = 2, .low = 5, .middle = 8, .high = 10, .max = 14 }, options);
-    try out.writer.writeByte('\n');
-    try draw.writeRange(out, .{ .min = -5, .low = 99, .middle = 99, .high = 99, .max = 99 }, options);
-    try out.writer.writeByte('\n');
-    try draw.writeAxis(out, options);
-
-    try fixed.expect(
-        \\  ├──▒▒▒┃▒▒───┤      
-        \\├───────────────────┃
-        \\┴─────────┴─────────┴
-        \\0        10        20 ms
         \\
     );
 }

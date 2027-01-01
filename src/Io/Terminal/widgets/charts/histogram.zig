@@ -95,6 +95,18 @@ pub fn bin(
     return .{ .min = min, .size = size, .counts = counts };
 }
 
+/// Which way the bars of a histogram go.
+///
+/// ```zig
+/// const options: draw.HistogramOptions = .{ .width = 60, .direction = .across };
+/// ```
+pub const HistogramDirection = enum {
+    /// Bars that stand on an axis, one beside the next.
+    up,
+    /// One row for each bin, with its bar from left to right.
+    across,
+};
+
 /// How `writeHistogram` draws.
 ///
 /// ```zig
@@ -103,6 +115,14 @@ pub fn bin(
 pub const HistogramOptions = struct {
     /// The cells of a whole line.
     width: u16,
+    /// Which way the bars go.
+    direction: HistogramDirection = .up,
+    /// The rows of the tallest bar that goes up.
+    height: u16 = 8,
+    /// The empty cells between two bars that go up.
+    gap: u16 = 1,
+    /// The parts of a bar that goes up: a cell with 0 to 8 eighths.
+    columns: [9][]const u8 = .{ " ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" },
     /// The name of each bin, such as its lower edge as you want it to show. With
     /// none, the edge shows with one decimal.
     labels: []const []const u8 = &.{},
@@ -135,6 +155,7 @@ pub fn writeHistogram(
     options: HistogramOptions,
 ) Error!void {
     var canvas: Canvas = .of(target);
+    if (options.direction == .up) return writeUp(&canvas, bins, options);
     var label_width: usize = 0;
     var most: u64 = 0;
     for (bins.counts, 0..) |count, index| {
@@ -161,6 +182,105 @@ pub fn writeHistogram(
         try canvas.text(text, options.text_style);
         try canvas.newline();
     }
+}
+
+/// The sizes of a histogram with bars that go up.
+const Upright = struct {
+    /// The count of the tallest bar.
+    most: u64,
+    /// The cells of the numbers at the left, without the indent.
+    label_width: usize,
+    /// The cells of one bar.
+    bar: usize,
+    /// The bins that fit.
+    count: usize,
+
+    /// Measures the bins for a width.
+    fn of(
+        /// The bins.
+        bins: Bins,
+        /// The settings.
+        options: HistogramOptions,
+    ) Upright {
+        var most: u64 = 0;
+        for (bins.counts) |count| most = @max(most, count);
+        const label_width: usize = @intCast(std.fmt.count("{d}", .{most}));
+        // The indent, the number, a space and the axis.
+        const room = options.width -| (options.indent + label_width + 2);
+        const share = room / @max(bins.counts.len, 1);
+        const bar = @max(share -| options.gap, 1);
+        const count = @min(bins.counts.len, room / (bar + options.gap));
+
+        return .{ .most = most, .label_width = label_width, .bar = bar, .count = count };
+    }
+};
+
+/// Writes bars that stand on an axis, with the counts at the left and the low
+/// edges of the bins below.
+fn writeUp(
+    /// Gets the rows.
+    canvas: *Canvas,
+    /// The bins.
+    bins: Bins,
+    /// The settings.
+    options: HistogramOptions,
+) Error!void {
+    const size: Upright = .of(bins, options);
+    for (0..options.height) |row| {
+        const level = options.height - row;
+        const middle: ?u64 = if (row == options.height / 2) size.most / 2 else null;
+        const named: ?u64 = if (row == 0) size.most else middle;
+        var buffer: [24]u8 = undefined;
+        const text = if (named) |number| std.fmt.bufPrint(&buffer, "{d}", .{number}) catch unreachable else "";
+        try canvas.repeat(" ", options.indent + size.label_width - text.len, .{});
+        try canvas.text(text, options.text_style);
+        try canvas.text(" ", .{});
+        try canvas.text(options.axis, options.text_style);
+        for (bins.counts[0..size.count]) |count| {
+            const eighths = if (size.most == 0) 0 else @as(u128, count) * options.height * 8 / size.most;
+            // A bin with a sample always shows.
+            const shown: usize = @intCast(@max(eighths, @intFromBool(count > 0)));
+            const part = @min(shown -| (level - 1) * 8, 8);
+            try canvas.repeat(options.columns[part], size.bar, options.bar_style);
+            try canvas.repeat(" ", options.gap, .{});
+        }
+        try canvas.newline();
+    }
+    try writeAxisRows(canvas, bins, size, options);
+}
+
+/// Writes the axis under the bars, and the low edge of each bin that has room.
+fn writeAxisRows(
+    /// Gets the rows.
+    canvas: *Canvas,
+    /// The bins.
+    bins: Bins,
+    /// The sizes.
+    size: Upright,
+    /// The settings.
+    options: HistogramOptions,
+) Error!void {
+    const step = size.bar + options.gap;
+    try canvas.repeat(" ", options.indent + size.label_width + 1, .{});
+    try canvas.text("└", options.text_style);
+    try canvas.repeat("─", size.count * step, options.text_style);
+    try canvas.newline();
+    var widest: usize = 0;
+    for (0..size.count) |index| {
+        var buffer: [32]u8 = undefined;
+        widest = @max(widest, safe.safeWidth(label(&buffer, bins, index, options)));
+    }
+    // Every bin gets a name, or every second one, and so on.
+    const every = @max((widest + step) / @max(step, 1), 1);
+    try canvas.repeat(" ", options.indent + size.label_width + 2, .{});
+    var index: usize = 0;
+    while (index < size.count) : (index += every) {
+        var buffer: [32]u8 = undefined;
+        const text = label(&buffer, bins, index, options);
+        const used = try safe.writeCut(canvas, text, every * step, options.text_style, .{});
+        try canvas.repeat(" ", every * step - used, .{});
+    }
+    try canvas.newline();
 }
 
 /// Gives the name of a bin.

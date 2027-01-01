@@ -131,7 +131,7 @@ test "two sides, in ASCII" {
     try fixed.expect(
         \\1 - a          |               
         \\2   same       | 1   same
-        \\               | 2 + new
+        \\               | 2 + new       
         \\
     );
 }
@@ -142,8 +142,8 @@ test "a diff colours the changed words" {
 
     try DiffView.writeTexts(testing.allocator, out, "x = 1", "x = 2", .{ .line_numbers = false });
 
-    try fixed.expect("\x1b[0;31m- \x1b[0m\x1b[0;31mx = \x1b[0m\x1b[0;1;4;30;41m1\x1b[0m\n" ++
-        "\x1b[0;32m+ \x1b[0m\x1b[0;32mx = \x1b[0m\x1b[0;1;4;30;42m2\x1b[0m\n");
+    try fixed.expect("\x1b[0;48;2;72;24;34m- \x1b[0m\x1b[0;48;2;72;24;34mx = \x1b[0m\x1b[0;1;4;48;2;150;44;60m1\x1b[0m\n" ++
+        "\x1b[0;48;2;22;60;38m+ \x1b[0m\x1b[0;48;2;22;60;38mx = \x1b[0m\x1b[0;1;4;48;2;36;128;70m2\x1b[0m\n");
 }
 
 test "a narrow width and odd text do not fail" {

@@ -86,29 +86,36 @@ pub const Carets = enum {
 /// const options: stdx.Io.Terminal.DiffView.Options = .{ .theme = .tinted, .language = .zig };
 /// ```
 pub const Theme = struct {
-    /// A removed line. With a background, it also gets syntax colours.
-    removed: Style = .{ .foreground = .{ .basic = .red } },
-    /// An added line. With a background, it also gets syntax colours.
-    added: Style = .{ .foreground = .{ .basic = .green } },
-    /// A changed word of a removed line.
-    removed_mark: Style = .{ .foreground = .{ .basic = .black }, .background = .{ .basic = .red }, .bold = true, .underline = true },
-    /// A changed word of an added line.
-    added_mark: Style = .{ .foreground = .{ .basic = .black }, .background = .{ .basic = .green }, .bold = true, .underline = true },
-    /// Line numbers and separators.
+    /// A removed line. Syntax colours show on its background.
+    removed: Style = .{ .background = .{ .rgb = .{ .r = 72, .g = 24, .b = 34 } } },
+    /// An added line.
+    added: Style = .{ .background = .{ .rgb = .{ .r = 22, .g = 60, .b = 38 } } },
+    /// The words of a removed line that changed. The underline shows with no colour.
+    removed_mark: Style = .{ .background = .{ .rgb = .{ .r = 150, .g = 44, .b = 60 } }, .bold = true, .underline = true },
+    /// The words of an added line that changed.
+    added_mark: Style = .{ .background = .{ .rgb = .{ .r = 36, .g = 128, .b = 70 } }, .bold = true, .underline = true },
+    /// The count of removed lines in the title.
+    removed_count: Style = .{ .foreground = .{ .basic = .red }, .bold = true },
+    /// The count of added lines in the title.
+    added_count: Style = .{ .foreground = .{ .basic = .green }, .bold = true },
+    /// The line numbers and the lines between parts.
     number: Style = .{ .dim = true },
-    /// A line that names a file or a hunk.
+    /// The header of a hunk.
     header: Style = .{ .foreground = .{ .basic = .cyan }, .bold = true },
-    /// The line for folded lines.
+    /// The row that stands for folded lines.
     fold: Style = .{ .dim = true, .italic = true },
     /// The title.
     title: Style = .{ .bold = true },
 
-    /// Dark backgrounds of 24 bits, for a dark terminal.
-    pub const tinted: Theme = .{
-        .removed = .{ .background = .{ .rgb = .{ .r = 62, .g = 22, .b = 28 } } },
-        .added = .{ .background = .{ .rgb = .{ .r = 18, .g = 52, .b = 30 } } },
-        .removed_mark = .{ .background = .{ .rgb = .{ .r = 130, .g = 40, .b = 52 } }, .bold = true, .underline = true },
-        .added_mark = .{ .background = .{ .rgb = .{ .r = 34, .g = 110, .b = 58 } }, .bold = true, .underline = true },
+    /// The default, with coloured backgrounds.
+    pub const tinted: Theme = .{};
+
+    /// Colours of the text only, with no background.
+    pub const plain: Theme = .{
+        .removed = .{ .foreground = .{ .basic = .red } },
+        .added = .{ .foreground = .{ .basic = .green } },
+        .removed_mark = .{ .foreground = .{ .basic = .black }, .background = .{ .basic = .red }, .bold = true, .underline = true },
+        .added_mark = .{ .foreground = .{ .basic = .black }, .background = .{ .basic = .green }, .bold = true, .underline = true },
     };
 };
 
@@ -461,9 +468,9 @@ fn writeTitle(
     // Two numbers of a `usize` fit.
     const added = std.fmt.bufPrint(&buffer, "  +{d}", .{stats.added}) catch unreachable;
     const left = frame.width -| used;
-    const after = try safe.writeCut(canvas, added, left, options.theme.added, .{});
+    const after = try safe.writeCut(canvas, added, left, options.theme.added_count, .{});
     const removed = std.fmt.bufPrint(&buffer, " -{d}", .{stats.removed}) catch unreachable;
-    _ = try safe.writeCut(canvas, removed, left - after, options.theme.removed, .{});
+    _ = try safe.writeCut(canvas, removed, left - after, options.theme.removed_count, .{});
     try canvas.newline();
 }
 
@@ -519,19 +526,24 @@ fn writeNumbers(
     side: Side,
 ) Error!void {
     if (!frame.options.line_numbers) return;
-    const style = frame.options.theme.number;
+    var style = frame.options.theme.number;
+    style.background = switch (line.kind) {
+        .removed => frame.options.theme.removed.background,
+        .added => frame.options.theme.added.background,
+        .same, .header => .default,
+    };
     const numbers: []const u32 = switch (side) {
         .old => &.{line.old},
         .new => &.{line.new},
         .both => &.{ line.old, line.new },
     };
     for (numbers, 0..) |number, index| {
-        if (index > 0) try canvas.text(" ", .{});
+        if (index > 0) try canvas.text(" ", style);
         var buffer: [16]u8 = undefined;
         // A `u32` fits. The number 0 is a line that is not there.
         const digits = std.fmt.bufPrint(&buffer, "{d}", .{number}) catch unreachable;
         const shown = if (number == 0) "" else digits;
-        try canvas.repeat(" ", frame.digits - shown.len, .{});
+        try canvas.repeat(" ", frame.digits - shown.len, style);
         try canvas.text(shown, style);
     }
     if (side != .both) return canvas.text(" ", .{});

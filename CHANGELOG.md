@@ -14,8 +14,15 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 ### 2027-01-01
 
-#### Added
+#
 
+#### Removed
+
+- `draw.writeRange` and `draw.writeAxis`, the box and whisker plot.
+
+### Added
+
+- The gallery copies selected text with `y`, and on selection only when asked.
 - `Terminal.Selection`: drag to select text of any widget, then copy it.
   `CodeBlock`, `DiffView` and `TextView` give `text_place` for it.
 - `zig build gallery`: a program that shows the terminal widgets.
@@ -49,6 +56,16 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `draw.writeHistogram` draws bars that stand on an axis. Set
+  `.direction = .across` for the old rows.
+- `Toggle` has a knob that goes to the ends of the track, and `pill` marks with
+  round ends. `NumberStepper` puts its number between the buttons, and
+  `keep_width` keeps the old room. `Select` has a field and an arrow chip.
+  `TreeView` has larger arrows, and `chevron` and `boxed` marks.
+- `writeTable` can draw lines between columns and stripes on rows.
+- `DiffView` colours the background of changed lines. `Theme.plain` keeps the
+  old look.
+- `Selection` has a darker colour, so that the text stays readable.
 - `Toggle` shows a track with a knob, and `draw.writeDivergingBar` shows blocks
   in steps of half a cell.
 - Graphs: a diamond has round corners and a mark on each side, a selected node

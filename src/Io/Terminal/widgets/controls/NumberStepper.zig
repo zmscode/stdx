@@ -69,6 +69,9 @@ pub const Options = struct {
     off_style: Style = .{ .dim = true },
     /// The characters.
     marks: Marks = .{},
+    /// Keeps room for the widest number, so that `[+]` does not move. Without it,
+    /// the number is in the middle of the two buttons for each value.
+    keep_width: bool = false,
 };
 
 /// Gives the value inside the limits.
@@ -103,7 +106,8 @@ pub fn draw(
     const low_len = (std.fmt.bufPrint(&low, "{d}", .{stepper.min}) catch unreachable).len;
     const high_len = (std.fmt.bufPrint(&high, "{d}", .{stepper.max}) catch unreachable).len;
     const text = std.fmt.bufPrint(&now, "{d}", .{stepper.clamped()}) catch unreachable;
-    const number_width: u16 = @intCast(@max(low_len, high_len, text.len));
+    const widest = @max(low_len, high_len, text.len);
+    const number_width: u16 = @intCast(if (options.keep_width) widest else text.len);
 
     const at_low = stepper.clamped() <= stepper.min;
     const at_high = stepper.clamped() >= stepper.max;

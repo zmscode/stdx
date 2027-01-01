@@ -94,7 +94,7 @@ Don't build these again. The libraries below have them too.
 | ✓    | 19  | fields                  | First | report headers       | small  |
 | ✓    | 6   | diverging bar           | Next  | bench compare        | small  |
 | ✓    | 7   | histogram               | Next  | bench                | medium |
-| ✓    | 8   | range plot              | Next  | bench                | medium |
+|      | 8   | range plot              | Next  | bench                | medium |
 | ✓    | 9   | sparkline and bar fixes | Next  | bench, trace         | small  |
 | ✓    | 10  | keys and key hints      | Next  | prompts, full screen | medium |
 | ✓    | 21  | inline prompts          | Next  | init, bench --pick   | large  |
@@ -333,6 +333,8 @@ How it looks:
 ```
 
 ## 8. Range plot
+
+Removed on 2027-01-01, because the owner does not use box and whisker plots.
 
 **Need.** To see if two sets of runs overlap.
 

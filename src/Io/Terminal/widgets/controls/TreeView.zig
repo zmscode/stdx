@@ -93,14 +93,18 @@ pub const Result = union(enum) {
 /// ```
 pub const Marks = struct {
     /// Before the name of an open node.
-    open: []const u8 = "▾ ",
+    open: []const u8 = "▼ ",
     /// Before the name of a closed node.
-    closed: []const u8 = "▸ ",
+    closed: []const u8 = "▶ ",
     /// Before the name of a node with no children.
     leaf: []const u8 = "  ",
     /// Before the selected row.
     cursor: []const u8 = "› ",
 
+    /// Thin arrows.
+    pub const chevron: Marks = .{ .open = "⌄ ", .closed = "› " };
+    /// Boxes with a minus and a plus sign.
+    pub const boxed: Marks = .{ .open = "⊟ ", .closed = "⊞ " };
     /// ASCII only.
     pub const ascii: Marks = .{ .open = "- ", .closed = "+ ", .cursor = "> " };
 };

@@ -54,6 +54,7 @@ test {
     _ = @import("Io/tests/toasts_test.zig");
     _ = @import("Io/tests/spinners_test.zig");
     _ = @import("Io/tests/selection_test.zig");
+    _ = @import("Io/tests/looks_test.zig");
     _ = @import("Io/tests/log_view_test.zig");
     _ = @import("Io/tests/dashboard_test.zig");
     _ = @import("Io/tests/report_test.zig");

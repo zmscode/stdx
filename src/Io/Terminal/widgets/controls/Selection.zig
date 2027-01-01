@@ -47,8 +47,8 @@ is_down: bool = false,
 is_selected: bool = false,
 /// How the selected cells look.
 style: Style = .{
-    .foreground = .{ .basic = .bright_white },
-    .background = .{ .basic = .blue },
+    .foreground = .{ .rgb = .{ .r = 255, .g = 255, .b = 255 } },
+    .background = .{ .rgb = .{ .r = 38, .g = 79, .b = 140 } },
 },
 
 /// What an event did.
@@ -246,6 +246,8 @@ pub fn draw(
         for (screen.cells[start + part.first .. start + part.end]) |*cell| {
             cell.foreground = look.foreground;
             cell.background = look.background;
+            // A dim or reversed character is hard to read on the new colour.
+            cell.attributes = look.attributes;
         }
     }
 }

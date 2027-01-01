@@ -135,8 +135,6 @@ replaced.
   or the right of a centre line.
 - [`draw.bin` and `draw.writeHistogram`](widgets/charts/histogram.zig): counts of
   samples in equal ranges.
-- [`draw.writeRange` and `draw.writeAxis`](widgets/charts/range.zig): the spread
-  of runs on a shared scale.
 
 ### Keys, choices and live output
 
