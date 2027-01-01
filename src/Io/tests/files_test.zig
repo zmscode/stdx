@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Path = @import("../Path.zig");
 const files = @import("../files.zig");
+const config = @import("../../config/config.zig");
 const io_module = @import("../io.zig");
 
 const testing = std.testing;
@@ -200,6 +201,31 @@ test "watch reports new, changed and removed files" {
 
     try paths.deleteFile("d/old");
     try expectChange(&watcher, .removed, "old");
+}
+
+const Watching = struct { watch: io_module.Watcher.Settings = .{} };
+
+test "the watch section of config.zon agrees with its type, and sets the watcher" {
+    const App = config.File(Watching, ".{\n}\n");
+    try App.expectTemplate(testing.allocator);
+    var fixture: Fixture = try .init();
+    defer fixture.deinit();
+    const paths = fixture.paths();
+    try paths.writeFile("config.zon",
+        \\.{ .watch = .{ .interval_ms = 1, .recursive = false, .skip = .{"out"} } }
+    );
+    try paths.createDirPath("d/sub");
+    var parsed = try App.load(testing.allocator, testing.io, fixture.work, "config.zon", .{});
+    defer parsed.deinit();
+    const options = parsed.value.watch.options();
+    try testing.expectEqual(io_module.Watcher.interval_ms_min, options.interval.toMilliseconds());
+
+    var watcher = try paths.watch(testing.allocator, &.{"d"}, options);
+    defer watcher.deinit();
+    for ([_][]const u8{ "d/out", "d/sub/deep", "d/seen" }) |path| try paths.writeFile(path, "");
+
+    try expectChange(&watcher, .created, "seen");
+    try testing.expectEqual(null, try watcher.next(.fromNanoseconds(0)));
 }
 
 fn watchOnce(gpa: std.mem.Allocator, paths: Path) !void {

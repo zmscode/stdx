@@ -59,6 +59,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `deleteDir` and `deleteTree`.
 - `stdx.Io.Watcher` and `paths.watch`, which tell when files are created,
   modified or removed.
+- `stdx.Io.Watcher.Settings`, the `watch` section of `config.zon`, with
+  `interval_ms`, `recursive`, `skip` and `entries_max`.
 - `stdx.Io.print` and `printFile`, to write formatted text with one call.
 - `stdx.Io.ask`, `confirm`, `choose` and `password`, to ask the person at the
   terminal.

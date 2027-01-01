@@ -55,6 +55,18 @@ defer watcher.deinit();
 if (try watcher.next(.fromSeconds(1))) |change| try reload(change.path);
 ```
 
+The person who runs the program can change how it watches, with the `watch`
+section of `config.zon`:
+
+```zig
+const Settings = struct { watch: stdx.Io.Watcher.Settings = .{} };
+// After `stdx.config.File(Settings, text).load`:
+var watcher = try paths.watch(gpa, &.{"src"}, parsed.value.watch.options());
+```
+
+The section has `interval_ms`, `recursive`, `skip` and `entries_max`. The program
+selects the paths to watch.
+
 ### Printing and questions
 
 - [`print` and `printFile`](io.zig): formatted text to stdout or a file, with

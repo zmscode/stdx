@@ -15,6 +15,9 @@
 //!
 //! It reads the folders again and again, and compares. Thus it works the same way
 //! on each system and on network drives.
+//!
+//! `Settings` is the `watch` section of `config.zon`, so that the person who
+//! runs the program can change how it watches.
 
 const std = @import("std");
 const Io = std.Io;
@@ -37,6 +40,65 @@ pub const Options = struct {
     skip: []const []const u8 = &skip_default,
     /// The most files and folders of one watched folder.
     entries_max: usize = 10_000,
+};
+
+/// The shortest time between two looks that `Settings` gives, in milliseconds. A
+/// shorter one would keep a processor busy.
+pub const interval_ms_min = 10;
+
+/// The section of `config.zon` for a watcher. Put it in your settings type, and
+/// `stdx.config.File` adds its text to a new file.
+///
+/// ```zig
+/// const Settings = struct { watch: stdx.Io.Watcher.Settings = .{} };
+/// // After `load`:
+/// var watcher = try paths.watch(gpa, &.{"src"}, parsed.value.watch.options());
+/// ```
+///
+/// A program cannot change these defaults. `stdx.config.File` stops the build.
+pub const Settings = struct {
+    /// The time between two looks, in milliseconds. At least `interval_ms_min`.
+    interval_ms: u32 = 250,
+    /// Also watch the folders in a folder, to all depths.
+    recursive: bool = true,
+    /// Names to leave out. A list in the file takes the place of this one.
+    skip: []const []const u8 = &skip_default,
+    /// The most files and folders of one watched folder.
+    entries_max: usize = 10_000,
+
+    /// The lines of this section in a new config file.
+    pub const template =
+        \\// The time between two looks at the files, in milliseconds. At least 10.
+        \\// .interval_ms = 250,
+        \\// Whether to watch the folders in a folder too.
+        \\// .recursive = true,
+        \\// Names to leave out. This list takes the place of the default one.
+        \\// .skip = .{ ".git", ".jj", ".zig-cache", "zig-out", "node_modules" },
+        \\// The most files and folders of one watched folder.
+        \\// .entries_max = 10000,
+        \\
+    ;
+
+    /// Gives the options of a watcher. A time that is too short becomes
+    /// `interval_ms_min`.
+    ///
+    /// ```zig
+    /// var watcher = try paths.watch(gpa, &.{"src"}, settings.options());
+    /// ```
+    ///
+    /// Returns the options. Their `skip` is the list of these settings, so the
+    /// loaded file must live as long as the watcher.
+    pub fn options(
+        /// The settings.
+        settings: Settings,
+    ) Options {
+        return .{
+            .interval = .fromMilliseconds(@max(settings.interval_ms, interval_ms_min)),
+            .recursive = settings.recursive,
+            .skip = settings.skip,
+            .entries_max = settings.entries_max,
+        };
+    }
 };
 
 /// One change.

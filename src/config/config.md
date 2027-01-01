@@ -12,8 +12,9 @@ The settings of a program, in a `config.zon` file that a person can edit.
 
 - [`File`](config.zig) makes the functions for your own settings type:
   `writeDefault`, `load` and `expectTemplate`.
-- A chunk is a section that `stdx` owns: `stdx.log.Settings` and `Interface`.
-  `File` adds its text to a new file.
+- A chunk is a section that `stdx` owns, such as `stdx.log.Settings`,
+  `stdx.flags.Settings`, `stdx.Io.Watcher.Settings` and `Interface`. `File`
+  adds its text to a new file.
 - `Interface` is the `interface` section, with `colour`: `.auto`, `.always` or
   `.never`. It is at the top of a new file.
 - `override` puts the flags that the user gave on top of the settings.
