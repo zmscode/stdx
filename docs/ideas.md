@@ -8,27 +8,11 @@
 
 ---
 
-### project level
-
-- [ ] formalise and strengthen the `documentation.md` and `style.md` guides
-    - [ ] `documentation.md` covers:
-        - [ ] functions, parameters, errors, constants etc
-        - [ ] this documentation is used in `toolsx docs` to make the site
-    - [ ] `style.md` covers:
-        - [ ] coding patterns and best practices
-        - [ ] enforced code behaviour rules
-        - [ ] naming conventions
-        - [ ] files and project layout
-        - [ ] API design, errors, control flow
-        - [ ] testing
-
 ### `stdx.flags`
 
 - [ ] review the [baskingspot/cli](https://github.com/baskingspot/cli) project for additional cli functionality
     - [ ] ease of use mainly
     - [ ] potentially for help and errors, input and output, tests and patterns
-- [ ] capability to generate usage text just from the command definitions
-    - [ ] may need to make a more fomalised structure for commands
 - [ ] (?)(*) add functionality for generating `man` pages for certain cli commands
 
 ### `stdx.config`
@@ -55,22 +39,12 @@
 
 - [ ] add some functions that make calculating weight sums, products etc easier
 
-### `stdx.mem`
-
-- [ ] (?) comparison functions for network related inputs (ip addresses, ports, http methods etc)
-
 ### `stdx.Io.Terminal`
 
 - [ ] easier terminal text:
     - [ ] (?) resizing
 - [ ] clipboard interaction (writing is done, reading is not)
 - [ ] (?)(*) kitty graphics protocol compatibility
-
-### `stdx.fmt`
-
-- [ ] add formatting / parsing support for network related inputs (ip addresses, ports, http methods etc)
-- [ ] (?) add conversions between numbers with different bases (detect base from how it's written?)
-- [ ] (?) add conversions from text to a specifc based number (as a number)
 
 ### `stdx.time`
 
@@ -284,6 +258,20 @@
     - from: project level, "enforce better memory management techniques"
     - done: 2027-01-01 18:06 +1100, commit `cd2a0bea`
     - the result is a rule in `docs/style.md`
+- [x] formalise and strengthen the `documentation.md` and `style.md` guides
+    - from: project level
+    - `documentation.md` covers declarations, functions, parameters and errors, and `toolsx docs` makes the site from the same comments
+    - `style.md` covers naming, layout, API design, types, errors, control flow and tests
+    - to make the code obey them is other work: [documentation-plan.md](documentation-plan.md)
+    - done: 2027-01-01 16:18 +1100, commits `1b3dd72b` and `cd2a0bea`
+- [x] capability to generate usage text just from the command definitions
+    - from: `stdx.flags`, with its part: a more formalised structure for commands
+    - `stdx.flags.writeHelp` and `--help`, with `stdx.flags.Flag` and `CommandInfo`
+    - done: 2027-01-01 11:48 +1100, commit `66af0047`
+- [x] add formatting / parsing support for network related inputs (ip addresses, ports, http methods etc)
+    - from: `stdx.fmt`
+    - `stdx.fmt.parseIpAddress`, and `parseValue` reads a `std.Io.net.IpAddress`. Ports use `stdx.math.Bounded`, and `parseValue` already read `std.http.Method`
+    - done: 2027-01-01 18:12 +1100, commit `239f21b6`
 
 
 ---
@@ -388,3 +376,12 @@
 - enforce a memory policy via compile time reflection
     - from: project level, "enforce better memory management techniques"
     - reflection sees types and signatures, not the code of a function
+- (?) comparison functions for network related inputs (ip addresses, ports, http methods etc)
+    - from: `stdx.mem`
+    - `std.Io.net.IpAddress.eql` compares addresses, and `==` compares ports and methods
+- (?) add conversions between numbers with different bases (detect base from how it's written?)
+    - from: `stdx.fmt`
+    - `std.fmt.parseInt` with base 0 reads the prefixes `0x`, `0o` and `0b`
+- (?) add conversions from text to a specifc based number (as a number)
+    - from: `stdx.fmt`
+    - `std.fmt.parseInt` takes the base

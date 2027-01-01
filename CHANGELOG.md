@@ -15,6 +15,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `docs/ideas.md` records the completed ideas for the guides, the usage text of
+  `stdx.flags` and network inputs. It rejects the ideas for number bases and
+  network comparisons.
 - `docs/ideas.md` has an idea for a faster `stdx.zon` parser.
 - `docs/ideas.md` rejects the list of error types for a module and the memory
   policy by reflection.
