@@ -68,6 +68,13 @@
 - [ ] (?) is there any useful functionality we can utilise similarly:
     - [ ] [baskingspot/time](https://github.com/baskingspot/time)
 
+### `stdx.trace`
+
+- [ ] (?) link a span to the work that it starts on another thread
+    - now: a span knows only its thread, so a chain of spans stops at the thread
+    - [ ] write the flow events of the Chrome Trace Event Format, which Perfetto shows as arrows
+    - [ ] `toolsx trace` needs this to show a hot chain across threads
+
 ### `stdx.testing`
 
 - [ ] (?) add mutation test result types to `stdx.testing`

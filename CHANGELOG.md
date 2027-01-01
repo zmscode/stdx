@@ -31,6 +31,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.config`: the example of the root file now compiles. The documentation
   says that `apply` handles only the log and interface chunks.
 - `stdx.bench` and `stdx.math`: examples that did not compile are corrected.
+- `docs/ideas.md` has an idea to link spans across threads in `stdx.trace`.
 - `docs/ideas.md` has three ideas for the limits of commands and counted flags
   in `stdx.flags`, each with possible solutions.
 - `docs/ideas.md` records the completed ideas for the guides, the usage text of
