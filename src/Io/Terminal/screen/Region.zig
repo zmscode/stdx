@@ -359,7 +359,7 @@ fn putScaled(
         for (one.line()[column..][0..columns], 0..) |*cell, part| {
             const is_first = down == 0 and part == 0;
             cell.* = region.makeCell(if (is_first) bytes else "", if (is_first) width else 0, style);
-            cell.scale = .{ .factor = factor, .column = @intCast(part), .row = @intCast(down) };
+            cell.scale = .{ .factor = factor, .column = @intCast(part), .row = @intCast(down), .reverse = style.reverse };
         }
     }
 }
@@ -538,7 +538,7 @@ fn blank(
     cell.text = @splat(0);
     cell.text[0] = ' ';
     cell.shape = .{ .len = 1, .width = 1 };
-    cell.scale = .{};
+    cell.scale = .{ .reverse = cell.scale.reverse };
 }
 
 /// Adds a combining mark to the character before `column`. The mark is lost when

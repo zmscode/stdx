@@ -105,6 +105,7 @@ pub fn over(
     style.italic = base.italic or top.italic;
     style.underline = base.underline or top.underline;
     style.strikethrough = base.strikethrough or top.strikethrough;
+    style.reverse = base.reverse or top.reverse;
 
     return style;
 }

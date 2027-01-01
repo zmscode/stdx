@@ -57,8 +57,11 @@ pub const Scale = packed struct(u16) {
     row: u3 = 0,
     /// 0 in each cell of a frame. `render` uses it for a cell that it erased.
     erased: u1 = 0,
+    /// Swaps the colour of the text and the colour behind it. It is here because
+    /// `Attributes` is full.
+    reverse: bool = false,
     /// Always 0.
-    unused: u5 = 0,
+    unused: u4 = 0,
 };
 
 /// A character with its style, in 32 bytes. Bytes of `text` that it does not use
@@ -122,7 +125,7 @@ pub const Cell = extern struct {
             .underline_colour = if (style.underline) packColour(style.underline_colour) else 0,
             // The region sets it, because the screen holds the links.
             .link = 0,
-            .scale = .{},
+            .scale = .{ .reverse = style.reverse },
         };
         @memcpy(cell.text[0..text.len], text);
 

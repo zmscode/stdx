@@ -22,6 +22,8 @@ Things that depend on the operating system, and that `std.os` does not have.
 
 - [`run`](process.zig): runs a program, with input, captured output and limits,
   and reports its time and memory.
+- [`Pty`](Pty.zig): runs a program on a pseudo-terminal, such as a shell. Use it
+  when the program must see a terminal. macOS and Linux only.
 - [`runStreaming`](process.zig): gives the output as it comes, for a screen that
   shows a build while it works.
 - [`RunOptions`](process.zig): the input, the output and the limits.
@@ -70,6 +72,8 @@ while (try input.next(io)) |event| switch (event) {
 - `RunOptions.cwd` and `RunOptions.environ_map`: `null`, as this program.
 - The time between two looks at a program with a limit: 5 ms. You cannot change it.
 - The most programs with their own process group at one time: 256. You cannot change it.
+- `Pty.Options`: `size` is 24 by 80, `term` is `xterm-256color`, `cwd` is `null`.
+- `Pty.deinit` waits 300 ms after `SIGHUP`, and then sends `SIGKILL`.
 - `TerminalGuard.Options.raw`: `null`, no raw mode to leave.
 - `TerminalGuard.Options.reset`: `TerminalGuard.reset_all`, which undoes each
   change that `stdx.Io.Terminal` can make.

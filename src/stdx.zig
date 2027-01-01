@@ -50,6 +50,7 @@ test {
     _ = @import("heap/tests/stats_test.zig");
     _ = @import("Io/tests/bounded_writer_test.zig");
     _ = @import("Io/tests/draw_test.zig");
+    _ = @import("Io/tests/emulator_test.zig");
     _ = @import("Io/tests/graph_test.zig");
     _ = @import("Io/tests/graph_view_test.zig");
     _ = @import("Io/tests/toasts_test.zig");
@@ -98,6 +99,7 @@ test {
     _ = @import("mem/tests/mem_test.zig");
     _ = @import("os/tests/os_test.zig");
     _ = @import("os/tests/process_test.zig");
+    _ = @import("os/tests/pty_test.zig");
     _ = @import("shell/tests/shell_test.zig");
     _ = @import("shell/tests/split_test.zig");
     _ = @import("simd/tests/simd_test.zig");

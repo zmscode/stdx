@@ -65,6 +65,9 @@ pub const diff = @import("widgets/text/diff.zig");
 pub const CodeBlock = @import("widgets/text/CodeBlock.zig");
 pub const highlight = @import("widgets/text/highlight.zig");
 pub const Scroller = @import("widgets/text/Scroller.zig");
+pub const Emulator = @import("widgets/embed/Emulator.zig");
+pub const TerminalView = @import("widgets/embed/TerminalView.zig");
+pub const TerminalPane = @import("widgets/embed/TerminalPane.zig");
 pub const ControlResult = @import("widgets/controls/control.zig").Result;
 pub const Button = @import("widgets/controls/Button.zig");
 pub const Toggle = @import("widgets/controls/Toggle.zig");
@@ -134,6 +137,8 @@ pub const Style = struct {
     underline: bool = false,
     /// A line through the text.
     strikethrough: bool = false,
+    /// Swaps the colour of the text and the colour behind it.
+    reverse: bool = false,
     /// The shape of the line, when `underline` is on. A terminal that cannot show
     /// it gets a plain line.
     underline_style: UnderlineStyle = .single,
@@ -389,6 +394,7 @@ fn writeStyleCode(
         .indexed => |index| try out.print(";58:5:{d}", .{index}),
         .rgb => |rgb| try out.print(";58:2::{d}:{d}:{d}", .{ rgb.r, rgb.g, rgb.b }),
     }
+    if (style.reverse) try out.writeAll(";7");
     if (style.strikethrough) try out.writeAll(";9");
     try writeColourCode(out, style.foreground, 30);
     try writeColourCode(out, style.background, 40);

@@ -13,6 +13,7 @@ const process = @import("process.zig");
 
 pub const TerminalGuard = @import("TerminalGuard.zig");
 pub const ResizeWatcher = @import("ResizeWatcher.zig");
+pub const Pty = @import("Pty.zig");
 
 pub const Folder = folders.Folder;
 pub const FolderPathError = folders.FolderPathError;

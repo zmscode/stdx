@@ -44,6 +44,7 @@ pub fn build(b: *std.Build) void {
         .{ .step = "dashboard", .file = "examples/dashboard.zig", .description = "Run the dashboard example" },
         .{ .step = "browse", .file = "examples/browse.zig", .description = "Run the file browser" },
         .{ .step = "live", .file = "examples/live.zig", .description = "Run a command and watch its output" },
+        .{ .step = "shell", .file = "examples/shell.zig", .description = "Run shells in two panels" },
         .{ .step = "trace-example", .file = "examples/trace.zig", .description = "Write an example trace" },
         .{ .step = "json-speed", .file = "examples/json_speed.zig", .description = "Measure stdx.json" },
         .{ .step = "zon-speed", .file = "examples/zon_speed.zig", .description = "Measure stdx.zon" },

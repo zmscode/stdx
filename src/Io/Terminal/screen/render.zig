@@ -41,6 +41,8 @@ const Pen = struct {
     underline_colour: u32 = 0,
     /// The link that is open.
     link: u16 = 0,
+    /// `true` while the terminal swaps the two colours.
+    reverse: bool = false,
     /// `false` writes plain underlines only.
     styled_underlines: bool,
     /// `true` after the start of the frame is written.
@@ -335,7 +337,8 @@ fn writeStyle(
         0;
     const old: u8 = @bitCast(pen.attributes);
     const new: u8 = @bitCast(attributes);
-    const is_same = old == new and underline_colour == pen.underline_colour;
+    const reverse = cell.scale.reverse;
+    const is_same = old == new and underline_colour == pen.underline_colour and reverse == pen.reverse;
     if (is_same and foreground == pen.foreground and background == pen.background) return;
 
     var code: Code = .{};
@@ -348,7 +351,9 @@ fn writeStyle(
         pen.foreground = 0;
         pen.background = 0;
         pen.underline_colour = 0;
+        pen.reverse = false;
     }
+    if (reverse != pen.reverse) code.add(if (reverse) "7;" else "27;");
     addUnderline(&code, pen.attributes, attributes);
     if (underline_colour != pen.underline_colour) addUnderlineColour(&code, underline_colour);
     if (foreground != pen.foreground) addColour(&code, foreground, 30);
@@ -356,6 +361,7 @@ fn writeStyle(
     // Each part ends in `;`. The last one becomes the end of the code.
     code.bytes[code.len - 1] = 'm';
 
+    pen.reverse = reverse;
     pen.underline_colour = underline_colour;
     pen.attributes = attributes;
     pen.foreground = foreground;

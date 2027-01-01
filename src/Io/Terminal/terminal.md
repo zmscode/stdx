@@ -200,6 +200,20 @@ For a question with the arrow keys and no full screen, use
 - [`Select`](widgets/controls/Select.zig): a dropdown.
 - [`TreeView`](widgets/controls/TreeView.zig): a tree that opens and closes.
 
+### Terminal panel
+
+- [`TerminalPane`](widgets/embed/TerminalPane.zig): a shell or a command in a panel.
+- [`TerminalView`](widgets/embed/TerminalView.zig): draws an emulator, with its history.
+- [`Emulator`](widgets/embed/Emulator.zig): a terminal in memory, for the output of a program.
+
+Use a `TerminalPane` for a program that the user works with. It needs
+[`stdx.os.Pty`](../../os/Pty.zig), which works on macOS and Linux. Use an
+`Emulator` alone to show the output of a command that you already run. Set its
+`input` to `.piped`. No code of the program reaches the real terminal.
+
+`zig build shell` runs
+[two panels](../../../examples/shell.zig), each with a program.
+
 ### Live and dashboard
 
 - [`Toasts`](widgets/live/Toasts.zig): short messages in a corner, which expire.
@@ -422,6 +436,11 @@ Drawing:
 Widgets:
 
 - `ListState.padding`: 0 lines.
+- `Emulator.Options`: `scrollback_max` is 2000 rows and `input` is `.terminal`.
+- `TerminalPane.Options`: `size` is 24 by 80 before the first draw, `scrollback_max`
+  is 2000 rows, `cwd` and `session` are `null`.
+- `stdx.os.Pty.Options.term`: `xterm-256color`. It also sets `COLORTERM` to `truecolor`.
+- `TerminalView.DrawOptions`: `focused` is `true`. The wheel moves 3 rows.
 - `TextView.DrawOptions`: `wrap` is `true`, `tab_width` is 4 cells, and a scrollbar shows.
 - `TextView.wheel_lines`: 1 line.
 - `Splitter`: two columns, at 50 percent, with at least 3 cells in each part.
@@ -494,6 +513,11 @@ cell of a large character removes all of it.
 
 ## Limits
 
+- An `Emulator` does not change its lines when the width changes. A side has at
+  most 1024 cells.
+- An `Emulator` drops links, the clipboard codes, images and sounds of a program.
+- A `TerminalPane` has no text selection of its own. The text of a paste goes in parts.
+- Mouse and key codes follow `xterm`. The kitty keyboard protocol is not there.
 - A cell holds at most 14 bytes of one character. A longer one is cut between code
   points, so a family of four shows as its first parts.
 - A `Screen` holds at most 1024 links, of 64 KiB together. A link that has no room

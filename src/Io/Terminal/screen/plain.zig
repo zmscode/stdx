@@ -52,7 +52,7 @@ fn isBlank(
     // The second column of a wide character is part of it.
     if (cell.shape.width == 0) return false;
 
-    return cell.isSpace() and cell.background == 0 and !cell.attributes.underline and !cell.attributes.strikethrough;
+    return cell.isSpace() and cell.background == 0 and !cell.scale.reverse and !cell.attributes.underline and !cell.attributes.strikethrough;
 }
 
 /// Writes one row, with one style code for each run of cells that look the same,
@@ -115,7 +115,8 @@ fn looksSame(
     const attributes: u8 = @bitCast(a.attributes);
 
     return attributes == @as(u8, @bitCast(b.attributes)) and a.foreground == b.foreground and
-        a.background == b.background and a.underline_colour == b.underline_colour and a.link == b.link;
+        a.background == b.background and a.underline_colour == b.underline_colour and a.link == b.link and
+        a.scale.reverse == b.scale.reverse;
 }
 
 /// Gives the style of a cell, with the nearest colours that the screen shows.
@@ -134,6 +135,7 @@ fn styleOf(
         .italic = cell.attributes.italic,
         .underline = cell.attributes.underline,
         .strikethrough = cell.attributes.strikethrough,
+        .reverse = cell.scale.reverse,
         .underline_style = @fromBackingInt(@intCast(cell.attributes.underline_style)),
         .link = if (cell.link == 0) "" else screen.links.get(cell.link),
     };

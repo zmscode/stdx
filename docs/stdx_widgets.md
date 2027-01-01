@@ -113,6 +113,7 @@ Don't build these again. The libraries below have them too.
 | ✓    | 26  | log buffer              | Later | full screen          | small  |
 | ✓    | 27  | text field extras       | Later | prompts              | small  |
 | ✓    | 28  | toast                   | Later | full screen          | small  |
+| ✓    | 30  | terminal panel          | Later | full screen          | large  |
 
 The rows are sorted by when to build them. The numbers are only names for the
 sections below. Sizes are a rough guess. The "used by" column says where
@@ -809,6 +810,15 @@ How it looks:
 ⠼ mutate   trace.zig     3 of 88
   2 running, 2 done
 ```
+
+## 30. Terminal panel
+
+**Need.** To run a tool inside the full screen interface of `toolsx`. The idea
+comes from [tui-term](https://github.com/a-kenji/tui-term).
+
+- A program on a pseudo-terminal, with a screen in memory and a history.
+- The output of a pipe also shows, with no pseudo-terminal.
+- Built as `TerminalPane`, `TerminalView`, `Emulator` and `stdx.os.Pty`.
 
 ## Looked at, and left out
 

@@ -34,6 +34,12 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `draw.writeTreemap`, `draw.writeMeter`, `draw.writeStackedMeter` and
   `draw.writeBanner`.
 - `LogView.DrawOptions.times`, to leave out the time in a narrow view.
+- `Terminal.TerminalPane`: a shell or a command in a panel, with colours,
+  scrollback and the mouse. `Terminal.Emulator` reads the output of a program,
+  also from a pipe, and `Terminal.TerminalView` draws it. `stdx.os.Pty` runs a
+  program on a pseudo-terminal on macOS and Linux. `zig build shell` shows two
+  panels.
+- `Style.reverse`: swaps the colour of the text and the colour behind it.
 
 #### Fixed
 
