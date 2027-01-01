@@ -14,6 +14,7 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Environ = std.process.Environ;
 const fmt = @import("../../fmt/fmt.zig");
+const syntax = @import("../../syntax/syntax.zig");
 const entries_module = @import("entries.zig");
 
 /// The lines of a `.env` text, one variable at a time.
@@ -22,23 +23,6 @@ pub const Entries = entries_module.Entries;
 pub const Entry = entries_module.Entry;
 /// Why a `.env` text cannot be read.
 pub const SyntaxError = entries_module.SyntaxError;
-
-/// Where an error is. It never holds a value, so you can log it.
-///
-/// ```zig
-/// var diagnostic: stdx.grammars.env.Diagnostic = .{};
-/// _ = stdx.grammars.env.read(Settings, init.environ_map, &diagnostic) catch |err| {
-///     std.log.err("{t}: {s}", .{ err, diagnostic.name });
-///     return err;
-/// };
-/// ```
-pub const Diagnostic = struct {
-    /// The line of the `.env` file, or 0 when the error is not in the file.
-    line: usize = 0,
-    /// The name of the variable, or empty for a syntax error. The name is in
-    /// static memory, so it stays valid.
-    name: []const u8 = "",
-};
 
 /// The errors of `read`.
 pub const ReadError = error{
@@ -65,8 +49,9 @@ pub const LoadOptions = struct {
     dir: ?Io.Dir = null,
     /// The largest file that `load` accepts, in bytes.
     size_max: usize = 64 * 1024,
-    /// Gets the place of an error.
-    diagnostic: ?*Diagnostic = null,
+    /// Gets the place of an error, and the name of its variable. It never holds a
+    /// value, so you can log it.
+    diagnostic: ?*syntax.Diagnostic = null,
 };
 
 /// Reads a struct from the environment and a `.env` file. A variable of the
@@ -81,12 +66,12 @@ pub const LoadOptions = struct {
 /// is not optional, the function reads the empty text as its value.
 ///
 /// ```zig
-/// var diagnostic: stdx.grammars.env.Diagnostic = .{};
+/// var diagnostic: stdx.syntax.Diagnostic = .{};
 /// const settings = stdx.grammars.env.load(Settings, arena, io, init.environ_map, .{
 ///     .file = ".env",
 ///     .diagnostic = &diagnostic,
 /// }) catch |err| {
-///     std.log.err("{t}: {s} on line {d}", .{ err, diagnostic.name, diagnostic.line });
+///     std.log.err("{t}: {s} on line {d}", .{ err, diagnostic.name, diagnostic.place.line });
 ///     return err;
 /// };
 /// ```
@@ -127,9 +112,10 @@ pub fn load(
     var variables = environ.iterator();
     while (variables.next()) |variable| try map.put(variable.key_ptr.*, variable.value_ptr.*);
 
-    var found: Diagnostic = .{};
+    var found: syntax.Diagnostic = .{};
     return read(T, &map, &found) catch |err| {
-        if (!environ.contains(found.name)) found.line = lineOf(arena, text, found.name);
+        // The error is about the whole value, so it has a line and no column.
+        if (!environ.contains(found.name)) found.place.line = lineOf(arena, text, found.name);
         if (options.diagnostic) |diagnostic| diagnostic.* = found;
         return err;
     };
@@ -155,15 +141,13 @@ pub fn parse(
     text: []const u8,
     /// Gets the variables. It makes its own copy of each one.
     map: *Environ.Map,
-    /// Gets the line of an error.
-    diagnostic: ?*Diagnostic,
+    /// Gets the line and the column of an error.
+    diagnostic: ?*syntax.Diagnostic,
 ) SyntaxError!void {
     var entries: Entries = .init(text);
     defer entries.deinit(gpa);
-    while (entries.next(gpa) catch |err| {
-        if (diagnostic) |found| found.* = .{ .line = entries.line };
-        return err;
-    }) |entry| try map.put(entry.name, entry.value);
+    entries.diagnostic = diagnostic;
+    while (try entries.next(gpa)) |entry| try map.put(entry.name, entry.value);
 }
 
 /// Reads a struct from a map of variables, with the rules of `load`.
@@ -183,7 +167,7 @@ pub fn read(
     /// The variables.
     map: *const Environ.Map,
     /// Gets the name of the variable with an error.
-    diagnostic: ?*Diagnostic,
+    diagnostic: ?*syntax.Diagnostic,
 ) ReadError!T {
     const info = @typeInfo(T).@"struct";
 
@@ -235,7 +219,7 @@ fn variableName(
 /// Records the name and gives the error.
 fn fail(
     /// Gets the name, when it is not `null`.
-    diagnostic: ?*Diagnostic,
+    diagnostic: ?*syntax.Diagnostic,
     /// The name of the variable.
     comptime name: []const u8,
     /// The error to give back.
@@ -246,7 +230,11 @@ fn fail(
         /// A copy of `name` in static memory.
         const text = name[0..name.len].*;
     };
-    if (diagnostic) |found| found.* = .{ .name = &static.text };
+    const found = diagnostic orelse return err;
+    found.* = switch (err) {
+        error.MissingVariable => .init(.{}, "a value", &static.text),
+        error.InvalidValue => .init(.{}, "a value of the type of its field", &static.text),
+    };
     return err;
 }
 

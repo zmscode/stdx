@@ -1,4 +1,4 @@
-# stdx.env
+# stdx.grammars.env
 
 Settings from environment variables and `.env` files, into a struct.
 
@@ -24,7 +24,8 @@ Settings from environment variables and `.env` files, into a struct.
 - `LoadOptions.file`: `null`, so `load` reads the environment only.
 - `LoadOptions.dir`: `null`, which is the current directory.
 - `LoadOptions.size_max`: 65,536 bytes. Set it to accept a larger file.
-- `LoadOptions.diagnostic`: `null`, so the caller gets no place of an error.
+- `LoadOptions.diagnostic`: `null`, so the caller gets no place of an error. Give
+  it a `stdx.syntax.Diagnostic`.
 
 ## Behaviour
 
@@ -38,6 +39,9 @@ Settings from environment variables and `.env` files, into a struct.
 - A file that does not exist is not an error.
 - `T` must be a struct. Other types do not compile.
 - The module keeps no state. The code does not depend on the platform.
+- A syntax error gives a line and a column. A column counts bytes.
+- `error.MissingVariable` and `error.InvalidValue` give the name of the variable.
+  From a file, `load` also gives the line, and column 0.
 
 ### The format of a `.env` file
 
@@ -63,8 +67,8 @@ its `\`. Single quotes read no escapes. In both, `\r\n` becomes `\n`.
 A variable of the environment wins, so a `.env` file that stays on a server by
 mistake does not replace its settings. The process environment does not change.
 
-A `Diagnostic` holds a name and a line and never a value, because values are
-often secrets.
+A `stdx.syntax.Diagnostic` holds a name and a place and never a value, because
+values are often secrets.
 
 ## Limits
 

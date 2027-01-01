@@ -1,5 +1,6 @@
 const std = @import("std");
 const env = @import("../env.zig");
+const syntax = @import("../../../syntax/syntax.zig");
 const Map = std.process.Environ.Map;
 const testing = std.testing;
 
@@ -32,22 +33,36 @@ test "parse reads quotes" {
     try expectValue("A=\"one\r\ntwo\"\n", "one\ntwo");
 }
 
-test "parse tells the line of a wrong one" {
-    const cases = [_]struct { []const u8, env.SyntaxError, usize }{
-        .{ "A=1\nB", error.MissingEquals, 2 },
-        .{ "1A=1", error.InvalidName, 1 },
-        .{ "A=\"x\ny\"\nB C=1", error.InvalidName, 3 },
-        .{ "\nA='open", error.UnterminatedQuote, 2 },
-        .{ "A=\"x\\", error.UnterminatedQuote, 1 },
-        .{ "A='x' y", error.TrailingText, 1 },
+test "parse tells the line and the column of a wrong one" {
+    const cases = [_]struct { []const u8, env.SyntaxError, u64, u64 }{
+        .{ "A=1\nB\r\n", error.MissingEquals, 2, 2 },
+        .{ "1A=1", error.InvalidName, 1, 1 },
+        .{ "  export =1", error.InvalidName, 1, 10 },
+        .{ "A=\"x\ny\"\nB C=1", error.InvalidName, 3, 2 },
+        .{ "\nA='open", error.UnterminatedQuote, 2, 3 },
+        .{ "A=\"x\\", error.UnterminatedQuote, 1, 3 },
+        .{ "A='x' y", error.TrailingText, 1, 7 },
+        // The text is on a later line than the name of the variable.
+        .{ "A=\"x\ny\" z", error.TrailingText, 2, 4 },
+        // The mark at the start of a file has no column.
+        .{ "\xEF\xBB\xBF1A=1", error.InvalidName, 1, 1 },
     };
     for (cases) |case| {
         var map: Map = .init(testing.allocator);
         defer map.deinit();
-        var diagnostic: env.Diagnostic = .{};
+        var diagnostic: syntax.Diagnostic = .{};
         try testing.expectError(case[1], env.parse(testing.allocator, case[0], &map, &diagnostic));
-        try testing.expectEqual(case[2], diagnostic.line);
+        try testing.expectEqual(case[2], diagnostic.place.line);
+        try testing.expectEqual(case[3], diagnostic.place.column);
+        try testing.expect(diagnostic.expected.len > 0);
+        try testing.expectEqualStrings("", diagnostic.name);
     }
+}
+
+test "parse takes escapes and line ends in quotes" {
+    try expectValue("A=\"\\n\\r\\\\\\x\"", "\n\r\\\\x");
+    try expectValue("A='one\r\ntwo\rthree\\'", "one\ntwo\rthree\\");
+    try expectValue("A=\"a\\\r\nb\"", "a\\\nb");
 }
 
 test "read takes each field from its variable" {
@@ -69,7 +84,7 @@ test "read takes each field from its variable" {
 test "read names the variable of an error" {
     var map: Map = .init(testing.allocator);
     defer map.deinit();
-    var diagnostic: env.Diagnostic = .{};
+    var diagnostic: syntax.Diagnostic = .{};
 
     try testing.expectError(error.MissingVariable, env.read(Settings, &map, &diagnostic));
     try testing.expectEqualStrings("DATABASE_URL", diagnostic.name);
@@ -104,16 +119,16 @@ test "load gives the line of a wrong value, and permits no file" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     var map: Map = .init(arena.allocator());
-    var diagnostic: env.Diagnostic = .{};
+    var diagnostic: syntax.Diagnostic = .{};
     var options: env.LoadOptions = .{ .file = ".env", .dir = folder.dir, .diagnostic = &diagnostic };
 
     try testing.expectError(error.InvalidValue, env.load(Settings, arena.allocator(), testing.io, &map, options));
     try testing.expectEqualStrings("PORT", diagnostic.name);
-    try testing.expectEqual(3, diagnostic.line);
+    try testing.expectEqual(3, diagnostic.place.line);
 
     options.file = "absent";
     try testing.expectError(error.MissingVariable, env.load(Settings, arena.allocator(), testing.io, &map, options));
-    try testing.expectEqual(0, diagnostic.line);
+    try testing.expectEqual(0, diagnostic.place.line);
 }
 
 test "fuzz: parse gives variables or an error" {

@@ -32,6 +32,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `stdx.grammars.env`. Change the names in your code.
 - `stdx.grammars.csv.Reader` is about 2 to 20 times faster. Rows and errors do not
   change.
+- `stdx.grammars.env` has no `Diagnostic` of its own. Give a
+  `stdx.syntax.Diagnostic`, and read `place.line` where you read `line`. A syntax
+  error now has a column also. For text after a quoted value of many lines, the
+  line is that of the text.
 
 ### 2027-01-01
 

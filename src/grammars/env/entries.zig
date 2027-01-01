@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const syntax = @import("../../syntax/syntax.zig");
 
 /// Why a `.env` text cannot be read.
 pub const SyntaxError = Allocator.Error || error{
@@ -36,6 +37,9 @@ pub const Entry = struct {
 /// The mark that some programs put at the start of a UTF-8 file.
 const byte_order_mark = "\xEF\xBB\xBF";
 
+/// The bytes that can be around a name and a value.
+const blanks: syntax.ByteSet = .init(" \t");
+
 /// The lines of a `.env` text, one variable at a time.
 ///
 /// ```zig
@@ -44,13 +48,13 @@ const byte_order_mark = "\xEF\xBB\xBF";
 /// while (try entries.next(gpa)) |entry| try names.append(gpa, entry.name);
 /// ```
 pub const Entries = struct {
-    /// The whole text. The caller keeps it.
-    text: []const u8,
-    /// The next byte to read.
-    index: usize,
+    /// The place of the next byte in the text. The caller keeps the text.
+    cursor: syntax.Cursor,
+    /// Gets the place of an error, when it is not `null`.
+    diagnostic: ?*syntax.Diagnostic = null,
     /// The line of the last variable, or of the last error.
     line: usize = 0,
-    /// The number of line ends before `index`.
+    /// The number of line ends that the cursor passed.
     line_ends: usize = 0,
     /// Holds a value with quotes.
     value: std.ArrayList(u8) = .empty,
@@ -66,8 +70,10 @@ pub const Entries = struct {
         /// The text of the file. The caller keeps it.
         text: []const u8,
     ) Entries {
-        const has_mark = std.mem.startsWith(u8, text, byte_order_mark);
-        return .{ .text = text, .index = if (has_mark) byte_order_mark.len else 0 };
+        var cursor: syntax.Cursor = .{ .text = text };
+        _ = cursor.eatText(byte_order_mark);
+
+        return .{ .cursor = cursor };
     }
 
     /// Frees the memory of the last value.
@@ -92,115 +98,150 @@ pub const Entries = struct {
     ///
     /// Returns the variable, or `null` at the end.
     ///
-    /// Errors: those of `SyntaxError`. Do not call it again after an error.
+    /// Errors: those of `SyntaxError`. They also fill `diagnostic`, with a line and a
+    /// column. Do not call it again after an error.
     pub fn next(
         /// The iterator.
         entries: *Entries,
         /// Holds a value with quotes.
         gpa: Allocator,
     ) SyntaxError!?Entry {
+        const cursor = &entries.cursor;
         // Each turn reads one line or more.
-        while (entries.index < entries.text.len) {
+        while (!cursor.isAtEnd()) {
             entries.line = entries.line_ends + 1;
-            var rest = std.mem.trimStart(u8, entries.peekLine(), " \t");
-            if (rest.len == 0 or rest[0] == '#') {
+            _ = cursor.takeWhile(blanks);
+            if (cursor.peek() == '#' or entries.isAtLineEnd()) {
                 entries.skipLine();
                 continue;
             }
-            if (std.mem.startsWith(u8, rest, "export ")) {
-                rest = std.mem.trimStart(u8, rest["export ".len..], " \t");
-            }
-            const equals = std.mem.findScalar(u8, rest, '=') orelse return error.MissingEquals;
-            const name = std.mem.trimEnd(u8, rest[0..equals], " \t");
-            if (!isName(name)) return error.InvalidName;
-
-            const after = std.mem.trimStart(u8, rest[equals + 1 ..], " \t");
-            const value = try entries.readValue(gpa, after);
+            const name = try entries.readName();
+            const value = try entries.readValue(gpa);
             return .{ .name = name, .value = value, .line = entries.line };
         }
         return null;
     }
 
-    /// Reads the value that starts at `after`, and moves to the next line.
-    fn readValue(
+    /// Tells if the line has no more bytes but the `\r` of its end.
+    fn isAtLineEnd(
         /// The iterator.
+        entries: *const Entries,
+    ) bool {
+        const rest = entries.cursor.rest();
+        for (rest) |byte| {
+            if (byte == '\n') return true;
+            if (byte != '\r') return false;
+        }
+        return true;
+    }
+
+    /// Reads the name of a variable, and the `=` after it.
+    fn readName(
+        /// The iterator, at the first byte of the line that is not blank.
+        entries: *Entries,
+    ) error{
+        /// A line has a name and no `=`.
+        MissingEquals,
+        /// The name has a byte that a shell does not accept.
+        InvalidName,
+    }![]const u8 {
+        const cursor = &entries.cursor;
+        if (cursor.eatText("export ")) _ = cursor.takeWhile(blanks);
+
+        const start = cursor.index;
+        const head = cursor.takeUntil("=\n");
+        const name = std.mem.trimEnd(u8, head, " \t");
+        if (!cursor.eat('=')) {
+            const end = start + std.mem.trimEnd(u8, head, "\r").len;
+            return entries.fail(error.MissingEquals, end, "a `=`");
+        }
+        if (badByte(name)) |at| {
+            return entries.fail(error.InvalidName, start + at, "a letter, a digit or `_`");
+        }
+
+        return name;
+    }
+
+    /// Reads the value that starts at the cursor, and moves to the next line.
+    fn readValue(
+        /// The iterator, after the `=`.
         entries: *Entries,
         /// Holds a value with quotes.
         gpa: Allocator,
-        /// The rest of the line after `=`, with no space at its start. It is a
-        /// part of `text`.
-        after: []const u8,
     ) SyntaxError![]const u8 {
-        if (after.len == 0 or (after[0] != '"' and after[0] != '\'')) {
+        const cursor = &entries.cursor;
+        _ = cursor.takeWhile(blanks);
+        const first = cursor.peek();
+        if (first != '"' and first != '\'') {
+            const line = cursor.takeUntil("\n");
             entries.skipLine();
-            return plainValue(after);
+            return plainValue(std.mem.trimEnd(u8, line, "\r"));
         }
-        // A value with quotes can have more than one line.
-        entries.index = @intFromPtr(after.ptr) - @intFromPtr(entries.text.ptr) + 1;
-        try entries.readQuoted(gpa, after[0]);
 
-        const tail = std.mem.trimStart(u8, entries.peekLine(), " \t");
-        if (tail.len > 0 and tail[0] != '#') return error.TrailingText;
+        // A value with quotes can have more than one line.
+        if (first == '"') try entries.readQuoted(gpa, '"') else try entries.readQuoted(gpa, '\'');
+
+        _ = cursor.takeWhile(blanks);
+        const at = cursor.index;
+        const tail = std.mem.trimEnd(u8, cursor.takeUntil("\n"), "\r");
+        if (tail.len > 0 and tail[0] != '#') {
+            return entries.fail(error.TrailingText, at, "a comment or a line end");
+        }
         entries.skipLine();
         return entries.value.items;
     }
 
-    /// Reads to the closing quote into `value`.
+    /// Reads a value in quotes into `value`.
     fn readQuoted(
-        /// The iterator. Its `index` is after the opening quote.
+        /// The iterator, at the opening quote.
         entries: *Entries,
         /// Holds the value.
         gpa: Allocator,
         /// The quote that ends the value: `"` or `'`.
-        quote: u8,
+        comptime quote: u8,
     ) SyntaxError!void {
+        // Only double quotes have escapes.
+        const stops = if (quote == '"') "\"\\\r\n" else "'\r\n";
+        const cursor = &entries.cursor;
+        const opening = cursor.index;
+        cursor.index += 1;
         entries.value.clearRetainingCapacity();
-        while (entries.index < entries.text.len) {
-            var byte = entries.text[entries.index];
-            entries.index += 1;
+
+        // Each turn takes one byte or more.
+        while (!cursor.isAtEnd()) {
+            try entries.value.appendSlice(gpa, cursor.takeUntil(stops));
+            var byte = cursor.next() orelse break;
             if (byte == quote) return;
             if (byte == '\n') entries.line_ends += 1;
             // The `\r` of `\r\n` is not part of the value.
-            if (byte == '\r' and std.mem.startsWith(u8, entries.text[entries.index..], "\n")) continue;
-            if (byte == '\\' and quote == '"') byte = try entries.readEscape();
+            if (byte == '\r' and cursor.peek() == '\n') continue;
+            if (byte == '\\') byte = entries.readEscape() orelse break;
             try entries.value.append(gpa, byte);
         }
-        return error.UnterminatedQuote;
+
+        return entries.fail(error.UnterminatedQuote, opening, "a closing quote");
     }
 
     /// Reads the byte after a `\` in double quotes. An escape that is not known
     /// keeps its `\`.
+    ///
+    /// Returns the byte of the value, or `null` when the text ends.
     fn readEscape(
-        /// The iterator. Its `index` is after the `\`.
+        /// The iterator, after the `\`.
         entries: *Entries,
-    ) error{
-        /// The text ends after a `\` between quotes.
-        UnterminatedQuote,
-    }!u8 {
-        if (entries.index == entries.text.len) return error.UnterminatedQuote;
-        const byte = entries.text[entries.index];
-        switch (byte) {
-            'n', 'r', 't', '"', '\\', '$' => entries.index += 1,
-            // lint:allow switch_else: each other byte stays for the next turn.
-            else => return '\\',
-        }
-        return switch (byte) {
+    ) ?u8 {
+        const byte = entries.cursor.peek() orelse return null;
+        const value: u8 = switch (byte) {
             'n' => '\n',
             'r' => '\r',
             't' => '\t',
-            // lint:allow switch_else: the other known escapes stand for themselves.
-            else => byte,
+            '"', '\\', '$' => byte,
+            // lint:allow switch_else: each other byte stays for the next turn.
+            else => return '\\',
         };
-    }
+        entries.cursor.index += 1;
 
-    /// Gives the rest of the line at `index`, without its end.
-    fn peekLine(
-        /// The iterator.
-        entries: *const Entries,
-    ) []const u8 {
-        const rest = entries.text[entries.index..];
-        const end = std.mem.findScalar(u8, rest, '\n') orelse rest.len;
-        return std.mem.trimEnd(u8, rest[0..end], "\r");
+        return value;
     }
 
     /// Moves past the next line end.
@@ -208,12 +249,30 @@ pub const Entries = struct {
         /// The iterator.
         entries: *Entries,
     ) void {
-        const end = std.mem.findScalarPos(u8, entries.text, entries.index, '\n') orelse {
-            entries.index = entries.text.len;
-            return;
-        };
-        entries.index = end + 1;
-        entries.line_ends += 1;
+        _ = entries.cursor.takeUntil("\n");
+        if (entries.cursor.eat('\n')) entries.line_ends += 1;
+    }
+
+    /// Fills the diagnostic of the caller, and gives the error.
+    fn fail(
+        /// The iterator.
+        entries: *const Entries,
+        /// The error to give.
+        comptime err: anytype,
+        /// The offset of the byte that is wrong.
+        offset: usize,
+        /// What the reader expected there.
+        comptime expected: []const u8,
+    ) @TypeOf(err) {
+        const diagnostic = entries.diagnostic orelse return err;
+        var place: syntax.Place = .of(entries.cursor.text, offset);
+        // The mark at the start of a file has no column.
+        if (place.line == 1 and std.mem.startsWith(u8, entries.cursor.text, byte_order_mark)) {
+            place.column -= byte_order_mark.len;
+        }
+        diagnostic.* = .init(place, expected, "");
+
+        return err;
     }
 };
 
@@ -235,14 +294,17 @@ fn plainValue(
     return std.mem.trimEnd(u8, line[0..end], " \t");
 }
 
-/// Tells if a shell accepts `name` as the name of a variable.
-fn isName(
+/// Finds the first byte that stops a shell from the use of `name` as the name of
+/// a variable.
+///
+/// Returns its index, or `null` when the name is good. An empty name is not.
+fn badByte(
     /// The text to test.
     name: []const u8,
-) bool {
-    if (name.len == 0 or std.ascii.isDigit(name[0])) return false;
-    for (name) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and byte != '_') return false;
+) ?usize {
+    if (name.len == 0 or std.ascii.isDigit(name[0])) return 0;
+    for (name, 0..) |byte, index| {
+        if (!std.ascii.isAlphanumeric(byte) and byte != '_') return index;
     }
-    return true;
+    return null;
 }
