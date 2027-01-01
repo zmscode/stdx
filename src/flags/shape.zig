@@ -4,6 +4,11 @@
 const std = @import("std");
 
 /// A slice of anything but bytes collects one item for each time it occurs.
+///
+/// ```zig
+/// const repeats = isList([]const u16); // true
+/// const text = isList([]const u8); // false, one value
+/// ```
 pub fn isList(
     /// The type of a field.
     comptime T: type,
@@ -16,6 +21,10 @@ pub fn isList(
 }
 
 /// The type of one value: `T` in `?T`.
+///
+/// ```zig
+/// const Value = Scalar(?f32); // f32
+/// ```
 pub fn Scalar(
     /// The type of a field.
     comptime T: type,
@@ -28,6 +37,10 @@ pub fn Scalar(
 }
 
 /// The name of a field as a user types it, with `-` for `_`.
+///
+/// ```zig
+/// const name = comptime dashed("dry_run"); // "dry-run"
+/// ```
 pub fn dashed(
     /// The name of a field.
     comptime name: []const u8,
@@ -43,6 +56,11 @@ pub fn dashed(
 
 /// True for a struct whose `command` field is a set of commands. Its flags come
 /// before the name of the command.
+///
+/// ```zig
+/// const Args = struct { verbose: bool = false, command: union(enum) { run, stop } };
+/// const nested = hasCommand(Args); // true
+/// ```
 pub inline fn hasCommand(
     /// A struct of flags, or any other type.
     comptime T: type,
@@ -58,6 +76,11 @@ pub inline fn hasCommand(
 }
 
 /// The names of the fields that are flags.
+///
+/// ```zig
+/// const Args = struct { port: u16 = 8080, positional: struct { path: []const u8 } };
+/// const names = comptime flagNames(Args); // "port"
+/// ```
 pub fn flagNames(
     /// The struct of flags.
     comptime T: type,
@@ -107,11 +130,23 @@ pub const CommandInfo = struct {
 };
 
 /// The type that describes a field of `T`.
-fn Entry(comptime T: type) type {
+fn Entry(
+    /// The struct of flags, or the union of commands.
+    comptime T: type,
+) type {
     return if (@typeInfo(T) == .@"union") CommandInfo else Flag;
 }
 
 /// The entry of a field or a command, with the defaults when there is none.
+///
+/// ```zig
+/// const Args = struct {
+///     port: u16 = 8080,
+///
+///     pub const flags = .{ .port = Flag{ .short = 'p' } };
+/// };
+/// const short = entry(Args, "port").short; // 'p'
+/// ```
 pub fn entry(
     /// The struct of flags, or the union of commands.
     comptime T: type,
@@ -128,6 +163,17 @@ pub fn entry(
 }
 
 /// The short name of a field.
+///
+/// Returns null when the field has no short name.
+///
+/// ```zig
+/// const Args = struct {
+///     port: u16 = 8080,
+///
+///     pub const flags = .{ .port = Flag{ .short = 'p' } };
+/// };
+/// const short = shortName(Args, "port"); // 'p'
+/// ```
 pub fn shortName(
     /// The struct of flags.
     comptime T: type,
@@ -138,6 +184,15 @@ pub fn shortName(
 }
 
 /// Whether a flag counts how often it occurs.
+///
+/// ```zig
+/// const Args = struct {
+///     verbose: u8 = 0,
+///
+///     pub const flags = .{ .verbose = Flag{ .count = true } };
+/// };
+/// const counts = isCount(Args, "verbose"); // true
+/// ```
 pub fn isCount(
     /// The struct of flags.
     comptime T: type,
@@ -148,6 +203,12 @@ pub fn isCount(
 }
 
 /// Whether a flag stands alone, with no value after it.
+///
+/// ```zig
+/// const Args = struct { force: bool = false, port: u16 = 8080 };
+/// const alone = isBare(Args, "force"); // true
+/// const with_value = isBare(Args, "port"); // false
+/// ```
 pub fn isBare(
     /// The struct of flags.
     comptime T: type,
@@ -157,7 +218,16 @@ pub fn isBare(
     return Scalar(@FieldType(T, name)) == bool or isCount(T, name);
 }
 
-/// The help text of a field or a command, or nothing.
+/// The help text of a field or a command. It is empty when there is none.
+///
+/// ```zig
+/// const Args = struct {
+///     port: u16 = 8080,
+///
+///     pub const flags = .{ .port = Flag{ .help = "The port to listen on" } };
+/// };
+/// const text = description(Args, "port"); // "The port to listen on"
+/// ```
 pub fn description(
     /// The struct or union of the field.
     comptime T: type,
@@ -169,6 +239,16 @@ pub fn description(
 
 /// Stops the build for a mistake in the `flags` or `commands` declaration, such
 /// as a name that is not a field.
+///
+/// ```zig
+/// const Args = struct {
+///     port: u16 = 8080,
+///
+///     pub const flags = .{ .port = Flag{ .short = 'p' } };
+/// };
+/// // A name in `flags` that is not a field stops the build here.
+/// checkEntries(Args);
+/// ```
 pub fn checkEntries(
     /// The struct of flags, or the union of commands.
     comptime T: type,
@@ -192,7 +272,17 @@ pub fn checkEntries(
     }
 }
 
-fn checkEntry(comptime T: type, comptime name: []const u8, comptime Given: type) void {
+/// Stops the build for a wrong entry: a name that no field has, the wrong type,
+/// a count that is not an unsigned whole number, or a part that an argument
+/// without a name cannot have.
+fn checkEntry(
+    /// The struct of flags, or the union of commands.
+    comptime T: type,
+    /// The name in `flags` or `commands`.
+    comptime name: []const u8,
+    /// The type of the entry.
+    comptime Given: type,
+) void {
     comptime {
         const decl = if (@typeInfo(T) == .@"union") "commands" else "flags";
         const is_field = @hasField(T, name);

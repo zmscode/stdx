@@ -21,8 +21,9 @@ pub const Error = Io.Writer.Error || error{
 /// try stdx.flags.writeFishCompletions(Args, out, .{ .program = "serve" });
 /// ```
 ///
-/// A command with a byte other than a letter, a digit, `-` or `_` stops the
-/// build, because fish could run it as code. Such an enum value is left out.
+/// A command or flag name with a byte other than a letter, a digit, `-` or `_`
+/// stops the build, because fish could run it as code. Such an enum value is
+/// left out. A flag of a text or of a type with `parse` offers the files.
 ///
 /// Errors:
 /// - `error.UnsupportedSeparator`: `options.assignment_separator` is not `=`.
@@ -42,12 +43,21 @@ pub fn writeFish(
     try script.node(Args, "");
 }
 
+/// Writes the lines of one completion file.
 const Script = struct {
+    /// Gets the text of the file.
     out: *Io.Writer,
+    /// The name that the user types.
     program: []const u8,
 
-    /// The name of a fish function can hold only some bytes.
-    fn functionName(script: Script, suffix: []const u8) Io.Writer.Error!void {
+    /// Writes the name of a fish function for this program. A byte of the program
+    /// name that is not a letter or a digit becomes `_`.
+    fn functionName(
+        /// The writer of the file and the name of the program.
+        script: Script,
+        /// The end of the name, such as "_at".
+        suffix: []const u8,
+    ) Io.Writer.Error!void {
         try script.out.writeAll("__");
         for (script.program) |byte| {
             try script.out.writeByte(if (std.ascii.isAlphanumeric(byte)) byte else '_');
@@ -58,7 +68,10 @@ const Script = struct {
     /// Writes the fish functions that the conditions call. `_at` is true when
     /// the line has exactly those commands, and `_under` also for words after
     /// them. `_dash` and `_value` test the word at the cursor.
-    fn conditions(script: Script) Io.Writer.Error!void {
+    fn conditions(
+        /// The writer of the file and the name of the program.
+        script: Script,
+    ) Io.Writer.Error!void {
         const words = "    set -l words (string match -v -- '-*' (commandline -opc)[2..])\n";
         // Fish reads a variable in a quoted index, but not a command.
         const under = "    set -l count (count $argv)\n    test \"$words[1..$count]\" = \"$argv\"\n";
@@ -76,7 +89,14 @@ const Script = struct {
     }
 
     /// Starts one `complete` line. `path` is the commands that lead to it.
-    fn begin(script: Script, suffix: ?[]const u8, path: []const u8) Io.Writer.Error!void {
+    fn begin(
+        /// The writer of the file and the name of the program.
+        script: Script,
+        /// The end of the name of the test function, or null for no test.
+        suffix: ?[]const u8,
+        /// The commands that led here, each one after a space.
+        path: []const u8,
+    ) Io.Writer.Error!void {
         try script.out.print("complete -c {f}", .{shell.word(.fish, script.program)});
         const test_suffix = suffix orelse return;
         // The names in `path` are plain, so they need no quotes here.
@@ -85,13 +105,26 @@ const Script = struct {
         try script.out.print("{s}'", .{path});
     }
 
-    fn end(script: Script, text: []const u8) Io.Writer.Error!void {
+    /// Ends one `complete` line with the description, if there is one.
+    fn end(
+        /// The writer of the file and the name of the program.
+        script: Script,
+        /// The help text, which can be empty.
+        text: []const u8,
+    ) Io.Writer.Error!void {
         if (text.len > 0) try script.out.print(" -d {f}", .{shell.word(.fish, text)});
         try script.out.writeByte('\n');
     }
 
     /// Writes the lines of one command, and then of the commands below it.
-    fn node(script: Script, comptime T: type, comptime path: []const u8) Io.Writer.Error!void {
+    fn node(
+        /// The writer of the file and the name of the program.
+        script: Script,
+        /// The struct of flags, or the union of commands.
+        comptime T: type,
+        /// The commands that led here, each one after a space.
+        comptime path: []const u8,
+    ) Io.Writer.Error!void {
         const is_union = @typeInfo(T) == .@"union";
         // A struct at the top needs no test: its flags are always correct.
         // Flags that come before a command are correct only until its name.
@@ -115,7 +148,15 @@ const Script = struct {
         }
     }
 
-    fn commands(script: Script, comptime T: type, comptime path: []const u8) Io.Writer.Error!void {
+    /// Writes the lines of each command of a union, and of the commands below it.
+    fn commands(
+        /// The writer of the file and the name of the program.
+        script: Script,
+        /// The union of commands.
+        comptime T: type,
+        /// The commands that led here, each one after a space.
+        comptime path: []const u8,
+    ) Io.Writer.Error!void {
         const info = @typeInfo(T).@"union";
         inline for (info.field_names, info.field_types) |field_name, Payload| {
             const name = comptime plain(field_shape.dashed(field_name));
@@ -138,10 +179,15 @@ const Script = struct {
     /// needs `=`. So a flag with a value is an argument that ends in `=`, after
     /// which fish adds no space.
     fn flag(
+        /// The writer of the file and the name of the program.
         script: Script,
+        /// The struct of flags.
         comptime T: type,
+        /// The name of the field.
         comptime name: []const u8,
+        /// The end of the name of the test function, or null for no test.
         suffix: ?[]const u8,
+        /// The commands that led here, each one after a space.
         path: []const u8,
     ) Io.Writer.Error!void {
         const Field = @FieldType(T, name);
@@ -185,10 +231,15 @@ const Script = struct {
 
     /// Starts a line with two conditions: the commands, and the current word.
     fn beginValue(
+        /// The writer of the file and the name of the program.
         script: Script,
+        /// The end of the name of the test function, or null for no test.
         suffix: ?[]const u8,
+        /// The commands that led here, each one after a space.
         path: []const u8,
+        /// The end of the name of the function that tests the word.
         word_test: []const u8,
+        /// The argument of that function, which can be empty.
         argument: []const u8,
     ) Io.Writer.Error!void {
         try script.out.print("complete -c {f} -n '", .{shell.word(.fish, script.program)});
@@ -203,9 +254,13 @@ const Script = struct {
 
     /// Offers files after the `=` of one flag.
     fn files(
+        /// The writer of the file and the name of the program.
         script: Script,
+        /// The end of the name of the test function, or null for no test.
         suffix: ?[]const u8,
+        /// The commands that led here, each one after a space.
         path: []const u8,
+        /// The flag, with two dashes.
         long: []const u8,
     ) Io.Writer.Error!void {
         try script.beginValue(suffix, path, "_value", long);
@@ -214,7 +269,10 @@ const Script = struct {
 };
 
 /// Whether fish reads a name as text only.
-fn isPlain(comptime name: []const u8) bool {
+fn isPlain(
+    /// A command, flag or enum name.
+    comptime name: []const u8,
+) bool {
     comptime {
         for (name) |byte| {
             if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_') return false;
@@ -223,8 +281,11 @@ fn isPlain(comptime name: []const u8) bool {
     }
 }
 
-/// Stops the build for a name that fish could read as code.
-fn plain(comptime name: []const u8) []const u8 {
+/// Returns `name`, or stops the build for a name that fish could read as code.
+fn plain(
+    /// A command or flag name.
+    comptime name: []const u8,
+) []const u8 {
     comptime {
         if (!isPlain(name)) {
             @compileError("flags: a completion name can hold only letters, digits, - and _: " ++ name);

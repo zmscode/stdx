@@ -2,6 +2,14 @@
 //!
 //! The fields of a struct are the flags, and a union of structs is a set of
 //! commands. The parser makes the `--help` text from the same type.
+//!
+//! ```zig
+//! // The type names the flags, their types and their defaults.
+//! const Args = struct { port: u16 = 8080, verbose: bool = false };
+//!
+//! // For bad input or `--help`, `parse` writes a message and ends the process.
+//! const args = stdx.flags.parse(Args, init, .{});
+//! ```
 
 const std = @import("std");
 const Io = std.Io;
@@ -29,37 +37,66 @@ pub const Settings = guess.Settings;
 pub const Flag = field_shape.Flag;
 pub const CommandInfo = field_shape.CommandInfo;
 
+/// How `parse`, `parseSlice` and the writers behave.
+///
+/// ```zig
+/// // Collect the message for bad input, to show it in another place.
+/// var output: std.Io.Writer.Allocating = .init(gpa);
+/// defer output.deinit();
+/// const options: stdx.flags.Options = .{ .program = "serve", .output = &output.writer };
+/// ```
 pub const Options = struct {
     /// The name in the help text. `parse` uses the name of the executable.
     program: []const u8 = "program",
     /// The byte between a name and its value, as in `--port=8080`.
     assignment_separator: u8 = '=',
-    /// Gets the help text, or the message for bad input. `parse` ignores it.
+    /// Gets the help text, or the message for bad input. Without it, `parseSlice`
+    /// writes no text. `parse` ignores it.
     output: ?*Io.Writer = null,
     /// Wrong names and groups of short names, often from `config.zon`.
     settings: Settings = .{},
     /// The answers to a question about a wrong name. Without it, the parser
-    /// cannot ask. `parse` uses stdin when it is a terminal.
+    /// cannot ask. `parse` sets it to stdin when stdin is a terminal, and to
+    /// null when it is not.
     answers: ?*Io.Reader = null,
     /// Gets the questions and the notes about a guess. `parse` uses stderr.
     prompt: ?*Io.Writer = null,
 };
 
-/// `error.Help` means that the user asked for the help text.
-pub const ParseError = error{ Help, InvalidArguments } || Allocator.Error || Io.Writer.Error;
+/// Why `parseSlice` gave no result. `error.OutOfMemory` means that `arena` is
+/// full, and `error.WriteFailed` that a writer failed.
+pub const ParseError = error{
+    /// The user asked for the help text or the completion file. The parser
+    /// wrote it to `Options.output`, if that is set.
+    Help,
+    /// The command line is wrong. `Options.output` has the message.
+    InvalidArguments,
+} || Allocator.Error || Io.Writer.Error;
 
 /// Returns the arguments of this process. The result lives in `init.arena`.
 ///
-/// Does not return for `--help` or `--completions=fish` (exit code 0), or for bad
-/// input (exit code 2).
+/// Reads `Args` as `parseSlice` does. Does not return for `--help` or
+/// `--completions=fish` (exit code 0), or for bad input (exit code 2). It also
+/// ends with exit code 2 when memory or a write fails.
 ///
-/// ```
+/// It blocks while it writes the text. It also blocks for the answer to a
+/// question about a wrong name, when stdin is a terminal.
+///
+/// ```zig
+/// // `--port=9000 --verbose` changes both defaults.
 /// const args = stdx.flags.parse(struct {
 ///     port: u16 = 8080,
 ///     verbose: bool = false,
 /// }, init, .{});
 /// ```
-pub fn parse(comptime Args: type, init: std.process.Init, options: Options) Args {
+pub fn parse(
+    /// The type of the result: a struct of flags, or a union of commands.
+    comptime Args: type,
+    /// Gives the arguments, the arena and the `Io` of the process.
+    init: std.process.Init,
+    /// Only `assignment_separator` and `settings` apply. `parse` sets the other fields.
+    options: Options,
+) Args {
     const arena = init.arena.allocator();
     const argv = init.minimal.args.toSlice(arena) catch |err| exit(init.io, .stderr(), @errorName(err), 2);
 
@@ -83,20 +120,60 @@ pub fn parse(comptime Args: type, init: std.process.Init, options: Options) Args
     };
 }
 
-fn exit(io: Io, file: Io.File, text: []const u8, code: u8) noreturn {
+/// Writes `text` to `file` and ends the process with `code`. A failed write does
+/// not change this.
+fn exit(
+    /// Does the write.
+    io: Io,
+    /// Gets the text, stdout or stderr.
+    file: Io.File,
+    /// The help text or the message.
+    text: []const u8,
+    /// The exit code of the process.
+    code: u8,
+) noreturn {
     // The process ends now, so there is no better place to report a failed write.
     file.writeStreamingAll(io, text) catch {};
     std.process.exit(code);
 }
 
-/// Parses `argv`, which does not contain the name of the program.
+/// Returns the arguments in `argv`, which does not contain the name of the
+/// program.
 ///
 /// Strings in the result point into `argv`. Lists are allocated in `arena`, and
 /// the parser does not free them one by one.
+///
+/// It blocks on `options.answers` when it asks about a wrong name.
+///
+/// A mistake in `Args` stops the build: a field with the name `help`, the short
+/// name `h`, a list that is not the last argument, or a `flags` name that is not
+/// a field. The build does not find two flags with one short name. The first
+/// field then gets the value.
+///
+/// ```zig
+/// var arena: std.heap.ArenaAllocator = .init(gpa);
+/// defer arena.deinit();
+///
+/// // A test gives the arguments itself.
+/// const Args = struct { port: u16 = 8080 };
+/// const args = try stdx.flags.parseSlice(Args, arena.allocator(), &.{"--port=9000"}, .{});
+/// // args.port is 9000
+/// ```
+///
+/// Errors:
+/// - `error.Help`: `--help`, `-h`, the command `help`, or `--completions=fish`.
+/// - `error.InvalidArguments`: the command line is wrong.
+/// - `error.OutOfMemory`: `arena` cannot give more memory.
+/// - `error.WriteFailed`: `output` or `prompt` failed. `--help` also gives it for a
+///   flag whose name and values need more than 128 bytes in the help text.
 pub fn parseSlice(
+    /// The type of the result: a struct of flags, or a union of commands.
     comptime Args: type,
+    /// Owns the lists and the temporary memory of the parser.
     arena: Allocator,
+    /// The arguments of the command line.
     argv: []const [:0]const u8,
+    /// The writers, the separator and the settings.
     options: Options,
 ) ParseError!Args {
     var parser: Parser = .{ .arena = arena, .argv = argv, .options = options };
@@ -108,25 +185,43 @@ pub fn parseSlice(
     return parser.command(Args, "");
 }
 
+/// The state of one call of `parseSlice`.
 const Parser = struct {
+    /// Owns the lists of the result.
     arena: Allocator,
+    /// The command line, without the name of the program.
     argv: []const [:0]const u8,
+    /// The options of the call.
     options: Options,
+    /// The index in `argv` of the next argument.
     index: usize = 0,
     /// The commands that led here, each one after a space.
     path: []const u8 = "",
     /// The long names of the flags that must come before a command.
     outer: []const []const u8 = &.{},
 
-    fn next(parser: *Parser) ?[:0]const u8 {
+    /// Returns the next argument and moves past it, or returns null at the end.
+    fn next(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+    ) ?[:0]const u8 {
         if (parser.index == parser.argv.len) return null;
         defer parser.index += 1;
 
         return parser.argv[parser.index];
     }
 
-    /// Writes what is wrong. The caller can then add a hint with `hint`.
-    fn fail(parser: *Parser, comptime format: []const u8, args: anytype) ParseError {
+    /// Writes what is wrong. The caller can then add a hint with `hint`. Returns
+    /// `error.InvalidArguments`, or `error.WriteFailed` when the write fails.
+    /// `args` is a tuple with the values for `format`.
+    fn fail(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The format of the message, without "error: ".
+        comptime format: []const u8,
+        /// The values for `format`.
+        args: anytype,
+    ) ParseError {
         if (parser.options.output) |output| {
             try output.print("error: " ++ format ++ "\n", args);
         }
@@ -134,21 +229,41 @@ const Parser = struct {
         return error.InvalidArguments;
     }
 
-    /// Writes how to correct the mistake.
-    fn hint(parser: *Parser, comptime format: []const u8, args: anytype) Io.Writer.Error!void {
+    /// Writes how to correct the mistake. `args` is a tuple with the values for
+    /// `format`.
+    fn hint(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The format of the hint, without "hint: ".
+        comptime format: []const u8,
+        /// The values for `format`.
+        args: anytype,
+    ) Io.Writer.Error!void {
         if (parser.options.output) |output| {
             try output.print("hint: " ++ format ++ "\n", args);
         }
     }
 
     /// Ends a message with the command that shows the help text.
-    fn more(parser: *Parser) Io.Writer.Error!void {
+    fn more(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+    ) Io.Writer.Error!void {
         if (parser.options.output) |output| {
             try output.print("Use '{s}{s} --help' for more.\n", .{ parser.options.program, parser.path });
         }
     }
 
-    fn help(parser: *Parser, comptime T: type, comptime path: []const u8) ParseError {
+    /// Writes the help text of one command. Returns `error.Help`, or
+    /// `error.WriteFailed` when the write fails.
+    fn help(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The type whose help text it writes.
+        comptime T: type,
+        /// The commands that led here, each one after a space.
+        comptime path: []const u8,
+    ) ParseError {
         if (parser.options.output) |output| {
             try writeCommandHelp(T, path, output, parser.options);
         }
@@ -156,8 +271,16 @@ const Parser = struct {
         return error.Help;
     }
 
-    /// `path` is the commands that led here, each one after a space.
-    fn command(parser: *Parser, comptime T: type, comptime path: []const u8) ParseError!T {
+    /// Reads the rest of the command line as a `T`. A union needs the name of a
+    /// command next. Any type other than a struct or a union stops the build.
+    fn command(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The type of the command: a struct of flags, or a union of commands.
+        comptime T: type,
+        /// The commands that led here, each one after a space.
+        comptime path: []const u8,
+    ) ParseError!T {
         parser.path = path;
 
         switch (@typeInfo(T)) {
@@ -175,10 +298,15 @@ const Parser = struct {
     /// is the type whose help text belongs to `path`: `T`, or the struct with the
     /// `command` field.
     fn named(
+        /// The parser, which holds the command line and the position in it.
         parser: *Parser,
+        /// The union of commands.
         comptime T: type,
+        /// The type of the help text for `path`.
         comptime Shown: type,
+        /// The commands that led here, each one after a space.
         comptime path: []const u8,
+        /// The name that the user typed.
         name: []const u8,
     ) ParseError!T {
         comptime field_shape.checkEntries(T);
@@ -199,8 +327,17 @@ const Parser = struct {
         return parser.unknownCommand(T, name);
     }
 
-    /// `help serve` shows the text of `serve --help`. Always returns an error.
-    fn helpFor(parser: *Parser, comptime T: type, comptime path: []const u8) ParseError {
+    /// `help serve` shows the text of `serve --help`. Reads the command names that
+    /// follow `help`. Always returns an error: `error.Help`, or
+    /// `error.InvalidArguments` for a name that is not a command.
+    fn helpFor(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The type that the names so far lead to.
+        comptime T: type,
+        /// The commands that led here, each one after a space.
+        comptime path: []const u8,
+    ) ParseError {
         parser.path = path;
         const name = parser.next() orelse return parser.help(T, path);
 
@@ -221,7 +358,16 @@ const Parser = struct {
     }
 
     /// Runs the command with this name, or returns null when there is none.
-    fn dispatch(parser: *Parser, comptime T: type, comptime path: []const u8, name: []const u8) ParseError!?T {
+    fn dispatch(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The union of commands.
+        comptime T: type,
+        /// The commands that led here, each one after a space.
+        comptime path: []const u8,
+        /// The name of the command, as the user types it.
+        name: []const u8,
+    ) ParseError!?T {
         const info = @typeInfo(T).@"union";
 
         inline for (info.field_names, info.field_types) |field_name, Payload| {
@@ -241,12 +387,18 @@ const Parser = struct {
         return null;
     }
 
-    /// Whether to use `near` for a wrong name, as the settings say.
+    /// Whether to use `near` for a wrong name, as the settings say. It can write a
+    /// note or a question to `prompt`, and then blocks for the answer.
     fn accept(
+        /// The parser, which holds the command line and the position in it.
         parser: *Parser,
+        /// What the name is, for the message.
         comptime kind: []const u8,
+        /// The name that the user typed.
         written: []const u8,
+        /// The closest name.
         near: []const u8,
+        /// Whether the user must agree, also with `.run`.
         confirm: bool,
     ) ParseError!bool {
         const mode = parser.options.settings.closest;
@@ -268,8 +420,17 @@ const Parser = struct {
         return guess.ask(answers, prompt, written, meaning);
     }
 
-    /// Writes the completion file for `--completions=fish`.
-    fn completion(parser: *Parser, comptime T: type, arg: []const u8) ParseError {
+    /// Writes the completion file for `--completions=fish`. Always returns an error:
+    /// `error.Help` when it wrote the file, `error.InvalidArguments` for another
+    /// shell or separator.
+    fn completion(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The type of the arguments.
+        comptime T: type,
+        /// The argument, which starts with `--completions`.
+        arg: []const u8,
+    ) ParseError {
         const wanted = [_]u8{ '-', '-' } ++ "completions";
         const rest = arg[wanted.len..];
         const separator = parser.options.assignment_separator;
@@ -289,7 +450,13 @@ const Parser = struct {
         return error.Help;
     }
 
-    fn noCommand(parser: *Parser, comptime T: type) ParseError {
+    /// Reports that the command is missing. Returns `error.InvalidArguments`.
+    fn noCommand(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The union of commands.
+        comptime T: type,
+    ) ParseError {
         const failure = parser.fail("a command is necessary", .{});
         try parser.hint("use one of: {s}", .{comptime joined(commandNames(T), ", ")});
         try parser.more();
@@ -297,7 +464,16 @@ const Parser = struct {
         return failure;
     }
 
-    fn unknownCommand(parser: *Parser, comptime T: type, name: []const u8) ParseError {
+    /// Reports a wrong command name, with the closest name or all names. Returns
+    /// `error.InvalidArguments`.
+    fn unknownCommand(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The union of commands.
+        comptime T: type,
+        /// The name that the user typed.
+        name: []const u8,
+    ) ParseError {
         const failure = parser.fail("unknown command '{s}'", .{name});
         const names = comptime commandNames(T);
         if (closest(name, names)) |near| {
@@ -310,12 +486,29 @@ const Parser = struct {
         return failure;
     }
 
-    fn noFlags(parser: *Parser, comptime path: []const u8) ParseError!void {
+    /// Reads the arguments of a command that has no flags. It accepts only `--help`
+    /// and `-h`.
+    fn noFlags(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The commands that led here, each one after a space.
+        comptime path: []const u8,
+    ) ParseError!void {
         parser.path = path;
         _ = try parser.flags(struct {}, path);
     }
 
-    fn flags(parser: *Parser, comptime T: type, comptime path: []const u8) ParseError!T {
+    /// Reads all the arguments that remain as the flags and positional arguments of
+    /// `T`. A command name ends the flags of a struct with a `command` field. A
+    /// mistake in `T` stops the build.
+    fn flags(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The struct of flags.
+        comptime T: type,
+        /// The commands that led here, each one after a space.
+        comptime path: []const u8,
+    ) ParseError!T {
         comptime check(T);
         const names = comptime flagNames(T);
 
@@ -367,10 +560,15 @@ const Parser = struct {
 
     /// Adds the text of one flag to the list of its field.
     fn flag(
+        /// The parser, which holds the command line and the position in it.
         parser: *Parser,
+        /// The struct of flags.
         comptime T: type,
+        /// The commands that led here, each one after a space.
         comptime path: []const u8,
+        /// The argument, which starts with `-`.
         arg: [:0]const u8,
+        /// The texts of each flag, in the order of `flagNames`.
         values: []std.ArrayList([:0]const u8),
     ) ParseError!void {
         const separator = std.mem.findScalar(u8, arg, parser.options.assignment_separator);
@@ -393,12 +591,19 @@ const Parser = struct {
         return parser.unknownFlag(T, written);
     }
 
-    /// Adds the value of the flag that `written` names. False when none does.
+    /// Adds the value of the flag that `written` names. Returns false when `T` has no
+    /// such flag. A flag without `=` and with no value gives "true" for a `bool` or a
+    /// count.
     fn take(
+        /// The parser, which holds the command line and the position in it.
         parser: *Parser,
+        /// The struct of flags.
         comptime T: type,
+        /// The full argument. The value follows the first separator.
         arg: [:0]const u8,
+        /// The name with its dashes, long or short.
         written: []const u8,
+        /// The texts of each flag, in the order of `flagNames`.
         values: []std.ArrayList([:0]const u8),
     ) ParseError!bool {
         const separator = std.mem.findScalar(u8, arg, parser.options.assignment_separator);
@@ -433,11 +638,17 @@ const Parser = struct {
 
     /// Takes a flag with the name that the parser guessed.
     fn guessed(
+        /// The parser, which holds the command line and the position in it.
         parser: *Parser,
+        /// The struct of flags.
         comptime T: type,
+        /// The commands that led here, each one after a space.
         comptime path: []const u8,
+        /// The argument that the user typed.
         arg: [:0]const u8,
+        /// The guessed name, with two dashes.
         long: []const u8,
+        /// The texts of each flag, in the order of `flagNames`.
         values: []std.ArrayList([:0]const u8),
     ) ParseError!void {
         if (std.mem.eql(u8, long, "--help")) return parser.help(T, path);
@@ -447,11 +658,16 @@ const Parser = struct {
         std.debug.assert(found);
     }
 
-    /// Reads `-vx` as `-v -x`. False when the settings or the names do not allow it.
+    /// Reads `-vx` as `-v -x`. Returns false when the settings or the names do not
+    /// allow it. A group of one counting flag, such as `-vvv`, needs no setting.
     fn group(
+        /// The parser, which holds the command line and the position in it.
         parser: *Parser,
+        /// The struct of flags.
         comptime T: type,
+        /// The argument, which starts with `-`.
         arg: []const u8,
+        /// The texts of each flag, in the order of `flagNames`.
         values: []std.ArrayList([:0]const u8),
     ) ParseError!bool {
         if (arg.len < 3 or arg[1] == '-') return false;
@@ -472,7 +688,13 @@ const Parser = struct {
         return true;
     }
 
-    fn extraValue(parser: *Parser, written: []const u8) ParseError {
+    /// Reports a value for a flag that counts. Returns `error.InvalidArguments`.
+    fn extraValue(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The name of the flag, as the user typed it.
+        written: []const u8,
+    ) ParseError {
         const failure = parser.fail("{s} takes no value", .{written});
         try parser.hint("write {s} one time for each step", .{written});
         try parser.more();
@@ -480,8 +702,17 @@ const Parser = struct {
         return failure;
     }
 
+    /// Reports a flag without its value. Returns `error.InvalidArguments`.
+    ///
     /// The hint repeats the next argument if it can be the value, as in `--port 80`.
-    fn noValue(parser: *Parser, written: []const u8, shape: []const u8) ParseError {
+    fn noValue(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The name of the flag, as the user typed it.
+        written: []const u8,
+        /// The example value, used when no argument can be the value.
+        shape: []const u8,
+    ) ParseError {
         const failure = parser.fail("{s} needs a value", .{written});
         const rest = parser.argv[parser.index..];
         const given = if (rest.len > 0 and !isFlag(rest[0])) rest[0] else shape;
@@ -492,7 +723,16 @@ const Parser = struct {
         return failure;
     }
 
-    fn unknownFlag(parser: *Parser, comptime T: type, written: []const u8) ParseError {
+    /// Reports a wrong flag name. Returns `error.InvalidArguments`. The hint can
+    /// move the flag before the command, give the closest name or split a group.
+    fn unknownFlag(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The struct of flags.
+        comptime T: type,
+        /// The name with its dashes, without the value.
+        written: []const u8,
+    ) ParseError {
         const failure = parser.fail("unknown flag '{s}'", .{written});
         const names = comptime longNames(T);
 
@@ -509,7 +749,16 @@ const Parser = struct {
         return failure;
     }
 
-    fn unexpected(parser: *Parser, comptime T: type, argument: []const u8) ParseError {
+    /// Reports an argument that has no place. Returns `error.InvalidArguments`. An
+    /// argument that equals a long flag name gets a hint to add `--`.
+    fn unexpected(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The struct of flags.
+        comptime T: type,
+        /// The argument.
+        argument: []const u8,
+    ) ParseError {
         const failure = parser.fail("unexpected argument '{s}'", .{argument});
 
         for (comptime longNames(T)) |name| {
@@ -523,10 +772,19 @@ const Parser = struct {
     }
 
     /// Makes the value of one field from all the text that the user gave for it.
+    /// Without text, it returns the default, and 0 for a count without one.
+    ///
+    /// Errors:
+    /// - `error.InvalidArguments`: a necessary flag is absent, a value is wrong, or
+    ///   the flag occurs again but is not a list or a count.
     fn resolve(
+        /// The parser, which holds the command line and the position in it.
         parser: *Parser,
+        /// The struct of flags.
         comptime T: type,
+        /// The name of the field.
         comptime name: []const u8,
+        /// The values that the user gave, in order.
         texts: []const [:0]const u8,
     ) ParseError!@FieldType(T, name) {
         const Field = @FieldType(T, name);
@@ -549,7 +807,19 @@ const Parser = struct {
         return parser.value(Field, long, texts[0]);
     }
 
-    fn positional(parser: *Parser, comptime T: type, texts: []const [:0]const u8) ParseError!T {
+    /// Returns the arguments without a name, in field order. A list takes all that
+    /// remain. A field without an argument gets its default.
+    ///
+    /// Errors:
+    /// - `error.InvalidArguments`: an argument is absent, wrong or too many.
+    fn positional(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The struct of the `positional` field.
+        comptime T: type,
+        /// The arguments without a name.
+        texts: []const [:0]const u8,
+    ) ParseError!T {
         var result: T = undefined;
         var used: usize = 0;
         const info = @typeInfo(T).@"struct";
@@ -574,10 +844,15 @@ const Parser = struct {
         return result;
     }
 
+    /// Returns one item for each text, in a slice that `arena` owns.
     fn list(
+        /// The parser, which holds the command line and the position in it.
         parser: *Parser,
+        /// The slice type of the field.
         comptime T: type,
+        /// The name of the flag or argument, for the message.
         label: []const u8,
+        /// The texts of the items.
         texts: []const [:0]const u8,
     ) ParseError!T {
         const Item = @typeInfo(T).pointer.child;
@@ -588,7 +863,18 @@ const Parser = struct {
         return items;
     }
 
-    fn value(parser: *Parser, comptime T: type, label: []const u8, text: [:0]const u8) ParseError!T {
+    /// Returns `text` as a `T`. A string result points to `text`. For a text that is
+    /// not correct, it returns `error.InvalidArguments`.
+    fn value(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The type of the value, which can be optional.
+        comptime T: type,
+        /// The name of the flag or argument, for the message.
+        label: []const u8,
+        /// The text of one value.
+        text: [:0]const u8,
+    ) ParseError!T {
         const Value = Scalar(T);
 
         if (Value == [:0]const u8) return text;
@@ -596,11 +882,18 @@ const Parser = struct {
         return fmt.parseValue(Value, text) catch |err| parser.badValue(Value, label, text, err);
     }
 
+    /// Reports a value that `parseValue` refused. Returns
+    /// `error.InvalidArguments`.
     fn badValue(
+        /// The parser, which holds the command line and the position in it.
         parser: *Parser,
+        /// The type of the value.
         comptime T: type,
+        /// The name of the flag or argument.
         label: []const u8,
+        /// The text that the user gave.
         text: []const u8,
+        /// The error of `parseValue`.
         err: anyerror,
     ) ParseError {
         const failure = parser.fail("bad value '{s}' for {s}", .{ text, label });
@@ -612,7 +905,16 @@ const Parser = struct {
     }
 
     /// Says which values are correct for `T`.
-    fn valueHint(parser: *Parser, comptime T: type, text: []const u8, err: anyerror) Io.Writer.Error!void {
+    fn valueHint(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The type of the value.
+        comptime T: type,
+        /// The text that the user gave.
+        text: []const u8,
+        /// The error of `parseValue`. Only a type with `parse` shows its name.
+        err: anyerror,
+    ) Io.Writer.Error!void {
         if (T == Io.Duration) return parser.hint("use a duration, such as 30s or 1h30m", .{});
         if (T == ByteSize) return parser.hint("use a size, such as 512B or 64KiB", .{});
         if (T == Io.net.IpAddress) return parser.hint("use an address, such as 127.0.0.1:8080 or [::1]:8080", .{});
@@ -635,14 +937,31 @@ const Parser = struct {
         }
     }
 
-    fn badName(parser: *Parser, comptime T: type, text: []const u8) Io.Writer.Error!void {
+    /// Writes a hint for a wrong enum name: the closest name, or all names. Enum names
+    /// keep their `_`.
+    fn badName(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The enum.
+        comptime T: type,
+        /// The text that the user gave.
+        text: []const u8,
+    ) Io.Writer.Error!void {
         const names: []const []const u8 = comptime std.meta.fieldNames(T);
         if (closest(text, names)) |near| return parser.hint("did you mean '{s}'?", .{near});
 
         return parser.hint("use one of: {s}", .{comptime joined(names, ", ")});
     }
 
-    fn missingFlag(parser: *Parser, long: []const u8, shape: []const u8) ParseError {
+    /// Reports a necessary flag that is absent. Returns `error.InvalidArguments`.
+    fn missingFlag(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The long name, with two dashes.
+        long: []const u8,
+        /// The example value.
+        shape: []const u8,
+    ) ParseError {
         const failure = parser.fail("{s} is necessary", .{long});
         try parser.hint("add {s}{c}{s}", .{ long, parser.options.assignment_separator, shape });
         try parser.more();
@@ -650,7 +969,14 @@ const Parser = struct {
         return failure;
     }
 
-    fn missingArgument(parser: *Parser, label: []const u8) ParseError {
+    /// Reports a necessary argument that is absent. Returns
+    /// `error.InvalidArguments`.
+    fn missingArgument(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The name of the argument, in angle brackets.
+        label: []const u8,
+    ) ParseError {
         const failure = parser.fail("{s} is necessary", .{label});
         try parser.hint("add a value for {s}", .{label});
         try parser.more();
@@ -658,7 +984,13 @@ const Parser = struct {
         return failure;
     }
 
-    fn repeated(parser: *Parser, long: []const u8) ParseError {
+    /// Reports a flag that occurs again. Returns `error.InvalidArguments`.
+    fn repeated(
+        /// The parser, which holds the command line and the position in it.
+        parser: *Parser,
+        /// The long name, with two dashes.
+        long: []const u8,
+    ) ParseError {
         const failure = parser.fail("{s} occurs more than one time", .{long});
         try parser.hint("keep only one {s}", .{long});
         try parser.more();
@@ -667,7 +999,11 @@ const Parser = struct {
     }
 };
 
-fn hasFormat(comptime T: type) bool {
+/// Whether `T` has a `format` declaration, which gives its default in `--help`.
+fn hasFormat(
+    /// Any type.
+    comptime T: type,
+) bool {
     return switch (@typeInfo(T)) {
         .@"struct", .@"union", .@"enum" => @hasDecl(T, "format"),
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
@@ -675,7 +1011,11 @@ fn hasFormat(comptime T: type) bool {
     };
 }
 
-fn hasParse(comptime T: type) bool {
+/// Whether `T` has a `parse` declaration, which reads its value.
+fn hasParse(
+    /// Any type.
+    comptime T: type,
+) bool {
     return switch (@typeInfo(T)) {
         .@"struct", .@"union", .@"enum" => @hasDecl(T, "parse"),
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
@@ -683,20 +1023,43 @@ fn hasParse(comptime T: type) bool {
     };
 }
 
-fn isHelp(arg: []const u8) bool {
+/// Whether `arg` asks for the help text: `--help` or `-h`.
+fn isHelp(
+    /// One argument.
+    arg: []const u8,
+) bool {
     return std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h");
 }
 
-/// `-` alone and a negative number are positional arguments.
-fn isFlag(arg: []const u8) bool {
+/// Whether `arg` names a flag. `-` alone, and `-` before a digit, are positional
+/// arguments. So `-.5` is a flag.
+fn isFlag(
+    /// One argument.
+    arg: []const u8,
+) bool {
     return arg.len > 1 and arg[0] == '-' and !std.ascii.isDigit(arg[1]);
 }
 
 /// A longer word than this gets no suggestion.
 const suggestion_len_max = 64;
 
-/// Returns the name that is nearest to `word`, or null if none is near.
-pub fn closest(word: []const u8, names: []const []const u8) ?[]const u8 {
+/// Returns the name that is nearest to `word`, or null if none is near. The
+/// result is an item of `names`.
+///
+/// A near name needs at most 2 edits, and fewer than half as many edits as it has
+/// bytes. An edit adds, removes, changes or swaps bytes. The first of two equal
+/// names wins. A word or a name of more than 64 bytes has no match.
+///
+/// ```zig
+/// // The user typed `--prot`.
+/// const near = stdx.flags.closest("prot", &.{ "port", "verbose" }); // "port"
+/// ```
+pub fn closest(
+    /// The wrong name.
+    word: []const u8,
+    /// The correct names.
+    names: []const []const u8,
+) ?[]const u8 {
     var best: ?[]const u8 = null;
     var best_distance: usize = 3;
 
@@ -715,7 +1078,12 @@ pub fn closest(word: []const u8, names: []const []const u8) ?[]const u8 {
 }
 
 /// The number of bytes to add, remove, change or swap to get `b` from `a`.
-fn distance(a: []const u8, b: []const u8) usize {
+fn distance(
+    /// The first word.
+    a: []const u8,
+    /// The second word, at most 64 bytes. A longer one stops the program in safe builds.
+    b: []const u8,
+) usize {
     var rows: [3][suggestion_len_max + 1]usize = undefined;
     for (rows[1][0 .. b.len + 1], 0..) |*cell, column| cell.* = column;
 
@@ -738,11 +1106,21 @@ fn distance(a: []const u8, b: []const u8) usize {
 }
 
 /// What a hint shows for a value that the user did not give.
-fn example(comptime T: type) []const u8 {
+fn example(
+    /// The type of a field, without `?`. A list gives its item.
+    comptime T: type,
+) []const u8 {
     return placeholder(if (isList(T)) @typeInfo(T).pointer.child else T);
 }
 
-fn joined(comptime names: []const []const u8, comptime separator: []const u8) []const u8 {
+/// Returns the names as one text. `names` must have at least one item, or the
+/// build stops.
+fn joined(
+    /// The texts to join.
+    comptime names: []const []const u8,
+    /// The text between two names.
+    comptime separator: []const u8,
+) []const u8 {
     comptime {
         var result: []const u8 = names[0];
         for (names[1..]) |name| result = result ++ separator ++ name;
@@ -751,7 +1129,11 @@ fn joined(comptime names: []const []const u8, comptime separator: []const u8) []
     }
 }
 
-fn commandNames(comptime T: type) []const []const u8 {
+/// The names of the commands of a union, as a user types them.
+fn commandNames(
+    /// The union of commands.
+    comptime T: type,
+) []const []const u8 {
     comptime {
         var names: []const []const u8 = &.{};
         for (@typeInfo(T).@"union".field_names) |name| names = names ++ .{dashed(name)};
@@ -761,7 +1143,10 @@ fn commandNames(comptime T: type) []const []const u8 {
 }
 
 /// The long names that a user can type, without the two dashes.
-fn longNames(comptime T: type) []const []const u8 {
+fn longNames(
+    /// The struct of flags.
+    comptime T: type,
+) []const []const u8 {
     comptime {
         var names: []const []const u8 = &.{"help"};
         for (flagNames(T)) |name| names = names ++ .{dashed(name)};
@@ -770,7 +1155,14 @@ fn longNames(comptime T: type) []const []const u8 {
     }
 }
 
-fn isOneOf(names: []const []const u8, name: []const u8) bool {
+/// Whether `name` is in `names`. It returns false for "help", which is correct at
+/// each level.
+fn isOneOf(
+    /// The long names of flags.
+    names: []const []const u8,
+    /// One name, without dashes.
+    name: []const u8,
+) bool {
     for (names) |each| {
         if (std.mem.eql(u8, each, name)) return !std.mem.eql(u8, name, "help");
     }
@@ -779,7 +1171,12 @@ fn isOneOf(names: []const []const u8, name: []const u8) bool {
 }
 
 /// True when `byte` is the short name of a flag that counts.
-fn isCounter(comptime T: type, byte: u8) bool {
+fn isCounter(
+    /// The struct of flags.
+    comptime T: type,
+    /// A short name.
+    byte: u8,
+) bool {
     inline for (comptime flagNames(T)) |name| {
         if (shortName(T, name) == byte) return isCount(T, name);
     }
@@ -788,7 +1185,12 @@ fn isCounter(comptime T: type, byte: u8) bool {
 }
 
 /// True when `byte` is the short name of a flag with no value.
-fn isSwitch(comptime T: type, byte: u8) bool {
+fn isSwitch(
+    /// The struct of flags.
+    comptime T: type,
+    /// A short name.
+    byte: u8,
+) bool {
     inline for (comptime flagNames(T)) |name| {
         if (shortName(T, name) == byte) return isBare(T, name);
     }
@@ -797,7 +1199,12 @@ fn isSwitch(comptime T: type, byte: u8) bool {
 }
 
 /// True for short names in one group, such as `-pv`.
-fn areShortNames(comptime T: type, written: []const u8) bool {
+fn areShortNames(
+    /// The struct of flags.
+    comptime T: type,
+    /// The argument that the user typed, without a value.
+    written: []const u8,
+) bool {
     if (written.len < 3 or written[1] == '-') return false;
 
     for (written[1..]) |byte| {
@@ -811,7 +1218,15 @@ fn areShortNames(comptime T: type, written: []const u8) bool {
     return true;
 }
 
-fn defaultOf(comptime T: type, comptime name: []const u8) ?@FieldType(T, name) {
+/// Returns the default of a field, or null when it has none. For an
+/// optional field with the default `null`, the result is not null, and holds
+/// `null`.
+fn defaultOf(
+    /// The struct of the field.
+    comptime T: type,
+    /// The name of the field.
+    comptime name: []const u8,
+) ?@FieldType(T, name) {
     const info = @typeInfo(T).@"struct";
     const index = std.meta.fieldIndex(T, name).?;
 
@@ -820,7 +1235,10 @@ fn defaultOf(comptime T: type, comptime name: []const u8) ?@FieldType(T, name) {
 
 /// Stops the build for a mistake in the type, such as a name in `flags` that is
 /// not a field.
-fn check(comptime T: type) void {
+fn check(
+    /// The struct of flags.
+    comptime T: type,
+) void {
     comptime {
         if (@hasField(T, "help")) @compileError("flags: 'help' is reserved");
 
@@ -836,7 +1254,12 @@ fn check(comptime T: type) void {
     }
 }
 
-fn checkPositional(comptime T: type) void {
+/// Stops the build when a necessary argument follows an optional one, or a list is
+/// not the last argument.
+fn checkPositional(
+    /// The struct of the `positional` field.
+    comptime T: type,
+) void {
     comptime {
         const info = @typeInfo(T).@"struct";
         var optional_seen = false;
@@ -854,19 +1277,41 @@ fn checkPositional(comptime T: type) void {
     }
 }
 
-/// Writes the text that `--help` shows for the top level of `Args`.
+/// Writes the text that `--help` shows for the top level of `Args`. It does not
+/// check `Args` for mistakes, as `parseSlice` does.
 ///
+/// ```zig
+/// var buffer: [1024]u8 = undefined;
+/// var writer: std.Io.Writer = .fixed(&buffer);
+///
+/// // The type that the program parses also gives its help text.
+/// const Args = struct { port: u16 = 8080 };
+/// try stdx.flags.writeHelp(Args, &writer, .{ .program = "serve" });
 /// ```
-/// try stdx.flags.writeHelp(Args, writer, .{ .program = "serve" });
-/// ```
-pub fn writeHelp(comptime Args: type, writer: *Io.Writer, options: Options) Io.Writer.Error!void {
+///
+/// Errors:
+/// - `error.WriteFailed`: `writer` failed, or a flag name with its values needs more
+///   than 128 bytes.
+pub fn writeHelp(
+    /// The struct of flags, or the union of commands.
+    comptime Args: type,
+    /// Gets the text.
+    writer: *Io.Writer,
+    /// `program` and `assignment_separator` apply.
+    options: Options,
+) Io.Writer.Error!void {
     return writeCommandHelp(Args, "", writer, options);
 }
 
+/// Writes the help text of the command at `path`.
 fn writeCommandHelp(
+    /// The type of the command.
     comptime T: type,
+    /// The commands that led here, each one after a space.
     comptime path: []const u8,
+    /// Gets the text.
     writer: *Io.Writer,
+    /// Gives the program name and the separator.
     options: Options,
 ) Io.Writer.Error!void {
     try writer.print("Usage: {s}{s}", .{ options.program, path });
@@ -892,7 +1337,13 @@ fn writeCommandHelp(
     }
 }
 
-fn writeCommands(comptime T: type, writer: *Io.Writer) Io.Writer.Error!void {
+/// Writes the "Commands" part of the help text.
+fn writeCommands(
+    /// The union of commands.
+    comptime T: type,
+    /// Gets the text.
+    writer: *Io.Writer,
+) Io.Writer.Error!void {
     try writer.writeAll("\nCommands:\n");
     inline for (@typeInfo(T).@"union".field_names) |name| {
         try writeRow(writer, "  " ++ comptime dashed(name), description(T, name));
@@ -900,7 +1351,13 @@ fn writeCommands(comptime T: type, writer: *Io.Writer) Io.Writer.Error!void {
     }
 }
 
-fn writeUsage(comptime T: type, writer: *Io.Writer) Io.Writer.Error!void {
+/// Writes the end of the "Usage" line: the flags and the positional arguments.
+fn writeUsage(
+    /// The struct of flags.
+    comptime T: type,
+    /// Gets the text.
+    writer: *Io.Writer,
+) Io.Writer.Error!void {
     try writer.writeAll(" [flags]");
     if (@hasField(T, "positional")) {
         const Positional = @FieldType(T, "positional");
@@ -916,7 +1373,16 @@ fn writeUsage(comptime T: type, writer: *Io.Writer) Io.Writer.Error!void {
     try writer.writeByte('\n');
 }
 
-fn writeRows(comptime T: type, writer: *Io.Writer, separator: u8) Io.Writer.Error!void {
+/// Writes the "Arguments" and "Flags" parts of the help text. A label of a flag
+/// has at most 128 bytes, or the result is `error.WriteFailed`.
+fn writeRows(
+    /// The struct of flags.
+    comptime T: type,
+    /// Gets the text.
+    writer: *Io.Writer,
+    /// The byte between a name and its value.
+    separator: u8,
+) Io.Writer.Error!void {
     if (@hasField(T, "positional")) {
         const Positional = @FieldType(T, "positional");
 
@@ -952,7 +1418,16 @@ fn writeRows(comptime T: type, writer: *Io.Writer, separator: u8) Io.Writer.Erro
     try writer.writeByte('\n');
 }
 
-fn writeRow(writer: *Io.Writer, label: []const u8, text: []const u8) Io.Writer.Error!void {
+/// Writes a label and its text, with no new line. The text starts in column 31,
+/// or one space after a longer label.
+fn writeRow(
+    /// Gets the text.
+    writer: *Io.Writer,
+    /// The name of the flag, argument or command.
+    label: []const u8,
+    /// The help text, which can be empty.
+    text: []const u8,
+) Io.Writer.Error!void {
     const column = 30;
 
     try writer.writeAll(label);
@@ -962,7 +1437,14 @@ fn writeRow(writer: *Io.Writer, label: []const u8, text: []const u8) Io.Writer.E
 }
 
 /// Ends a row with the default, or with a mark that the value is necessary.
-fn writeDefault(comptime T: type, comptime name: []const u8, writer: *Io.Writer) Io.Writer.Error!void {
+fn writeDefault(
+    /// The struct of the field.
+    comptime T: type,
+    /// The name of the field.
+    comptime name: []const u8,
+    /// Gets the text.
+    writer: *Io.Writer,
+) Io.Writer.Error!void {
     const Field = @FieldType(T, name);
 
     if (defaultOf(T, name)) |default| {
@@ -976,7 +1458,14 @@ fn writeDefault(comptime T: type, comptime name: []const u8, writer: *Io.Writer)
     try writer.writeByte('\n');
 }
 
-fn writeValue(writer: *Io.Writer, shown: anytype) Io.Writer.Error!void {
+/// Writes " (default: ...)" for a value. It writes nothing for a type that it
+/// cannot show. `shown` is a value of any flag type.
+fn writeValue(
+    /// Gets the text.
+    writer: *Io.Writer,
+    /// The default value.
+    shown: anytype,
+) Io.Writer.Error!void {
     const T = @TypeOf(shown);
 
     if (T == []const u8 or T == [:0]const u8) return writer.print(" (default: {s})", .{shown});
@@ -994,7 +1483,10 @@ fn writeValue(writer: *Io.Writer, shown: anytype) Io.Writer.Error!void {
 }
 
 /// What the help text and the messages show in the place of a value.
-fn placeholder(comptime T: type) []const u8 {
+fn placeholder(
+    /// The type of one value.
+    comptime T: type,
+) []const u8 {
     comptime {
         if (T == []const u8 or T == [:0]const u8) return "<text>";
         if (T == Io.Duration) return "<duration>";

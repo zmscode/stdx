@@ -3,22 +3,88 @@
 Command line flags from a type. The type is the only declaration: it gives the
 names, the types, the defaults and the `--help` text.
 
-The models are [TigerBeetle `flags`](https://github.com/tigerbeetle/tigerbeetle/blob/main/src/stdx/flags.zig),
-[zml `flags`](https://github.com/zml/zml/blob/master/stdx/flags.zig) and
-[zig-clap](https://github.com/Hejsil/zig-clap).
+## When to use it
 
-## Use it
+Use it when a program reads its command line:
+
+- You want flags, commands and arguments without a second description of them.
+- You want `--help` text and fish completions that agree with the parser.
+- You want a message that says how to correct a wrong command line.
+
+## What is in it
+
+### Functions
+
+- `parse`: the arguments of this process. It ends the process for bad input.
+- `parseSlice`: the arguments of a list, with an error for bad input.
+- `writeHelp`: the text that `--help` shows.
+- `writeFishCompletions`: a completion file for fish.
+- `closest`: the name that is nearest to a wrong word.
+
+### Types
+
+- `Flag`: the short name, help text and marks of one flag.
+- `CommandInfo`: the help text and the mark of one command.
+- `Options`: the program name, the writers and the settings of one call.
+- `Settings`: what a wrong name does, and short names in one group.
+- `Closest`: the three things that a wrong name can do.
+- `ParseError`: why `parseSlice` gave no result.
+- `CompletionError`: why `writeFishCompletions` failed.
+
+### Fields
+
+- `verbose: bool = false`: written as --verbose or --verbose=false.
+- `port: u16 = 8080`: written as --port=9000, and optional.
+- `name: []const u8`: written as --name=a, and necessary without a default.
+- `ratio: ?f32 = null`: written as --ratio=0.5.
+- `mode: enum { fast, safe }`: written as --mode=safe.
+- `header: []const []const u8 = &.{}`: written as --header=a --header=b.
+- `version: std.SemanticVersion`: each type with a parse function for text.
+- `port: stdx.math.Bounded(u16, 1, 65535)`: the message for a wrong value gives the range.
+- `dry_run: bool = false`: written as --dry-run.
+- `timeout: std.Io.Duration`: written as --timeout=1m30s.
+- `memory: stdx.mem.ByteSize`: written as --memory=64MiB.
+- `bind: std.Io.net.IpAddress`: written as --bind=127.0.0.1:8080 or --bind=[::1]:80.
+- `since: stdx.time.Date`: written as --since=2027-01-31.
+- `positional: struct { path: []const u8 }`: arguments without a name, in field order.
+
+### Values
+
+A `bool` value is one that [`stdx.fmt.parseBool`](../fmt/fmt.zig) accepts, such
+as `true`, `1`, `false` or `0`.
+
+A whole number is digits, with one `-` in front for a signed type. A
+`std.Io.Duration` value is one that `stdx.fmt.parseDuration` accepts. A float
+value is one that `stdx.fmt.parseFloat` accepts, so `nan` and `inf` are errors.
+A `stdx.mem.ByteSize` value is one that `stdx.fmt.parseByteSize` accepts.
+
+A `std.Io.net.IpAddress` value is one that `stdx.fmt.parseIpAddress` accepts.
+The port is 0 when the value has none.
+
+A `stdx.time.Date` value is one that `Date.parse` accepts.
+
+A type with `parse` can also give two optional declarations. `value_hint` is the
+text for a wrong value. `format` gives the default in `--help`.
+
+A list in `positional` must be last, and it takes all the arguments that remain.
+After `--`, each argument is positional.
+
+## Example
+
+A server reads its port from the command line.
 
 ```zig
 const std = @import("std");
 const stdx = @import("stdx");
 
 pub fn main(init: std.process.Init) !void {
+    // The type is the whole description: two flags and their defaults.
     const args = stdx.flags.parse(struct {
         port: u16 = 8080,
         verbose: bool = false,
     }, init, .{});
 
+    // The values are ready. Bad input never reaches this line.
     _ = args;
 }
 ```
@@ -26,7 +92,7 @@ pub fn main(init: std.process.Init) !void {
 `parse` shows the message and ends the process for bad input. Use `parseSlice`
 to receive an error instead.
 
-## Bad input
+### Bad input
 
 Each message says what is wrong, and shows how to correct it when the parser
 knows how.
@@ -37,44 +103,7 @@ hint: did you mean '--port'?
 Use 'greet --help' for more.
 ```
 
-## Fields
-
-| Field                                     | On the command line                             |
-| ----------------------------------------- | ----------------------------------------------- |
-| `verbose: bool = false`                   | `--verbose`, `--verbose=false`                  |
-| `port: u16 = 8080`                        | `--port=9000`, optional                         |
-| `name: []const u8`                        | `--name=a`, necessary because it has no default |
-| `ratio: ?f32 = null`                      | `--ratio=0.5`                                   |
-| `mode: enum { fast, safe }`               | `--mode=safe`                                   |
-| `header: []const []const u8 = &.{}`       | `--header=a --header=b`                         |
-| `version: std.SemanticVersion`            | each type with `parse([]const u8)`              |
-| `port: stdx.math.Bounded(u16, 1, 65535)`  | `--port=80`, and the message gives the range    |
-| `dry_run: bool = false`                   | `--dry-run`                                     |
-| `timeout: std.Io.Duration`                | `--timeout=1m30s`                               |
-| `memory: stdx.mem.ByteSize`               | `--memory=64MiB`                                |
-| `bind: std.Io.net.IpAddress`              | `--bind=127.0.0.1:8080`, `--bind=[::1]:80`      |
-| `since: stdx.time.Date`                   | `--since=2027-01-31`                            |
-| `positional: struct { path: []const u8 }` | arguments without a name, in field order        |
-
-A `bool` value is one that [`stdx.fmt.parseBool`](../fmt/fmt.zig) accepts, such
-as `true`, `1`, `false` or `0`.
-
-A `std.Io.Duration` value is one that `stdx.fmt.parseDuration` accepts. A float
-value is one that `stdx.fmt.parseFloat` accepts, so `nan` and `inf` are errors.
-A `stdx.mem.ByteSize` value is one that `stdx.fmt.parseByteSize` accepts.
-
-A list in `positional` must be last, and it takes all the arguments that remain.
-After `--`, each argument is positional.
-
-A `std.Io.net.IpAddress` value is one that `stdx.fmt.parseIpAddress` accepts.
-The port is 0 when the value has none.
-
-A `stdx.time.Date` value is one that `Date.parse` accepts.
-
-A type with `parse` can also give two optional declarations. `value_hint` is the
-text for a wrong value. `format` gives the default in `--help`.
-
-## Help text and short names
+### Help text and short names
 
 Describe a flag with one `stdx.flags.Flag` in `flags`. Each entry and each part of
 it is optional. A name that is not a field stops the build, and so does a wrong
@@ -93,16 +122,16 @@ const Args = struct {
 };
 ```
 
-| Part      | What it does                                                 |
-| --------- | ------------------------------------------------------------ |
-| `short`   | The short name, as in `-p`                                   |
-| `help`    | The text in `--help` and in completions                      |
-| `confirm` | A guess of this name always asks. See [Settings](#settings) |
-| `count`   | The flag counts how often it occurs. See [below](#counts)   |
+The parts of a `Flag` are these:
+
+- `short`: the short name, as in `-p`.
+- `help`: the text in `--help` and in completions.
+- `confirm`: a guess of this name always asks. Refer to [Settings](#settings).
+- `count`: the flag counts how often it occurs. Refer to [Counts](#counts).
 
 The name of a positional argument can be in `flags` too. It takes only `help`.
 
-## Counts
+### Counts
 
 A flag with `count` takes no value, and its field is an unsigned whole number.
 
@@ -118,7 +147,7 @@ const Args = struct {
 `group_short`. The default applies only when the flag does not occur, and a count
 that is too large for the field gives its largest value.
 
-## Commands
+### Commands
 
 Use a union. Each field is a command, and a `void` field has no flags. Describe a
 command with one `stdx.flags.CommandInfo` in `commands`: `help` and `confirm`.
@@ -159,16 +188,7 @@ necessary, unless the field has a default. Such a struct cannot have
 `tool help serve` shows the same text as `tool serve --help`. A command with the
 name `help` in your union replaces this.
 
-## Rules
-
-- A value follows its name: `--port=8080`, not `--port 8080`. Thus a value
-  cannot be confused with the next argument. `Options.assignment_separator`
-  changes the `=`.
-- A flag that is not a list or a count occurs one time at most.
-- Short names do not group: `-v -x`, not `-vx`, unless `group_short` is on.
-- `-h` and `--help` are reserved.
-
-## Settings
+### Settings
 
 `Options.settings` changes how the command line is read. Put it in your settings
 type, so that the user controls it from `config.zon`.
@@ -188,10 +208,10 @@ defer parsed.deinit();
 const args = stdx.flags.parse(Args, init, .{ .settings = parsed.value.command_line });
 ```
 
-| Setting       | Default | What it does                                             |
-| ------------- | ------- | -------------------------------------------------------- |
-| `closest`     | `.hint` | `.hint` stops, `.ask` asks, `.run` uses the closest name |
-| `group_short` | `false` | `-vx` means `-v -x`, for flags without a value           |
+The settings are these:
+
+- `closest`: `.hint` stops, `.ask` asks and `.run` uses the closest name.
+- `group_short`: `-vx` means `-v -x`, for flags without a value.
 
 ### A wrong name
 
@@ -211,11 +231,11 @@ const Args = union(enum) {
 'delet' assumed to be the command 'delete'. Is that correct? [y/N]
 ```
 
-Only `y` and `yes` mean yes. When stdin is not a terminal, the parser cannot ask,
-so it stops with the hint. With `.run`, a script runs a guess that has no
-`confirm`, and stderr gets a note.
+Only `y` and `yes` mean yes, in upper or lower case. When stdin is not a
+terminal, the parser cannot ask, so it stops with the hint. With `.run`, a script
+runs a guess that has no `confirm`, and stderr gets a note.
 
-## Fish completions
+### Fish completions
 
 `writeFishCompletions` writes a completion file from the same type. It offers
 the commands, the flags with their help text, and the values of an enum. A flag
@@ -225,8 +245,8 @@ with a value completes as `--name=`.
 try stdx.flags.writeFishCompletions(Args, out, .{ .program = "serve" });
 ```
 
-Each program that uses `parse` prints this file for `--completions=fish`. The
-user saves it one time:
+Each program that uses `parse` prints this file for `--completions=fish`, when
+that is the only argument. The user saves it one time:
 
 ```bash
 serve --completions=fish > ~/.config/fish/completions/serve.fish
@@ -237,6 +257,54 @@ A field with the name `completions` replaces this flag.
 Only a flag with no value offers its short name. Fish puts a space after a short
 name, and the parser needs `=`.
 
-## Not included
+## Defaults
 
-Completion for bash and zsh.
+The defaults of `Options`, which you change in the third argument of a call:
+
+- `program`: "program". `parse` uses the name of the executable.
+- `assignment_separator`: the byte =.
+- `output`: null, so `parseSlice` writes no text.
+- `settings`: the defaults of `Settings`, below.
+- `answers`: null, so the parser cannot ask.
+- `prompt`: null, so no question or note appears.
+
+The defaults of `Settings`, which you change in `Options.settings`:
+
+- `closest`: `.hint`.
+- `group_short`: `false`.
+
+The defaults of `Flag` and `CommandInfo`, which you change in `flags` and `commands`:
+
+- `short`: no short name.
+- `help`: empty text.
+- `confirm`: `false`.
+- `count`: `false`.
+
+A field of your type gives its own default. A count without one starts at 0.
+
+## Design
+
+The models are [TigerBeetle `flags`](https://github.com/tigerbeetle/tigerbeetle/blob/main/src/stdx/flags.zig),
+[zml `flags`](https://github.com/zml/zml/blob/master/stdx/flags.zig) and
+[zig-clap](https://github.com/Hejsil/zig-clap).
+
+These rules keep the command line clear:
+
+- A value follows its name: `--port=8080`, not `--port 8080`. Thus a value
+  cannot be confused with the next argument. `Options.assignment_separator`
+  changes the `=`.
+- A flag that is not a list or a count occurs one time at most.
+- Short names do not group: `-v -x`, not `-vx`, unless `group_short` is on.
+- `-h` and `--help` are reserved.
+
+## Limits
+
+- There is no completion for bash and zsh.
+- Fish completions need `=` between a name and its value.
+- An argument that starts with `-` is a flag, unless a digit follows. Write `--`
+  before such an argument.
+- A name gets a guess only when at most 2 edits change it into a correct name. A
+  name of more than 64 bytes gets none.
+- A flag name and its values in the help text have at most 128 bytes. A longer
+  one gives `error.WriteFailed`.
+- The build does not find two flags with one short name.

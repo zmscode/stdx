@@ -6,6 +6,11 @@ const Io = std.Io;
 const field_shape = @import("shape.zig");
 
 /// What a wrong command or flag name does.
+///
+/// ```zig
+/// // Ask before the parser uses the closest name.
+/// const settings: stdx.flags.Settings = .{ .closest = .ask };
+/// ```
 pub const Closest = enum {
     /// Stop, and show the closest name.
     hint,
@@ -38,6 +43,17 @@ pub const Settings = struct {
 };
 
 /// Whether the entry of a name has `confirm`. A guess of such a name always asks.
+///
+/// ```zig
+/// const Args = struct {
+///     force: bool = false,
+///
+///     pub const flags = .{ .force = stdx.flags.Flag{ .confirm = true } };
+/// };
+/// const must_ask = needsConfirm(Args, "force"); // true
+/// ```
+///
+/// Returns false for a name that no field has.
 pub fn needsConfirm(
     /// The struct of flags, or the union of commands.
     comptime T: type,
@@ -53,11 +69,18 @@ pub fn needsConfirm(
     return false;
 }
 
-/// Asks a yes or no question. Only `y` and `yes` mean yes.
+/// Asks a yes or no question and blocks for the answer. Only `y` and `yes`, in
+/// upper or lower case, mean yes.
 ///
 /// ```zig
-/// const yes = try ask(input, output, "'delet'", "the command 'delete'");
+/// // The text is: 'delet' assumed to be the command 'delete'. Is that correct?
+/// const yes = try ask(input, output, "delet", "the command 'delete'");
 /// ```
+///
+/// Returns true for yes. It returns false when it cannot read an answer.
+///
+/// Errors:
+/// - `error.WriteFailed`: `prompt` failed.
 pub fn ask(
     /// The answer of the person.
     answers: *Io.Reader,
