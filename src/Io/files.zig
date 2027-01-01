@@ -1,5 +1,5 @@
-//! Lists, copies and removes files and folders. `Path` gives these functions a
-//! path as a person writes it.
+//! Lists and copies files and folders, and tells which folder must not be
+//! removed. `Path` uses these functions with a path as a person writes it.
 
 const std = @import("std");
 const Io = std.Io;
@@ -9,6 +9,12 @@ const Allocator = std.mem.Allocator;
 const copy_entries_max = 1_000_000;
 
 /// A file or a folder in a listing.
+///
+/// ```zig
+/// for (listing.entries) |entry| {
+///     if (entry.kind == .file) try stdx.Io.print(io, "{s}\n", .{entry.path});
+/// }
+/// ```
 pub const Entry = struct {
     /// The path from the listed folder, such as `logs/today.txt`, with the
     /// separator of the system.
@@ -17,7 +23,13 @@ pub const Entry = struct {
     kind: Io.File.Kind,
 };
 
-/// The entries of a folder, in the order of their paths.
+/// The entries of a folder, in the byte order of their paths.
+///
+/// ```zig
+/// var listing = try paths.list(gpa, "~/notes", .{});
+/// // Frees the entries and their paths.
+/// defer listing.deinit();
+/// ```
 pub const Listing = struct {
     /// Owns `entries` and their paths.
     arena: std.heap.ArenaAllocator,
@@ -39,14 +51,22 @@ pub const Listing = struct {
 };
 
 /// How `list` reads a folder.
+///
+/// ```zig
+/// // All files of a project, without the build output.
+/// var listing = try paths.list(gpa, ".", .{ .recursive = true, .skip = &.{"zig-out"} });
+/// ```
 pub const ListOptions = struct {
     /// Also list what is in the folders, to all depths. A link is not followed.
     recursive: bool = false,
-    /// Names to leave out, together with what is in them.
+    /// Names to leave out at each depth, together with what is in them. The bytes
+    /// of a name must be equal.
     skip: []const []const u8 = &.{},
     /// The most entries. More give `error.TooManyEntries`.
     entries_max: usize = 10_000,
-    /// Leave out a folder that this user cannot read, and do not fail.
+    /// Do not fail for a folder in the listed folder that cannot be read or has
+    /// gone. The listing has its entry, but not its contents. The listed folder
+    /// itself must be readable.
     skip_unreadable: bool = false,
 };
 
@@ -57,6 +77,13 @@ pub const ListError = Allocator.Error || Io.Dir.OpenError || Io.Dir.Iterator.Err
 };
 
 /// Adds the entries of the folder at `root` to `out`. `arena` owns the paths.
+///
+/// ```zig
+/// var out: std.ArrayList(Entry) = .empty;
+/// try scan(arena, io, .cwd(), "src", .{ .recursive = true }, &out);
+/// ```
+///
+/// Errors: see `ListError`.
 pub fn scan(
     /// Owns the paths and the list.
     arena: Allocator,
@@ -101,6 +128,16 @@ pub fn scan(
 }
 
 /// Reads a folder into a new listing.
+///
+/// ```zig
+/// var listing = try list(gpa, io, .cwd(), "src", .{});
+/// defer listing.deinit();
+/// ```
+///
+/// Returns the listing, with its entries in the order of their paths. The caller
+/// frees it with `deinit`.
+///
+/// Errors: see `ListError`.
 pub fn list(
     /// Owns the listing.
     gpa: Allocator,
@@ -131,7 +168,18 @@ pub const CopyError = ListError || Io.Dir.CopyFileError || Io.Dir.CreateDirPathE
 };
 
 /// Copies a file, or a folder with all that is in it. A file at the destination
-/// is replaced, and a folder there gets the new files beside its own.
+/// is replaced, and a folder there gets the new files beside its own. A link in
+/// the source folder stays a link. A source that is a link is followed.
+///
+/// ```zig
+/// try copyTree(gpa, io, .cwd(), "notes", "backup/notes");
+/// ```
+///
+/// Errors:
+/// - `error.CopyIntoSelf`: `to` is `from`, or is in it. This check compares the
+///   text of the full paths, and does not follow links.
+/// - `error.TooManyEntries`: the source has more than 1,000,000 entries.
+/// - The errors of the reads and writes. A part of the copy can stay.
 pub fn copyTree(
     /// For the list of the files.
     gpa: Allocator,
@@ -172,7 +220,18 @@ pub fn copyTree(
     }
 }
 
-fn copyLink(io: Io, dir: Io.Dir, from: []const u8, to: []const u8) CopyError!void {
+/// Makes a link at `to` with the target text of the link at `from`. It removes
+/// a file at `to` first.
+fn copyLink(
+    /// Does the reads and writes.
+    io: Io,
+    /// Where the paths start.
+    dir: Io.Dir,
+    /// The link to copy.
+    from: []const u8,
+    /// The path of the new link.
+    to: []const u8,
+) CopyError!void {
     var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
     const len = try dir.readLink(io, from, &buffer);
     dir.deleteFile(io, to) catch |err| switch (err) {
@@ -183,7 +242,13 @@ fn copyLink(io: Io, dir: Io.Dir, from: []const u8, to: []const u8) CopyError!voi
     try dir.symLink(io, buffer[0..len], to, .{});
 }
 
-/// Tells if `path` is `folder` or a path in it. Both must be in the same form.
+/// Tells if `path` is `folder` or a path in it. It compares the text, so both
+/// must be in the same form.
+///
+/// ```zig
+/// const is_inside = isWithin("/home/ana", "/home/ana/notes"); // true
+/// const is_other = isWithin("/home/ana", "/home/anatole"); // false
+/// ```
 pub fn isWithin(
     /// The folder.
     folder: []const u8,
@@ -200,6 +265,10 @@ pub fn isWithin(
 
 /// Tells if `folder` must not be removed: it is a root, or it holds one of
 /// `kept`. It reads no file, so a test can give it any path.
+///
+/// ```zig
+/// const is_refused = isProtected("/home", &.{"/home/ana"}); // true
+/// ```
 pub fn isProtected(
     /// A full path, with no links in it.
     folder: []const u8,
@@ -215,9 +284,20 @@ pub fn isProtected(
     return false;
 }
 
-/// Puts two parts together. An empty part adds nothing.
+/// Puts two parts together, with one separator when the first has none at its
+/// end. An empty part adds nothing.
+///
+/// ```zig
+/// const path = try join(arena, "logs", "today.txt"); // logs/today.txt
+/// ```
+///
+/// Returns new memory of `arena` when both parts have text. Otherwise it returns
+/// the other part itself.
+///
+/// Errors:
+/// - `error.OutOfMemory`: the allocator had no memory.
 pub fn join(
-    /// Owns the result, when there are two parts.
+    /// Owns the result, when both parts have text.
     arena: Allocator,
     /// The first part.
     first: []const u8,
@@ -231,7 +311,13 @@ pub fn join(
     return std.mem.concat(arena, u8, &.{ first, between, second });
 }
 
-fn isOneOf(name: []const u8, names: []const []const u8) bool {
+/// Tells if `name` is one of `names`.
+fn isOneOf(
+    /// The name to look for.
+    name: []const u8,
+    /// The names.
+    names: []const []const u8,
+) bool {
     for (names) |other| {
         if (std.mem.eql(u8, name, other)) return true;
     }
@@ -239,6 +325,14 @@ fn isOneOf(name: []const u8, names: []const []const u8) bool {
     return false;
 }
 
-fn isBefore(_: void, left: Entry, right: Entry) bool {
+/// Orders two entries by the bytes of their paths, for `std.mem.sort`.
+fn isBefore(
+    /// The sort needs no context.
+    _: void,
+    /// The first entry.
+    left: Entry,
+    /// The second entry.
+    right: Entry,
+) bool {
     return std.mem.lessThan(u8, left.path, right.path);
 }

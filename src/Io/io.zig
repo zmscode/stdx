@@ -46,7 +46,8 @@ pub const Terminal = @import("Terminal/terminal.zig");
 /// defer gpa.free(line);
 /// ```
 ///
-/// Returns the text. The caller frees it with `gpa`.
+/// Returns the text. The caller frees it with `gpa`. It allocates no more than
+/// `size_max` bytes at one time for the text.
 ///
 /// Errors:
 /// - `error.LimitExceeded`: the text is longer than `size_max`.
@@ -79,6 +80,8 @@ pub fn allocPrint(
 /// Each call is one or more writes to the system. For many lines in a loop, make
 /// one writer and flush it at the end. Calls from two tasks at the same time can
 /// mix their text.
+///
+/// It blocks until the system takes the text.
 ///
 /// Errors:
 /// - `error.WriteFailed`: stdout cannot take the text, such as a closed pipe.

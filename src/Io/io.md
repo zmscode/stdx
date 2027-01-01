@@ -19,22 +19,42 @@ does not have.
 ### Writers
 
 - [`BoundedWriter`](BoundedWriter.zig): a writer that grows up to `size_max`
-  bytes. `print`, `writeAll`, `writeByte`, `writeJson` and `writeZon` add to it.
-- `printOrFlush`, `writeAllOrFlush` and `flushTo`: send the text on in place of
-  a failure.
+  bytes.
+- `init`: a writer that fails at the limit.
+- `initOptions`: also selects what occurs at the limit.
+- `OnFull`: fail, or cut the text.
+- `print`: adds formatted text.
+- `writeAll`: adds bytes.
+- `writeByte`: adds one byte.
+- `writeJson`: adds a value as JSON.
+- `writeZon`: adds a value as ZON.
+- `written`: the bytes in the writer.
+- `toOwnedSlice`: takes the bytes out, and the caller frees them.
+- `printOrFlush`: sends the text on in place of a failure.
+- `writeAllOrFlush`: the same, for bytes.
+- `flushTo`: sends all the text on.
 - [`allocPrint`](io.zig): formatted text in new memory, with a limit.
 
 ### Paths
 
-- [`Path`](Path.zig): reads, writes and joins files from a path as a person
-  writes it: with spaces, `~`, variables and either separator.
-  `appPath` finds the folder of your program on each system, and `findUp` finds
-  the top of a project from a folder inside it. `stat` gives the size, kind,
-  permissions and times of a file.
-- `writeFile` replaces a file in one step. `appendFile` and `replaceInFile`
-  change one.
-- `list`, `copy`, `move`, `deleteFile`, `deleteDir` and `deleteTree`: the
-  other work with files and folders.
+- [`Path`](Path.zig): works with files from a path as a person writes it, with
+  spaces, `~`, variables and either separator.
+- `appPath`: the folder of your program on each system.
+- `findUp`: the top of a project, from a folder inside it.
+- `readFileAlloc`: reads a whole file, up to a limit.
+- `writeFile`: replaces a file in one step.
+- `appendFile`: adds to the end of a file.
+- `replaceInFile`: changes each place that has a text.
+- `stat`: the size, kind, permissions and times.
+- `list`: what is in a folder, as a `Listing`.
+- `ListOptions`: how `list` reads a folder.
+- `Entry`: one file or folder of a listing.
+- `copy`: a file, or a folder with all that is in it.
+- `move`: gives a new path.
+- `deleteTree`: removes a folder with all that is in it.
+
+`Path` also has `resolve`, `expand`, `join`, `shorten`, `openFile`, `createFile`,
+`createDirPath`, `exists`, `deleteDir` and `deleteFile`.
 
 ```zig
 const paths: stdx.Io.Path = .init(io, init.environ_map);
@@ -46,7 +66,7 @@ if (!try paths.exists(file)) try paths.writeFile(file, ".{}");
 ### Watching
 
 - [`Watcher`](Watcher.zig): tells you about each new, changed and removed file.
-  `paths.watch` makes one.
+- `watch`: the method of `Path` that makes a watcher.
 
 ```zig
 var watcher = try paths.watch(gpa, &.{ "src", "config.zon" }, .{});
@@ -69,10 +89,14 @@ selects the paths to watch.
 
 ### Printing and questions
 
-- [`print` and `printFile`](io.zig): formatted text to stdout or a file, with
-  no writer of your own.
-- [`ask`, `confirm`, `choose` and `password`](prompt.zig): questions on the
-  terminal. They need no `Session`.
+- [`print`](io.zig): formatted text to stdout, with no writer of your own.
+- `printFile`: the same, to a file that you give.
+- [`ask`](prompt.zig): one line of text from the person.
+- `confirm`: yes or no.
+- `choose`: one item of a list.
+- `password`: a secret, which the terminal does not show.
+- `PromptError`: why there is no answer.
+- `PasswordError`: why there is no secret.
 
 ```zig
 try stdx.Io.print(io, "found {d} files\n", .{count});
@@ -81,9 +105,14 @@ if (try stdx.Io.confirm(io, "Delete them?", .no)) try paths.deleteTree(gpa, "bui
 
 ### File types
 
-- [`FileType`](FileType.zig): the common types of file. `fromPath` and
-  `fromExtension` read the name, and `fromBytes` reads the magic number.
-  Each type has a `category`, a `mediaType`, `extensions` and `isText`.
+- [`FileType`](FileType.zig): the common types of file.
+- `fromPath`: the type from a file name.
+- `fromExtension`: the type from an extension.
+- `fromBytes`: the type from the magic number at the start of a file.
+- `category`: picture, sound, document and more.
+- `mediaType`: the MIME type.
+- `extensions`: the extensions of a type.
+- `isText`: whether a person can edit the file as text.
 
 ```zig
 const kind = stdx.Io.FileType.fromPath(name) orelse return error.UnknownType;
@@ -92,9 +121,8 @@ if (kind.category() != .image) return error.NotAnImage;
 
 ### Terminals
 
-- [`Terminal`](Terminal/terminal.zig): styles, hyperlinks, the clipboard, the
-  screen, raw mode and the window size. `writeWithoutEscapes` removes escape
-  codes from text. See [terminal.md](Terminal/terminal.md).
+- [`Terminal`](Terminal/terminal.zig): styles, links, the clipboard, the screen,
+  raw mode and the window size. See [terminal.md](Terminal/terminal.md).
 
 ## Example
 
@@ -121,6 +149,43 @@ for (rows) |row| try page.printOrFlush(&stdout.interface, "{d},{s}\n", .{ row.id
 try page.flushTo(&stdout.interface);
 ```
 
+## Defaults
+
+A caller can change each value of this list, unless the line says that it cannot.
+
+### Writers
+
+- `on_full`: `.fail`. Set it with `initOptions`.
+- `truncation_marker`: the text `...` at the end of a cut. You cannot change it.
+
+### Paths and folders
+
+- `Path.dir`: the current folder. Set the `dir` field.
+- `Path.system`: the system of the build. Set the `system` field.
+- `ListOptions.recursive`: `false`.
+- `ListOptions.skip`: no names.
+- `ListOptions.entries_max`: 10,000 entries.
+- `ListOptions.skip_unreadable`: `false`.
+- `copy`: at most 1,000,000 entries in one folder. You cannot change it.
+
+### Watching
+
+- `interval`: 250 milliseconds between two looks. Set it in `Watcher.Options`.
+- `recursive`: `true`.
+- `skip`: `.git`, `.jj`, `.zig-cache`, `zig-out` and `node_modules`.
+- `entries_max`: 10,000 entries for each watched folder.
+- `Watcher.Settings`: the same four values in `config.zon`, with `interval_ms`
+  in place of `interval`.
+- `interval_ms_min`: a shorter `interval_ms` becomes 10. You cannot change it.
+
+### Printing and questions
+
+- `print`: a buffer of 1024 bytes. You cannot change it.
+- `confirm`: 3 attempts, and an answer of at most 64 bytes.
+- `choose`: 3 attempts, and an answer of at most 64 bytes.
+
+You cannot change the limits of `confirm` and `choose`.
+
 ## Design
 
 `BoundedWriter` never makes its buffer longer than `size_max`. Thus a write that
@@ -137,8 +202,9 @@ only `error.WriteFailed` there, so the `err` field holds the cause.
 `print` makes a buffer, writes and flushes in each call. Thus nothing stays in a
 buffer when the program ends, and `stdx` keeps no global writer.
 
-The questions go to stderr, so that stdout stays free for the output. They read
-one byte at a time, and thus lose no answer to a later question.
+The questions go to stderr, so that stdout stays free for the output. `ask`,
+`confirm` and `choose` read one byte at a time, and thus lose no answer to a
+later question.
 
 `writeFile` writes a new file, syncs it and then gives it the name of the old
 one.
@@ -172,4 +238,11 @@ across categories, such as `isText`, is a function.
 - `writeFile` gives the file a new identity, so a hard link keeps the old
   contents. `appendFile` is not safe from two writers at the same time.
 - `copy` is not one step. After a failure, a part of the copy can stay.
-- The tests of these functions did not run on Windows or Linux.
+- `Watcher` does not report a folder that you watch, only what is in it. Thus a
+  new empty folder gives no change.
+- After a cut, a direct `writer.writableSlice` call can still add bytes when the
+  cut left room. The other writes add nothing.
+- `writeFile` on a link to a file that is not there gives `error.FileNotFound`.
+- `move` to a different drive copies the target of a link, and removes the link.
+- `password` on a terminal can lose bytes that the person types after Enter.
+- CI runs the tests on Linux and macOS, not on Windows.

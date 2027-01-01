@@ -20,7 +20,17 @@ const attempts_max = 3;
 const short_len_max = 64;
 
 /// The answer that an empty line gives.
-pub const Default = enum { yes, no };
+///
+/// ```zig
+/// // Enter alone does not delete.
+/// const is_agreed = try stdx.Io.confirm(io, "Delete?", .no);
+/// ```
+pub const Default = enum {
+    /// An empty line is yes.
+    yes,
+    /// An empty line is no.
+    no,
+};
 
 /// Why there is no answer.
 pub const PromptError = Io.Cancelable || error{
@@ -49,7 +59,9 @@ pub const PasswordError = PromptError || RawMode.EnableError || error{
 /// const name = try stdx.Io.ask(io, &buffer, "Name?");
 /// ```
 ///
-/// Returns the line, without its end, in `buffer`. It can be empty.
+/// Returns the line, without its end, in `buffer`. It can be empty. It blocks
+/// until the line or the input ends. With a `\r\n` line end, `\r` also needs one
+/// byte of `buffer` while it reads.
 ///
 /// Errors: see `PromptError`.
 pub fn ask(
@@ -72,7 +84,9 @@ pub fn ask(
 /// if (try stdx.Io.confirm(io, "Delete 3 files?", .no)) try delete();
 /// ```
 ///
-/// Returns `true` for yes. An empty line gives `default`.
+/// Returns `true` for `y` or `yes`, and `false` for `n` or `no`, in each letter
+/// case. An empty line gives `default`. It asks at most 3 times. An answer of more
+/// than 64 bytes gives `error.AnswerTooLong`.
 ///
 /// Errors: see `PromptError`. No input is an error, and not `default`, so that a
 /// script does not agree by accident.
@@ -97,7 +111,9 @@ pub fn confirm(
 /// const picked = colours[try stdx.Io.choose(io, "Colour?", &colours)];
 /// ```
 ///
-/// Returns the index of the item.
+/// Returns the index of the item. It asks for the number at most 3 times. An
+/// answer of more than 64 bytes gives `error.AnswerTooLong`. An empty `items`
+/// stops the program in Debug and ReleaseSafe.
 ///
 /// Errors: see `PromptError`.
 pub fn choose(
@@ -125,7 +141,9 @@ pub fn choose(
 /// const secret = try stdx.Io.password(io, &buffer, "Password:");
 /// ```
 ///
-/// Returns the secret in `buffer`.
+/// Returns the secret in `buffer`. On a terminal, Backspace removes a character,
+/// Ctrl-U removes all, Enter ends, Ctrl-C gives `error.Interrupted`, and Ctrl-D
+/// on an empty secret gives `error.EndOfInput`.
 ///
 /// Errors: see `PasswordError`.
 pub fn password(
@@ -256,6 +274,13 @@ pub fn chooseFrom(
 }
 
 /// The secret that a person types.
+///
+/// ```zig
+/// var buffer: [128]u8 = undefined;
+/// var secret: Secret = .{ .buffer = &buffer };
+/// // Give each event of the keyboard to `take`, until Enter.
+/// while (!secret.is_done) try secret.take(try nextEvent());
+/// ```
 pub const Secret = struct {
     /// Receives the secret.
     buffer: []u8,
@@ -285,7 +310,13 @@ pub const Secret = struct {
         }
     }
 
-    fn press(secret: *Secret, key: parser.Key) PasswordError!void {
+    /// Applies one key to the secret.
+    fn press(
+        /// The secret.
+        secret: *Secret,
+        /// The key.
+        key: parser.Key,
+    ) PasswordError!void {
         if (key.is(.ctrl('c'))) return error.Interrupted;
         if (key.is(.ctrl('d')) and secret.len == 0) return error.EndOfInput;
         if (key.is(.ctrl('u'))) secret.len = 0;
@@ -300,14 +331,23 @@ pub const Secret = struct {
         try secret.add(bytes[0..size]);
     }
 
-    fn add(secret: *Secret, text: []const u8) PasswordError!void {
+    /// Adds `text` to the secret, or nothing when it does not fit.
+    fn add(
+        /// The secret.
+        secret: *Secret,
+        /// The bytes to add.
+        text: []const u8,
+    ) PasswordError!void {
         if (text.len > secret.buffer.len - secret.len) return error.AnswerTooLong;
         @memcpy(secret.buffer[secret.len..][0..text.len], text);
         secret.len += text.len;
     }
 
     /// Removes one character, which can be more than one byte.
-    fn removeLast(secret: *Secret) void {
+    fn removeLast(
+        /// The secret.
+        secret: *Secret,
+    ) void {
         // A byte of the form 10xxxxxx continues a character.
         while (secret.len > 0) {
             secret.len -= 1;
@@ -324,7 +364,11 @@ const Streams = struct {
     out: Io.File.Writer,
     io: Io,
 
-    fn init(io: Io) Streams {
+    /// Makes the streams, with no buffer on stderr.
+    fn init(
+        /// Does the reads and writes.
+        io: Io,
+    ) Streams {
         return .{
             .byte = undefined,
             .in = undefined,
@@ -333,14 +377,23 @@ const Streams = struct {
         };
     }
 
-    fn reader(streams: *Streams) *Io.Reader {
+    /// Makes the reader of stdin. `streams` must not move after this call.
+    fn reader(
+        /// The streams.
+        streams: *Streams,
+    ) *Io.Reader {
         streams.in = Io.File.stdin().readerStreaming(streams.io, &streams.byte);
 
         return &streams.in.interface;
     }
 
     /// A reader hides a cancel request behind `ReadFailed`.
-    fn cause(streams: *Streams, err: PromptError) PromptError {
+    fn cause(
+        /// The streams.
+        streams: *Streams,
+        /// The error of the question.
+        err: PromptError,
+    ) PromptError {
         if (err != error.ReadFailed) return err;
         const failure = streams.in.err orelse return err;
 
@@ -348,7 +401,14 @@ const Streams = struct {
     }
 };
 
-fn readLine(in: *Io.Reader, buffer: []u8) PromptError![]u8 {
+/// Reads one line, without `\n` or `\r\n`. A line that is too long is read to
+/// its end, and gives `error.AnswerTooLong`.
+fn readLine(
+    /// Gives the line.
+    in: *Io.Reader,
+    /// Receives the line.
+    buffer: []u8,
+) PromptError![]u8 {
     var len: usize = 0;
     var is_ended = false;
     while (!is_ended) {
@@ -371,7 +431,13 @@ fn readLine(in: *Io.Reader, buffer: []u8) PromptError![]u8 {
     return buffer[0..len];
 }
 
-fn isWord(answer: []const u8, words: []const []const u8) bool {
+/// Tells if `answer` is one of `words`, in each letter case.
+fn isWord(
+    /// The answer.
+    answer: []const u8,
+    /// The words.
+    words: []const []const u8,
+) bool {
     for (words) |word| {
         if (std.ascii.eqlIgnoreCase(answer, word)) return true;
     }

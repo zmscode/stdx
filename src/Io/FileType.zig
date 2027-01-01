@@ -136,6 +136,11 @@ pub const FileType = enum {
     exe,
 
     /// What a file of a type holds. Each type has one category.
+    ///
+    /// ```zig
+    /// // Accept pictures only.
+    /// const is_picture = kind.category() == .image;
+    /// ```
     pub const Category = enum {
         /// A picture.
         image,
@@ -219,7 +224,8 @@ pub const FileType = enum {
     ///
     /// Returns null when no mark matches. Most text types have no mark, such as
     /// `.zig` and `.json`. A container gives its own type: a `.docx` file gives
-    /// `.zip`. A match does not show that the rest of the file is correct.
+    /// `.zip`. An SVG file that starts with `<?xml ` gives `.xml`. A match does not
+    /// show that the rest of the file is correct.
     pub fn fromBytes(
         /// The start of the file. Bytes after `head_len_max` have no effect.
         head: []const u8,
@@ -305,13 +311,25 @@ const Signature = struct {
     /// A second part, for a container that names its contents later.
     second: ?Part = null,
 
-    fn matches(signature: Signature, head: []const u8) bool {
+    /// Tells if `head` has all parts of the signature.
+    fn matches(
+        /// The magic number.
+        signature: Signature,
+        /// The start of a file.
+        head: []const u8,
+    ) bool {
         if (!has(head, signature.first)) return false;
 
         return if (signature.second) |part| has(head, part) else true;
     }
 
-    fn has(head: []const u8, part: Part) bool {
+    /// Tells if `head` has the bytes of `part` at its offset.
+    fn has(
+        /// The start of a file.
+        head: []const u8,
+        /// The bytes and their offset.
+        part: Part,
+    ) bool {
         if (head.len < part.offset) return false;
 
         return std.mem.startsWith(u8, head[part.offset..], part.bytes);
@@ -327,27 +345,43 @@ const Info = struct {
     magic: []const Signature = &.{},
 };
 
-fn isWebm(head: []const u8) bool {
+/// Tells if a Matroska header names the document type `webm`, in the first 64
+/// bytes.
+fn isWebm(
+    /// The start of a file.
+    head: []const u8,
+) bool {
     // The header names the document type near the start.
     const header = head[0..@min(head.len, 64)];
 
     return std.mem.find(u8, header, "\x42\x82\x84webm") != null;
 }
 
-fn at0(comptime bytes: []const u8) Signature {
+/// Makes a signature of one part at the start of a file.
+fn at0(
+    /// The bytes of the part.
+    comptime bytes: []const u8,
+) Signature {
     return .{ .first = .{ .bytes = bytes } };
 }
 
 /// A RIFF file names its contents at byte 8.
-fn riff(comptime form: []const u8) Signature {
+fn riff(
+    /// The four bytes that name the contents, such as `WAVE`.
+    comptime form: []const u8,
+) Signature {
     return .{ .first = .{ .bytes = "RIFF" }, .second = .{ .offset = 8, .bytes = form } };
 }
 
 /// An ISO media file, such as MP4, names its brand at byte 4.
-fn brand(comptime name: []const u8) Signature {
+fn brand(
+    /// The four bytes of the brand, such as `isom`.
+    comptime name: []const u8,
+) Signature {
     return .{ .first = .{ .offset = 4, .bytes = "ftyp" ++ name } };
 }
 
+/// The facts about each type.
 const table: std.enums.EnumArray(FileType, Info) = .init(.{
     .png = .{
         .category = .image,

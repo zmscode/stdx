@@ -25,18 +25,28 @@ const Allocator = std.mem.Allocator;
 const files = @import("files.zig");
 const Path = @import("Path.zig");
 
+/// The type of this file.
 const Watcher = @This();
 
 /// The folders that a project has, and that change with no help from a person.
 pub const skip_default = [_][]const u8{ ".git", ".jj", ".zig-cache", "zig-out", "node_modules" };
 
 /// How to watch.
+///
+/// ```zig
+/// // Look one time each second, in the top folder only.
+/// var watcher = try paths.watch(gpa, &.{"src"}, .{
+///     .interval = .fromSeconds(1),
+///     .recursive = false,
+/// });
+/// ```
 pub const Options = struct {
     /// The time between two looks.
     interval: Io.Duration = .fromMilliseconds(250),
     /// Also watch the folders in a folder, to all depths.
     recursive: bool = true,
-    /// Names to leave out.
+    /// Names to leave out of a watched folder. The watcher does not copy them, so
+    /// they must live as long as it.
     skip: []const []const u8 = &skip_default,
     /// The most files and folders of one watched folder.
     entries_max: usize = 10_000,
@@ -102,16 +112,33 @@ pub const Settings = struct {
 };
 
 /// One change.
+///
+/// ```zig
+/// const change = try watcher.next(null) orelse return;
+/// if (change.kind != .removed) try reload(change.path);
+/// ```
 pub const Change = struct {
     /// What occurred.
     kind: Kind,
-    /// The watched path, and the path in it. It stays valid until the next call
-    /// of `next`.
+    /// The full watched path after `Path.resolve`, and the path in it. It stays
+    /// valid until the next call of `next`.
     path: []const u8,
 
     /// The kinds of a change. A file with a new name is `.removed` with the old
     /// name, and `.created` with the new one.
-    pub const Kind = enum { created, modified, removed };
+    ///
+    /// ```zig
+    /// if (change.kind == .removed) forget(change.path);
+    /// ```
+    pub const Kind = enum {
+        /// The file or folder is new.
+        created,
+        /// The size, the time of change, the kind or the file identity is
+        /// different. A folder does not change when its contents change.
+        modified,
+        /// The file or folder is not there now.
+        removed,
+    };
 };
 
 /// Why a look at the files failed.
@@ -128,21 +155,31 @@ const Mark = struct {
     inode: Io.File.INode,
 };
 
+/// The marks of all files at one look.
 const Snapshot = struct {
     arena: std.heap.ArenaAllocator,
     marks: std.StringArrayHashMapUnmanaged(Mark) = .empty,
 
-    fn init(gpa: Allocator) Snapshot {
+    /// Makes an empty snapshot.
+    fn init(
+        /// Owns the memory of the arena.
+        gpa: Allocator,
+    ) Snapshot {
         return .{ .arena = .init(gpa) };
     }
 };
 
+/// Owns the memory of the watcher.
 gpa: Allocator,
+/// Reads the files and waits.
 io: Io,
+/// Where a path that is not a full one starts.
 dir: Io.Dir,
+/// How to watch.
 options: Options,
 /// Owns `roots`.
 roots_arena: std.heap.ArenaAllocator,
+/// The watched paths, after `Path.resolve`.
 roots: []const []const u8,
 /// The files at the last look.
 current: Snapshot,
@@ -150,10 +187,14 @@ current: Snapshot,
 previous: Snapshot,
 /// The changes that `next` did not give yet start at `at`.
 changes: std.ArrayList(Change) = .empty,
+/// The index of the next change in `changes`.
 at: usize = 0,
 
-/// Starts to watch. A path that does not exist is permitted, and gives
-/// `.created` when it appears.
+/// Starts to watch. A path that does not exist is permitted. A file then gives
+/// `.created` when it appears. A folder gives `.created` for each entry in it,
+/// but not for itself. An empty folder gives nothing.
+///
+/// A watched link is followed. A link in a watched folder is not.
 ///
 /// ```zig
 /// var watcher: stdx.Io.Watcher = try .init(gpa, paths, &.{"config.zon"}, .{});
@@ -164,6 +205,7 @@ at: usize = 0,
 ///
 /// Errors:
 /// - The errors of `Path.resolve`.
+/// - `error.OutOfMemory`: the allocator had no memory.
 /// - The errors of `next`.
 pub fn init(
     /// Owns the memory of the watcher.
@@ -219,6 +261,8 @@ pub fn deinit(
 /// if (try watcher.next(.fromSeconds(1))) |change| try reload(change.path);
 /// ```
 ///
+/// The changes of one look come in the order of their paths. The call blocks.
+///
 /// Returns `null` when no change came in `limit`. With `null` as the limit, it
 /// waits until there is a change, so it does not return `null`. With a limit of
 /// 0, it looks one time.
@@ -226,6 +270,7 @@ pub fn deinit(
 /// Errors:
 /// - `error.Canceled`: the task was cancelled.
 /// - `error.TooManyEntries`: a folder has more than `entries_max` entries.
+/// - `error.OutOfMemory`: the allocator had no memory.
 /// - The errors of a folder read, such as `error.AccessDenied`.
 pub fn next(
     /// The watcher.
@@ -252,7 +297,10 @@ pub fn next(
 }
 
 /// Reads the files again, and lists what is different.
-fn look(watcher: *Watcher) Error!void {
+fn look(
+    /// The watcher.
+    watcher: *Watcher,
+) Error!void {
     var fresh: Snapshot = .init(watcher.gpa);
     errdefer fresh.arena.deinit();
     try watcher.read(&fresh);
@@ -280,7 +328,13 @@ fn look(watcher: *Watcher) Error!void {
     watcher.current = fresh;
 }
 
-fn read(watcher: *Watcher, snapshot: *Snapshot) Error!void {
+/// Puts a mark for each watched file in `snapshot`.
+fn read(
+    /// The watcher.
+    watcher: *Watcher,
+    /// An empty snapshot.
+    snapshot: *Snapshot,
+) Error!void {
     const arena = snapshot.arena.allocator();
     for (watcher.roots) |root| {
         const stat = try watcher.statOf(root, true) orelse continue;
@@ -309,7 +363,14 @@ fn read(watcher: *Watcher, snapshot: *Snapshot) Error!void {
 }
 
 /// Returns `null` for a file that is not there, or that this user cannot see.
-fn statOf(watcher: *Watcher, path: []const u8, is_link_followed: bool) Error!?Io.File.Stat {
+fn statOf(
+    /// The watcher.
+    watcher: *Watcher,
+    /// The file.
+    path: []const u8,
+    /// Whether a link gives the data of its target.
+    is_link_followed: bool,
+) Error!?Io.File.Stat {
     const options: Io.Dir.StatFileOptions = .{ .follow_symlinks = is_link_followed };
 
     return watcher.dir.statFile(watcher.io, path, options) catch |err| switch (err) {
@@ -319,7 +380,11 @@ fn statOf(watcher: *Watcher, path: []const u8, is_link_followed: bool) Error!?Io
     };
 }
 
-fn markOf(stat: Io.File.Stat) Mark {
+/// Makes the mark of a file from its metadata.
+fn markOf(
+    /// The metadata.
+    stat: Io.File.Stat,
+) Mark {
     // The time of a folder changes with its contents, which have their own changes.
     if (stat.kind == .directory) return .{ .kind = .directory, .size = 0, .modified_ns = 0, .inode = stat.inode };
 
@@ -331,6 +396,14 @@ fn markOf(stat: Io.File.Stat) Mark {
     };
 }
 
-fn isBefore(_: void, left: Change, right: Change) bool {
+/// Orders two changes by the bytes of their paths, for `std.mem.sort`.
+fn isBefore(
+    /// The sort needs no context.
+    _: void,
+    /// The first change.
+    left: Change,
+    /// The second change.
+    right: Change,
+) bool {
     return std.mem.lessThan(u8, left.path, right.path);
 }

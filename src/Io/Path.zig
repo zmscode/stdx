@@ -14,6 +14,8 @@
 //! - `/` and `\` are both separators.
 //! - `~` at the start is the home folder. So are `$HOME` and `%USERPROFILE%`.
 //! - `$NAME`, `${NAME}` and `%NAME%` give the value of an environment variable.
+//!   When the variable is not set, `$NAME` and `%NAME%` stay as text, and
+//!   `${NAME}` is an error.
 //! - A path from a paste can have quotes around it, or `\ ` for a space.
 //!
 //! These rules are for text that a person wrote. A name that the system gave you,
@@ -32,16 +34,17 @@ const assert = @import("../debug/debug.zig").assert;
 const files = @import("files.zig");
 const Watcher = @import("Watcher.zig");
 
+/// The type of this file.
 const Path = @This();
 
 /// Why a path cannot be read.
 pub const ResolveError = error{
-    /// The path is empty, or has a zero byte.
+    /// The path is empty, before or after the variables, or has a zero byte.
     InvalidPath,
     /// The path starts with `~` and the name of a user, such as `~ana`.
     UnsupportedUser,
-    /// The path needs the home folder, and `HOME` is not set, or `USERPROFILE` on
-    /// Windows.
+    /// The path needs the home folder, and `HOME` is not set or is empty. On
+    /// Windows, the variable is `USERPROFILE`.
     NoHomeFolder,
     /// The path has a `${NAME}` that the environment does not have.
     UnknownVariable,
@@ -84,19 +87,21 @@ pub fn init(
 /// ```
 ///
 /// Returns the full path of the folder, in `buffer`, with no links in it. Returns
-/// null when no folder up to the root has one of the names.
+/// null when no folder up to the root has one of the names. When `start` is a
+/// file, the search starts with its folder.
 ///
 /// Errors:
 /// - those of `resolve`, for `start`.
+/// - `error.NameTooLong`: `buffer` is too short, or a path to look at is too long.
 /// - those of `std.Io.Dir.realPathFile`, such as `error.FileNotFound` when
 ///   `start` does not exist.
 /// - those of `std.Io.Dir.access`, except that a name is not there.
 pub fn findUp(
     /// The handler.
     paths: Path,
-    /// Receives the path.
+    /// Receives the path. Make it `std.Io.Dir.max_path_bytes` long.
     buffer: []u8,
-    /// A folder, as a person wrote it. `.` is the current folder.
+    /// A folder or a file, as a person wrote it. `.` is the current folder.
     start: []const u8,
     /// Names of files or folders. One is enough.
     names: []const []const u8,
@@ -117,7 +122,15 @@ pub fn findUp(
 /// Why `findUp` failed.
 pub const FindUpError = ResolveError || Io.Dir.RealPathFileError || Io.Dir.AccessError;
 
-fn hasOne(paths: Path, folder: []const u8, names: []const []const u8) FindUpError!bool {
+/// Tells if `folder` has a file or a folder with one of `names`.
+fn hasOne(
+    /// The handler.
+    paths: Path,
+    /// A full path.
+    folder: []const u8,
+    /// The names to look for.
+    names: []const []const u8,
+) FindUpError!bool {
     var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
     for (names) |name| {
         const path = std.fmt.bufPrint(&buffer, "{s}{c}{s}", .{
@@ -250,7 +263,12 @@ pub fn join(
 ///
 /// Returns the path, which the caller frees with `gpa`.
 ///
-/// Errors: the errors of `stdx.os.folderPath`.
+/// Errors:
+/// - `error.NoHomeFolder`: the environment does not give the home folder, or
+///   `APPDATA` on Windows.
+/// - `error.InvalidName`: `app_name` is empty, is `.` or `..`, or has a slash or
+///   a zero byte.
+/// - `error.OutOfMemory`: the allocator had no memory.
 pub fn appPath(
     /// The handler.
     paths: Path,
@@ -392,7 +410,11 @@ pub fn readFileAlloc(
 /// try paths.writeFile("~/notes/today.txt", "hello");
 /// ```
 ///
-/// Errors: see `ResolveError` and `stdx.zon.writeBytes`.
+/// It blocks until the data is on the disk.
+///
+/// Errors:
+/// - `error.FileNotFound`: the path is a link to a file that is not there.
+/// - See `ResolveError` and `stdx.zon.writeBytes`.
 pub fn writeFile(
     /// The handler.
     paths: Path,
@@ -460,6 +482,8 @@ pub const AppendError = ResolveError || Io.Dir.CreateDirPathError || Io.File.Ope
 /// ```
 ///
 /// Returns the number of places that changed.
+///
+/// It stops the program in each build mode when `old` is empty.
 ///
 /// Errors:
 /// - `error.StreamTooLong`: the file is longer than `size_max`.
@@ -635,7 +659,8 @@ pub fn exists(
 /// if (stat.size > 1024 * 1024) return error.TooLong;
 /// ```
 ///
-/// Returns `std.Io.File.Stat`. Use `exists` when you only need to know that it is there.
+/// Returns the metadata. Use `exists` when you only must know that the path is
+/// there.
 ///
 /// Errors: see `ResolveError` and `std.Io.Dir.statFile`, such as
 /// `error.FileNotFound`.
@@ -673,7 +698,8 @@ pub fn deleteDir(
 /// is not an error. It removes a link, and not what the link names.
 ///
 /// To prevent a large mistake, it refuses the root, the home folder, the current
-/// folder, and each folder that holds one of these.
+/// folder, and each folder that holds one of these. The current folder is `dir`.
+/// A file or a link has no such check.
 ///
 /// ```zig
 /// try paths.deleteTree(gpa, "~/notes/old");
@@ -707,7 +733,16 @@ pub fn deleteTree(
 pub const DeleteTreeError = ResolveError || Io.Dir.DeleteTreeError || Io.Dir.DeleteFileError ||
     Io.Dir.StatFileError || Io.Dir.RealPathFileAllocError || error{ProtectedPath};
 
-fn isProtected(paths: Path, gpa: Allocator, path: []const u8) DeleteTreeError!bool {
+/// Tells if `deleteTree` must refuse `path`. It compares full paths with no
+/// links in them.
+fn isProtected(
+    /// The handler.
+    paths: Path,
+    /// For the full paths.
+    gpa: Allocator,
+    /// A folder that is there.
+    path: []const u8,
+) DeleteTreeError!bool {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -768,7 +803,10 @@ pub fn deleteFile(
 }
 
 /// Removes what a paste adds around a path: spaces, line ends and quotes.
-fn clean(text: []const u8) []const u8 {
+fn clean(
+    /// The path as a person wrote it.
+    text: []const u8,
+) []const u8 {
     var input = std.mem.trimStart(u8, text, " \t\r\n");
     input = std.mem.trimEnd(u8, input, "\t\r\n");
     // A space after `\` belongs to the name.
@@ -784,7 +822,14 @@ fn clean(text: []const u8) []const u8 {
 }
 
 /// Writes what the start of `rest` stands for, and returns how much it used.
-fn step(paths: Path, out: *Io.Writer, rest: []const u8) ResolveError!usize {
+fn step(
+    /// The handler.
+    paths: Path,
+    /// Gets the path.
+    out: *Io.Writer,
+    /// The text that is not read yet. It is not empty.
+    rest: []const u8,
+) ResolveError!usize {
     if (std.mem.startsWith(u8, rest, "\\ ")) {
         try put(out, " ", "");
         return 2;
@@ -808,6 +853,7 @@ fn step(paths: Path, out: *Io.Writer, rest: []const u8) ResolveError!usize {
     return 1;
 }
 
+/// A mark of a variable in a path.
 const Variable = struct {
     name: []const u8,
     /// The bytes of the whole mark, such as `${NAME}`.
@@ -816,7 +862,10 @@ const Variable = struct {
 };
 
 /// Finds `$NAME`, `${NAME}` or `%NAME%` at the start of `rest`.
-fn variableAt(rest: []const u8) ?Variable {
+fn variableAt(
+    /// The text to look at.
+    rest: []const u8,
+) ?Variable {
     if (rest.len < 2) return null;
     if (rest[0] == '%') {
         const end = std.mem.findScalarPos(u8, rest, 1, '%') orelse return null;
@@ -843,29 +892,54 @@ fn variableAt(rest: []const u8) ?Variable {
 
 /// Writes `value`. `after` is the text that follows it, so that a folder such as
 /// `/` does not give two separators.
-fn put(out: *Io.Writer, value: []const u8, after: []const u8) error{NameTooLong}!void {
+fn put(
+    /// Gets the path.
+    out: *Io.Writer,
+    /// The text to write.
+    value: []const u8,
+    /// The text that comes after it in the path.
+    after: []const u8,
+) error{NameTooLong}!void {
     const has_separator = after.len > 0 and isSeparator(after[0]);
     const part = if (has_separator) std.mem.trimEnd(u8, value, "/\\") else value;
     out.writeAll(part) catch return error.NameTooLong;
 }
 
-fn isSeparator(byte: u8) bool {
+/// Tells if `byte` is `/` or `\`.
+fn isSeparator(
+    /// The byte to look at.
+    byte: u8,
+) bool {
     return byte == '/' or byte == '\\';
 }
 
 /// Tells if `text` starts as `C:\` or `C:/` does.
-fn hasDrive(text: []const u8) bool {
+fn hasDrive(
+    /// The path.
+    text: []const u8,
+) bool {
     return text.len >= 3 and std.ascii.isAlphabetic(text[0]) and text[1] == ':' and isSeparator(text[2]);
 }
 
-fn useSeparator(paths: Path, bytes: []u8) void {
+/// Changes each `/` and `\` to the separator of `system`.
+fn useSeparator(
+    /// The handler.
+    paths: Path,
+    /// The path, which changes in place.
+    bytes: []u8,
+) void {
     const separator: u8 = if (paths.system == .windows) '\\' else '/';
     for (bytes) |*byte| {
         if (isSeparator(byte.*)) byte.* = separator;
     }
 }
 
-fn homeFolder(paths: Path) ?[]const u8 {
+/// Gets the home folder from the environment, or `null` when it is not set or
+/// is empty.
+fn homeFolder(
+    /// The handler.
+    paths: Path,
+) ?[]const u8 {
     const name = if (paths.system == .windows) "USERPROFILE" else "HOME";
     const value = paths.environ.get(name) orelse return null;
 
@@ -873,7 +947,14 @@ fn homeFolder(paths: Path) ?[]const u8 {
 }
 
 /// Tells if `path` is `home` or a path below it.
-fn isInside(paths: Path, path: []const u8, home: []const u8) bool {
+fn isInside(
+    /// The handler.
+    paths: Path,
+    /// The path to look at.
+    path: []const u8,
+    /// The folder, with no separator at its end.
+    home: []const u8,
+) bool {
     if (home.len == 0 or path.len < home.len) return false;
     if (path.len > home.len and !isSeparator(path[home.len])) return false;
     // Windows does not tell capital letters from small ones in a path.

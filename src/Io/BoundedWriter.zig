@@ -19,6 +19,7 @@ const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 const ByteSize = @import("../mem/mem.zig").ByteSize;
 
+/// The type of this file.
 const BoundedWriter = @This();
 
 /// Why a write failed.
@@ -33,15 +34,30 @@ pub const Error = error{
 pub const PrintError = Error || Writer.Error;
 
 /// What a write that does not fit does.
+///
+/// ```zig
+/// // A log line is better short than absent.
+/// var line: stdx.Io.BoundedWriter = .initOptions(gpa, .{
+///     .size_max = .b(120),
+///     .on_full = .truncate,
+/// });
+/// ```
 pub const OnFull = enum {
     /// It returns an error, and adds nothing.
     fail,
     /// It adds what fits, ends the text with `truncation_marker`, and succeeds.
-    /// The writer then drops each later write.
+    /// The writer then drops the later writes of `writer`, `print` and the other
+    /// functions here. A cut can leave some room, and a direct
+    /// `writer.writableSlice` call can then still add bytes after the marker.
     truncate,
 };
 
 /// The settings of `initOptions`.
+///
+/// ```zig
+/// const options: stdx.Io.BoundedWriter.Options = .{ .size_max = .kib(4) };
+/// var out: stdx.Io.BoundedWriter = .initOptions(gpa, options);
+/// ```
 pub const Options = struct {
     /// The most bytes that the writer keeps.
     size_max: ByteSize,
@@ -49,14 +65,16 @@ pub const Options = struct {
     on_full: OnFull = .fail,
 };
 
-/// The end of a text that was cut.
+/// The end of a text that was cut. A `size_max` of less than 3 bytes keeps only a
+/// part of it.
 pub const truncation_marker = "...";
 
 /// Owns the memory of the bytes.
 gpa: Allocator,
 /// For code that takes a `*std.Io.Writer`. Do not copy it out of the struct.
 writer: Writer,
-/// The most bytes that the writer keeps.
+/// The most bytes that the writer keeps. Do not make it smaller after a write: a
+/// later write can stop the program.
 size_max: ByteSize,
 /// What a write that does not fit does.
 on_full: OnFull,
@@ -68,6 +86,8 @@ allocation: []u8 = &.{},
 /// permits only that one name there.
 err: ?Error = null,
 
+/// The functions of `writer`. There is no buffer to send on, so `flush` does
+/// nothing.
 const vtable: Writer.VTable = .{
     .drain = drain,
     .flush = Writer.noopFlush,
@@ -138,7 +158,8 @@ pub fn deinit(
 /// const text = out.written();
 /// ```
 ///
-/// Returns a slice that stays valid until the next write or `deinit`.
+/// Returns a slice of the memory of the writer. It stays valid until the next
+/// write, `flushTo`, `toOwnedSlice`, `clearRetainingCapacity` or `deinit`.
 pub fn written(
     /// The writer.
     bounded: *const BoundedWriter,
@@ -146,15 +167,17 @@ pub fn written(
     return bounded.writer.buffer[0..bounded.writer.end];
 }
 
-/// Adds formatted text, as `std.Io.Writer.print` does, but adds all of it or
-/// nothing.
+/// Adds formatted text, as `std.Io.Writer.print` does. When `on_full` is
+/// `.fail`, it adds all of the text or nothing. When `on_full` is `.truncate`,
+/// it cuts a text that does not fit, and succeeds.
 ///
 /// ```zig
 /// try out.print("{s}: {d}\n", .{ name, count });
 /// ```
 ///
 /// Errors:
-/// - `error.LimitExceeded`: the text does not fit below `size_max`.
+/// - `error.LimitExceeded`: the text does not fit below `size_max`, and
+///   `on_full` is `.fail`.
 /// - `error.OutOfMemory`: the allocator had no memory.
 /// - `error.WriteFailed`: a `format` method of an argument failed.
 pub fn print(
@@ -171,7 +194,8 @@ pub fn print(
 }
 
 /// Adds `value` as compact JSON. It adds all of it or nothing, also when
-/// `on_full` is `.truncate`, because a part of a value is not JSON.
+/// `on_full` is `.truncate`, because a part of a value is not JSON. After a
+/// cut, it adds nothing and succeeds.
 ///
 /// ```zig
 /// try out.writeJson(.{ .id = 7, .name = "Ada" });
@@ -194,7 +218,7 @@ pub fn writeJson(
 }
 
 /// Adds `value` as ZON. It adds all of it or nothing, also when `on_full` is
-/// `.truncate`.
+/// `.truncate`. After a cut, it adds nothing and succeeds.
 ///
 /// ```zig
 /// try out.writeZon(.{ .port = 8080 });
@@ -237,7 +261,7 @@ pub fn flushTo(
     bounded.clearRetainingCapacity();
 }
 
-/// Adds all of `bytes`. If they do not fit, it first sends the text to
+/// Adds all of `bytes`. If they do not fit, or the text was cut, it first sends the text to
 /// `destination`. Thus `bytes` is never in two parts.
 ///
 /// ```zig
@@ -261,8 +285,8 @@ pub fn writeAllOrFlush(
     try bounded.writeAll(bytes);
 }
 
-/// Adds formatted text. If it does not fit, it first sends the text of the
-/// writer to `destination`. It formats `args` two times.
+/// Adds formatted text. If it does not fit, or the text was cut, it first sends
+/// the text of the writer to `destination`. It formats `args` two times.
 ///
 /// ```zig
 /// try page.printOrFlush(&stdout.interface, "{d},{s}\n", .{ id, name });
@@ -289,7 +313,15 @@ pub fn printOrFlush(
 }
 
 /// Empties the writer into `destination`, if `count` more bytes do not fit.
-fn makeRoom(bounded: *BoundedWriter, destination: *Writer, count: u64) PrintError!void {
+fn makeRoom(
+    /// The writer.
+    bounded: *BoundedWriter,
+    /// Gets the text of the writer.
+    destination: *Writer,
+    /// The number of bytes that come next. More than `size_max` gives
+    /// `error.LimitExceeded`.
+    count: u64,
+) PrintError!void {
     if (count > bounded.size_max.bytes) return error.LimitExceeded;
     if (bounded.truncated or count > bounded.size_max.bytes - bounded.writer.end) {
         try bounded.flushTo(destination);
@@ -297,21 +329,28 @@ fn makeRoom(bounded: *BoundedWriter, destination: *Writer, count: u64) PrintErro
 }
 
 /// Removes the part that a failed call added, and gets the cause.
-fn rollBack(bounded: *BoundedWriter, end: usize) PrintError {
+fn rollBack(
+    /// The writer.
+    bounded: *BoundedWriter,
+    /// The length of the text before the call.
+    end: usize,
+) PrintError {
     // A cut replaced bytes before `end`, so that text stays.
     if (!bounded.truncated) bounded.writer.end = end;
 
     return bounded.err orelse error.WriteFailed;
 }
 
-/// Adds all of `bytes`, or nothing.
+/// Adds all of `bytes`, or nothing. When `on_full` is `.truncate`, it cuts bytes
+/// that do not fit, and succeeds.
 ///
 /// ```zig
 /// try out.writeAll("ready\n");
 /// ```
 ///
 /// Errors:
-/// - `error.LimitExceeded`: `bytes` does not fit below `size_max`.
+/// - `error.LimitExceeded`: `bytes` does not fit below `size_max`, and
+///   `on_full` is `.fail`.
 /// - `error.OutOfMemory`: the allocator had no memory.
 pub fn writeAll(
     /// The writer.
@@ -330,7 +369,7 @@ pub fn writeAll(
 /// ```
 ///
 /// Errors:
-/// - `error.LimitExceeded`: the writer is full.
+/// - `error.LimitExceeded`: the writer is full, and `on_full` is `.fail`.
 /// - `error.OutOfMemory`: the allocator had no memory.
 pub fn writeByte(
     /// The writer.
@@ -365,7 +404,8 @@ pub fn toOwnedSlice(
     return result;
 }
 
-/// Removes the bytes and `err`. It keeps the memory for the next writes.
+/// Removes the bytes and `err`, and clears `truncated`. It keeps the memory for
+/// the next writes.
 ///
 /// ```zig
 /// out.clearRetainingCapacity();
@@ -424,7 +464,16 @@ fn truncate(
 }
 
 /// Copies the start of `data` to the buffer, which has room for `count` bytes.
-fn copy(w: *Writer, data: []const []const u8, splat: usize, count: usize) void {
+fn copy(
+    /// The writer in a `BoundedWriter`.
+    w: *Writer,
+    /// The slices to add. The last one occurs `splat` times.
+    data: []const []const u8,
+    /// The number of copies of the last slice.
+    splat: usize,
+    /// The number of bytes to copy.
+    count: usize,
+) void {
     const end = w.end + count;
 
     for (data[0 .. data.len - 1]) |bytes| {
