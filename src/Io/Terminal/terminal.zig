@@ -26,6 +26,9 @@ pub const Region = @import("Region.zig");
 pub const Session = @import("Session.zig");
 pub const ListState = @import("ListState.zig");
 pub const Pointer = @import("pointer.zig").Pointer;
+pub const Feature = @import("feature.zig").Feature;
+pub const Splitter = @import("Splitter.zig");
+pub const ColourScheme = input_parser.ColourScheme;
 pub const TextField = @import("TextField.zig");
 pub const Length = @import("../../math/layout.zig").Length;
 /// Writes text without its escape codes.
@@ -709,6 +712,40 @@ pub fn disableExtendedKeys(
     terminal: Io.Terminal,
 ) Io.Writer.Error!void {
     try writeControl(terminal, "\x1b[<u");
+}
+
+/// Asks the terminal for a feature. Call `disableFeature` before the program ends.
+///
+/// ```zig
+/// try stdx.Io.Terminal.enableFeature(terminal, .colour_scheme);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn enableFeature(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+    /// What to ask for.
+    feature: Feature,
+) Io.Writer.Error!void {
+    try writeControl(terminal, feature.enableCode());
+}
+
+/// Stops a feature.
+///
+/// ```zig
+/// try stdx.Io.Terminal.disableFeature(terminal, .colour_scheme);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn disableFeature(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+    /// What to stop.
+    feature: Feature,
+) Io.Writer.Error!void {
+    try writeControl(terminal, feature.disableCode());
 }
 
 /// Writes an escape code that has no text, if the terminal reads it.

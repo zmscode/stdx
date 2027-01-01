@@ -8,7 +8,7 @@
 //! var input: stdx.Io.Terminal.Input = .init(.stdin(), &buffer);
 //! while (try input.next(io)) |event| switch (event) {
 //!     .key => |key| if (key.is(.ctrl('c'))) break,
-//!     .mouse, .text, .resize, .unknown => {},
+//!     .mouse, .text, .resize, .focus, .colour_scheme, .unknown => {},
 //! };
 //! ```
 

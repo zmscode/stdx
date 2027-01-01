@@ -228,6 +228,14 @@ pub const Mouse = struct {
     };
 };
 
+/// Whether the colours of the terminal are light or dark.
+pub const ColourScheme = enum {
+    /// Light text on a dark background.
+    dark,
+    /// Dark text on a light background.
+    light,
+};
+
 /// One thing that came from the terminal.
 pub const Event = union(enum) {
     /// A key.
@@ -237,6 +245,12 @@ pub const Event = union(enum) {
     /// The window has a new size, when `Input.resize` is set. Get it with
     /// `windowSizeOr`.
     resize,
+    /// The window got or lost the focus, after `enableFeature` with `.focus`.
+    /// `true` means that it has it.
+    focus: bool,
+    /// The colours of the terminal are light or dark, after `enableFeature` with
+    /// `.colour_scheme`. It comes at once, and again at each change.
+    colour_scheme: ColourScheme,
     /// A part of a paste, after `enablePaste`. It can end in the middle of a
     /// UTF-8 character.
     text: []const u8,
@@ -349,6 +363,7 @@ pub const Parser = struct {
     fn sequence(parser: *Parser, code: []const u8) Parsed {
         const final = code[code.len - 1];
         var body = code[2 .. code.len - 1];
+        if (report(body, final)) |event| return .{ .event = event, .len = code.len };
         const is_mouse = body.len > 0 and body[0] == '<';
         if (is_mouse) body = body[1..];
 
@@ -365,6 +380,19 @@ pub const Parser = struct {
         return keyEvent(.with(found, mods), code.len);
     }
 };
+
+/// Reads the reports that a terminal sends of its own: focus, colour scheme and
+/// window size.
+fn report(body: []const u8, final: u8) ?Event {
+    if (body.len == 0 and final == 'I') return .{ .focus = true };
+    if (body.len == 0 and final == 'O') return .{ .focus = false };
+    if (final == 'n' and std.mem.eql(u8, body, "?997;1")) return .{ .colour_scheme = .dark };
+    if (final == 'n' and std.mem.eql(u8, body, "?997;2")) return .{ .colour_scheme = .light };
+    // The size comes with pixels too. The program asks the system for the cells.
+    if (final == 't' and std.mem.startsWith(u8, body, "48;")) return .resize;
+
+    return null;
+}
 
 /// The first 3 numbers of an escape code. A number that is not there is 0. The
 /// parts after `:` are details that the parser does not use.

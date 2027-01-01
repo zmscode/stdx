@@ -155,7 +155,7 @@ fn readAll(bytes: []const u8, keys: []Key, text: *std.Io.Writer) !usize {
             count += 1;
         },
         .text => |part| try text.writeAll(part),
-        .mouse, .resize, .unknown => return error.TestUnexpectedResult,
+        .mouse, .resize, .focus, .colour_scheme, .unknown => return error.TestUnexpectedResult,
     };
 
     return count;

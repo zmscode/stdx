@@ -236,7 +236,9 @@ pub fn printAt(
     while (index < text.len) {
         const byte = text[index];
         // Printable ASCII needs no decoding and no table.
-        if (byte >= ' ' and byte < 0x7f) {
+        // A mark or a selector can follow, and then the two are one character.
+        const is_alone = index + 1 >= text.len or text[index + 1] < 0x80;
+        if (byte >= ' ' and byte < 0x7f and is_alone) {
             if (column >= one.columns) return column;
             template.text[0] = byte;
             one.store(column, template);
@@ -335,9 +337,9 @@ fn put(region: Region, column: u16, bytes: []const u8, width: u2, style: Style) 
     if (width == 2 and column + 1 >= region.line().len) {
         return region.store(column, .init(" ", 1, style));
     }
-    if (bytes.len > cell_module.text_len_max) return region.store(column, .init(" ", 1, style));
+    const short = glyph_module.fit(bytes, cell_module.text_len_max);
 
-    region.store(column, .init(bytes, width, style));
+    region.store(column, .init(short, width, style));
     if (width == 2) region.store(column + 1, .init("", 0, style));
 }
 

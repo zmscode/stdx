@@ -52,6 +52,12 @@ window size of a terminal. These are parts for a terminal program, not a framewo
   button. With `.hover = true`, a `Session` also gives `.move` events. Set
   `session.screen.pointer` in each frame. A terminal without OSC 22 keeps its
   usual shape, so show the hover in the cells too.
+- [`Splitter`](Splitter.zig): a region in two parts, with a border that the user
+  drags. `areas` gives the parts, `handle` takes the mouse events, and `pointer`
+  gives the shape for the border.
+- [`Feature`](feature.zig): focus events, light or dark reports, resize reports
+  and grapheme clustering, with `enableFeature`. A `Session` asks for the last two
+  itself, and for the first two with `.focus` and `.colour_scheme`.
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
   one call. `zig build demo` runs [a small program](../../../examples/tui.zig).
 
@@ -167,7 +173,7 @@ while (try input.next(io)) |event| switch (event) {
         if (key.is(.up)) selected -|= 1;
     },
     .mouse => |mouse| if (mouse.action == .press) click(mouse.position),
-    .text, .resize, .unknown => {},
+    .text, .resize, .focus, .colour_scheme, .unknown => {},
 };
 ```
 
@@ -204,6 +210,12 @@ A full terminal interface does not belong in `stdx`. The parts to make one do.
 
 - A cell holds at most 14 bytes of one character. A longer one becomes a space.
 - A `Screen` holds no links.
+- A cell holds 14 bytes of one character. A longer joined emoji, such as a family
+  of four, shows as its first parts.
+- A terminal without mode 2027 shows a joined emoji as its parts, which can cover
+  the cells after it.
+- `textWidth` follows the common rules of grapheme clusters, not all of Unicode.
+- Only the terminal can change the pointer. The terminal of Zed does not.
 - A `TextField` has one line and no selection of text.
 - Each item of a list or a row of a table takes one line.
 - A panic does not stop a `Session`. The user must then type `reset`.

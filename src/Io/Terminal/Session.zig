@@ -42,6 +42,12 @@ pub const Options = struct {
     paste: bool = true,
     /// Asks for the kitty keyboard protocol, for Super and keys that look the same.
     extended_keys: bool = false,
+    /// Gives `.focus` events.
+    focus: bool = false,
+    /// Gives `.colour_scheme` events: one at once, and one at each change.
+    colour_scheme: bool = false,
+    /// Makes the terminal count a joined emoji as 2 cells, as the screen does.
+    graphemes: bool = true,
     /// What Ctrl-C does. With `.bytes`, the program reads it and must end itself.
     interrupt_keys: RawMode.InterruptKeys = .bytes,
     /// Gives the keys.
@@ -168,13 +174,31 @@ fn enterScreen(session: *Session) Io.Writer.Error!void {
     if (session.options.mouse or session.options.hover) try terminal_module.enableMouse(control);
     if (session.options.hover) try terminal_module.enableMouseMotion(control);
     if (session.options.paste) try terminal_module.enablePaste(control);
+    for (std.enums.values(Feature)) |feature| {
+        if (wants(session.options, feature)) try terminal_module.enableFeature(control, feature);
+    }
     try control.writer.flush();
+}
+
+const Feature = @import("feature.zig").Feature;
+
+fn wants(options: Options, feature: Feature) bool {
+    return switch (feature) {
+        .focus => options.focus,
+        .colour_scheme => options.colour_scheme,
+        // A terminal without it loses nothing, because the signal stays.
+        .resize_reports => true,
+        .graphemes => options.graphemes,
+    };
 }
 
 /// Undoes `enterScreen`, in the opposite order.
 fn leaveScreen(session: *Session) void {
     const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
     // A terminal that takes no more output has nothing that we can repair.
+    for (std.enums.values(Feature)) |feature| {
+        if (wants(session.options, feature)) terminal_module.disableFeature(control, feature) catch {};
+    }
     if (session.options.paste) terminal_module.disablePaste(control) catch {};
     if (session.options.hover) terminal_module.disableMouseMotion(control) catch {};
     if (session.options.mouse or session.options.hover) terminal_module.disableMouse(control) catch {};

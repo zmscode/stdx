@@ -52,6 +52,12 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `splitRows` and `splitColumns` of `Region`, with `stdx.Io.Terminal.Length`.
 - `stdx.Io.Terminal.ListState` and `TextField`, `draw.writeList` and
   `draw.writeTable`, and `locate`, `centred` and `rect` of `Region`.
+- `textWidth` and `Screen` read a joined emoji, a flag or a skin tone as one
+  character of 2 cells. A `Session` asks the terminal to do the same.
+- `.focus` and `.colour_scheme` events, resize reports through the input, and
+  `Feature` with `enableFeature`. A `switch` on `Event` must now handle both
+  new events.
+- `stdx.Io.Terminal.Splitter`, two parts with a border that the mouse drags.
 - Hover effects: `enableMouseMotion`, the `.move` mouse action, the `hover`
   option of `Session`, and `Pointer` shapes with `setPointer` and
   `Screen.pointer`. A `switch` on `Mouse.Action` must now handle `.move`.

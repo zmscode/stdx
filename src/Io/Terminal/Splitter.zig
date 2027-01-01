@@ -1,0 +1,161 @@
+//! A region in two parts, with a border that the user drags with the mouse.
+//!
+//! ```zig
+//! var split: stdx.Io.Terminal.Splitter = .{ .percent = 30, .min = 12 };
+//! // In each frame:
+//! const side, const main = split.areas(body);
+//! // For each mouse event:
+//! if (split.handle(mouse)) continue;
+//! ```
+
+const std = @import("std");
+const input_parser = @import("input_parser.zig");
+const terminal_module = @import("terminal.zig");
+const Region = @import("Region.zig");
+const Pointer = @import("pointer.zig").Pointer;
+
+const Position = terminal_module.Position;
+const Splitter = @This();
+
+/// How the two parts lie.
+pub const Direction = enum {
+    /// Side by side. The border moves to the left and right.
+    columns,
+    /// One above the other. The border moves up and down.
+    rows,
+};
+
+/// How the two parts lie.
+direction: Direction = .columns,
+/// The cells of the first part, after the user moves the border. `null` uses
+/// `percent`. The program can set it, and save it for the next run.
+size: ?u16 = null,
+/// The part of the whole that the first part gets until then.
+percent: u8 = 50,
+/// The fewest cells of the first part.
+min: u16 = 3,
+/// The fewest cells of the second part. The first part wins when both do not fit.
+rest_min: u16 = 3,
+/// `true` while the user drags the border.
+dragging: bool = false,
+/// Where the last `areas` was, and the cells of its first part.
+bounds: ?Region.Rect = null,
+first: u16 = 0,
+
+/// Divides `area` into the two parts. Call it in each frame.
+///
+/// ```zig
+/// const top, const bottom = split.areas(main);
+/// ```
+///
+/// Returns the first part and the second part.
+pub fn areas(
+    /// The splitter.
+    splitter: *Splitter,
+    /// The region to divide.
+    area: Region,
+) [2]Region {
+    const total = switch (splitter.direction) {
+        .columns => area.columns,
+        .rows => area.rows,
+    };
+    const wanted = splitter.size orelse @as(u16, @intCast(@as(u32, total) * @min(splitter.percent, 100) / 100));
+    const most = @max(total -| splitter.rest_min, splitter.min);
+    splitter.first = @min(std.math.clamp(wanted, splitter.min, most), total);
+    splitter.bounds = area.rect();
+
+    return switch (splitter.direction) {
+        .columns => area.splitColumns(.{ .{ .fixed = splitter.first }, .fill }),
+        .rows => area.splitRows(.{ .{ .fixed = splitter.first }, .fill }),
+    };
+}
+
+/// Tells if a cell is on the border: the last cell of the first part, or the first
+/// cell of the second. Two boxes side by side have their lines there.
+///
+/// ```zig
+/// if (split.over(mouse.position)) mark();
+/// ```
+///
+/// Returns `true` on the border of the last `areas`.
+pub fn over(
+    /// The splitter.
+    splitter: Splitter,
+    /// A cell of the screen.
+    position: Position,
+) bool {
+    const bounds = splitter.bounds orelse return false;
+    if (!bounds.contains(.{ .x = position.column, .y = position.row })) return false;
+    const cells = splitter.offset(position);
+
+    return cells == splitter.first or cells + 1 == splitter.first;
+}
+
+/// Moves the border with the mouse. A press on the border starts a drag, and a
+/// release ends it.
+///
+/// ```zig
+/// if (split.handle(mouse)) return;
+/// ```
+///
+/// Returns `true` when the event was for the border, so nothing else must use it.
+pub fn handle(
+    /// The splitter.
+    splitter: *Splitter,
+    /// The mouse event.
+    mouse: input_parser.Mouse,
+) bool {
+    switch (mouse.action) {
+        .press => {
+            splitter.dragging = mouse.button == .left and splitter.over(mouse.position);
+
+            return splitter.dragging;
+        },
+        .drag => {
+            if (!splitter.dragging) return false;
+            const cells = splitter.offset(mouse.position) + 1;
+            splitter.size = @intCast(std.math.clamp(cells, splitter.min, std.math.maxInt(u16)));
+
+            return true;
+        },
+        // A pointer with no button down means that we missed the release.
+        .release, .move => {
+            const was = splitter.dragging;
+            splitter.dragging = false;
+
+            return was;
+        },
+        .scroll_up, .scroll_down => return false,
+    }
+}
+
+/// Gives the shape of the pointer for this border, for `Screen.pointer`.
+///
+/// ```zig
+/// if (split.pointer(mouse_position)) |shape| screen.pointer = shape;
+/// ```
+///
+/// Returns the shape on the border or during a drag, and `null` elsewhere.
+pub fn pointer(
+    /// The splitter.
+    splitter: Splitter,
+    /// Where the mouse is.
+    position: Position,
+) ?Pointer {
+    if (!splitter.dragging and !splitter.over(position)) return null;
+
+    return switch (splitter.direction) {
+        .columns => .col_resize,
+        .rows => .row_resize,
+    };
+}
+
+/// Gives the cells from the start of the bounds to `position`, along the split.
+fn offset(splitter: Splitter, position: Position) i32 {
+    const bounds = splitter.bounds orelse return 0;
+
+    return switch (splitter.direction) {
+        .columns => position.column - bounds.origin.x,
+        .rows => position.row - bounds.origin.y,
+    };
+}

@@ -47,7 +47,7 @@ input.resize = &watcher;
 while (try input.next(io)) |event| switch (event) {
     .key => |key| if (key.is(.ctrl('c'))) break,
     .resize => try draw(try Terminal.windowSizeOr(io, .stdout(), .standard)),
-    .mouse, .text, .unknown => {},
+    .mouse, .text, .focus, .colour_scheme, .unknown => {},
 };
 ```
 

@@ -291,5 +291,6 @@ is the first thing to improve if a program needs more speed.
 
 ## Questions for you
 
-1. A cell holds at most 14 bytes of one character. Is it acceptable to cut a
-   long joined emoji?
+1. A cell holds at most 14 bytes of one character. A longer joined emoji is cut
+   at a joiner, and keeps its 2 cells. Is that acceptable, or must a cell be
+   larger?
