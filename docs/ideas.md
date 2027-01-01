@@ -64,12 +64,7 @@
 - [ ] add an easy conversion between signedness (e.g. u64 -> i64)
     - [ ] possibility for `config.zon` maths rules
 - [ ] (?) possibly add concrete types for the following:
-    - [ ] Percent
-    - [ ] Probability
-    - [ ] Radians/Degrees
-    - [ ] distance units
     - [ ] time units
-    - [ ] Ids
     - [ ] ...
 - [ ] add support for a custom `BigNumber` type, sort of similar to `BigInt` from like js/ts
 - [ ] (*) further complex number capabilities
@@ -218,6 +213,26 @@
     - from: `stdx.shell`
     - `quote` from before, and now `expand`
     - done: 2027-01-01 11:07 +1100, commit `44bee137`
+- [x] Percent
+    - from: `stdx.math`, "(?) possibly add concrete types for the following"
+    - the result is `stdx.math.Percent`
+    - done: 2027-01-01 11:24 +1100, commit `0ef0cda9`
+- [x] Probability
+    - from: `stdx.math`, "(?) possibly add concrete types for the following"
+    - the result is `stdx.math.Probability`
+    - done: 2027-01-01 11:24 +1100, commit `0ef0cda9`
+- [x] Radians/Degrees
+    - from: `stdx.math`, "(?) possibly add concrete types for the following"
+    - the result is `stdx.math.Angle`
+    - done: 2027-01-01 11:24 +1100, commit `0ef0cda9`
+- [x] distance units
+    - from: `stdx.math`, "(?) possibly add concrete types for the following"
+    - the result is `stdx.math.Distance`
+    - done: 2027-01-01 11:24 +1100, commit `0ef0cda9`
+- [x] Ids
+    - from: `stdx.math`, "(?) possibly add concrete types for the following"
+    - the result is `stdx.math.Id`
+    - done: 2027-01-01 11:24 +1100, commit `0ef0cda9`
 
 ## rejected
 
