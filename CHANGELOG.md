@@ -101,6 +101,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   the filter.
 - `docs/kitty-graphics-plan.md`, the plan for images in the terminal.
   `docs/ideas.md` links to it.
+- `docs/parse-plan.md`, a proposal for one collection of parsers, `stdx.parse`.
 - `stdx.bench` reports a byte throughput: `Bench.setIterationBytes` and
   `Result.bytesPerSecond`. `writeResult` writes `iteration_bytes`.
 - `stdx.flags` reads flags before a command: give a struct a `command` field
