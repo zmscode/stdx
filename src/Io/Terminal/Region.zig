@@ -23,6 +23,8 @@ const Region = @This();
 
 /// A rectangle in cells: `x` is the column and `y` is the row.
 pub const Rect = geometry.Geometry(i32, .{}).Rect;
+/// A cell for the tests of `Rect`.
+pub const Point = geometry.Geometry(i32, .{}).Point;
 
 /// The screen that holds the cells.
 screen: *Screen,

@@ -57,6 +57,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `.focus` and `.colour_scheme` events, resize reports through the input, and
   `Feature` with `enableFeature`. A `switch` on `Event` must now handle both
   new events.
+- `stdx.Io.Terminal.TextView`, wrapped text that scrolls, and
+  `draw.writeScrollbar`.
 - `stdx.Io.Terminal.Splitter`, two parts with a border that the mouse drags.
   `highlight` colours both sides of it, and `Region.restyleLines` does this for
   any box lines.

@@ -37,6 +37,7 @@ test {
     _ = @import("Io/tests/draw_test.zig");
     _ = @import("Io/tests/screen_test.zig");
     _ = @import("Io/tests/feature_test.zig");
+    _ = @import("Io/tests/widget_test.zig");
     _ = @import("Io/tests/state_test.zig");
     _ = @import("Io/tests/strip_test.zig");
     _ = @import("Io/tests/terminal_test.zig");

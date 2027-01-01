@@ -58,6 +58,9 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Feature`](feature.zig): focus events, light or dark reports, resize reports
   and grapheme clustering, with `enableFeature`. A `Session` asks for the last two
   itself, and for the first two with `.focus` and `.colour_scheme`.
+- [`TextView`](TextView.zig): long text that wraps at words and scrolls, with a
+  scrollbar and a mode that follows a log. `draw.writeScrollbar` draws the bar for
+  a view of your own.
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
   one call. `zig build demo` runs [a small program](../../../examples/tui.zig).
 

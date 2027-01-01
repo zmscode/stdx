@@ -22,12 +22,16 @@ const Io = std.Io;
 const terminal_module = @import("terminal.zig");
 const Region = @import("Region.zig");
 const list_module = @import("list.zig");
+const scrollbar_module = @import("scrollbar.zig");
 const Canvas = @import("canvas.zig").Canvas;
 
 const Style = terminal_module.Style;
 const Rgb = terminal_module.Rgb;
 const Position = terminal_module.Position;
 
+pub const writeScrollbar = scrollbar_module.writeScrollbar;
+pub const ScrollbarOptions = scrollbar_module.ScrollbarOptions;
+pub const Scroll = scrollbar_module.Scroll;
 pub const writeList = list_module.writeList;
 pub const writeTable = list_module.writeTable;
 pub const ListOptions = list_module.ListOptions;
