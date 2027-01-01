@@ -12,10 +12,10 @@
 //! ```
 
 const std = @import("std");
-const glyph_module = @import("../screen/glyph.zig");
-const input_parser = @import("../input/input_parser.zig");
-const terminal_module = @import("../terminal.zig");
-const Region = @import("../screen/Region.zig");
+const glyph_module = @import("../../screen/glyph.zig");
+const input_parser = @import("../../input/input_parser.zig");
+const terminal_module = @import("../../terminal.zig");
+const Region = @import("../../screen/Region.zig");
 
 /// The type of this file.
 const TextField = @This();

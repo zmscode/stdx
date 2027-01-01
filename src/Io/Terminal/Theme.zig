@@ -12,12 +12,12 @@
 const terminal_module = @import("terminal.zig");
 const input_parser = @import("input/input_parser.zig");
 const layout = @import("../../math/layout.zig");
-const draw_module = @import("draw/draw.zig");
-const list_module = @import("draw/list.zig");
-const TextView = @import("widgets/TextView.zig");
-const Tabs = @import("widgets/Tabs.zig");
-const Dialog = @import("widgets/Dialog.zig");
-const Menu = @import("widgets/Menu.zig");
+const draw_module = @import("widgets/draw.zig");
+const list_module = @import("widgets/layout/list.zig");
+const TextView = @import("widgets/controls/TextView.zig");
+const Tabs = @import("widgets/controls/Tabs.zig");
+const Dialog = @import("widgets/controls/Dialog.zig");
+const Menu = @import("widgets/controls/Menu.zig");
 const Region = @import("screen/Region.zig");
 
 /// This file is the type itself.

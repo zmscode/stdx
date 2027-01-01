@@ -10,10 +10,10 @@
 //! ```
 
 const std = @import("std");
-const terminal_module = @import("../terminal.zig");
-const input_parser = @import("../input/input_parser.zig");
-const glyph_module = @import("../screen/glyph.zig");
-const Region = @import("../screen/Region.zig");
+const terminal_module = @import("../../terminal.zig");
+const input_parser = @import("../../input/input_parser.zig");
+const glyph_module = @import("../../screen/glyph.zig");
+const Region = @import("../../screen/Region.zig");
 
 /// The type of this file.
 const Tabs = @This();

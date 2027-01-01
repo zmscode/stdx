@@ -20,32 +20,32 @@ const Io = std.Io;
 
 pub const RawMode = @import("input/RawMode.zig");
 pub const Input = @import("input/Input.zig");
-pub const draw = @import("draw/draw.zig");
+pub const draw = @import("widgets/draw.zig");
 pub const Screen = @import("screen/Screen.zig");
 pub const Region = @import("screen/Region.zig");
 pub const Session = @import("Session.zig");
 /// Puts the terminal of a `Session` back before the message of a panic. Declare
 /// it in the root file: `pub const panic = stdx.Io.Terminal.panic;`.
 pub const panic = @import("../../os/TerminalGuard.zig").panic;
-pub const ListState = @import("widgets/ListState.zig");
+pub const ListState = @import("widgets/controls/ListState.zig");
 pub const Pointer = @import("escape/pointer.zig").Pointer;
 pub const Feature = @import("escape/feature.zig").Feature;
 pub const ColourDepth = @import("escape/colour_depth.zig").ColourDepth;
-pub const Splitter = @import("widgets/Splitter.zig");
-pub const TextView = @import("widgets/TextView.zig");
+pub const Splitter = @import("widgets/layout/Splitter.zig");
+pub const TextView = @import("widgets/controls/TextView.zig");
 pub const StyledText = @import("screen/StyledText.zig");
 pub const Span = StyledText.Span;
-pub const Focus = @import("widgets/focus.zig").Focus;
-pub const Tabs = @import("widgets/Tabs.zig");
-pub const Dialog = @import("widgets/Dialog.zig");
+pub const Focus = @import("widgets/controls/focus.zig").Focus;
+pub const Tabs = @import("widgets/controls/Tabs.zig");
+pub const Dialog = @import("widgets/controls/Dialog.zig");
 pub const Capabilities = @import("escape/Capabilities.zig");
 /// Which escape code a terminal reads for a notification.
 pub const Notifications = Capabilities.Notifications;
-pub const Menu = @import("widgets/Menu.zig");
+pub const Menu = @import("widgets/controls/Menu.zig");
 pub const Theme = @import("Theme.zig");
-pub const Hits = @import("widgets/hits.zig").Hits;
+pub const Hits = @import("widgets/controls/hits.zig").Hits;
 pub const ColourScheme = input_parser.ColourScheme;
-pub const TextField = @import("widgets/TextField.zig");
+pub const TextField = @import("widgets/controls/TextField.zig");
 pub const Length = @import("../../math/layout.zig").Length;
 /// Writes text without its escape codes.
 pub const writeWithoutEscapes = @import("escape/strip.zig").writeWithoutEscapes;

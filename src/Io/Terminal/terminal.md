@@ -50,17 +50,17 @@ the title of the window, and show a notification.
 
 ### Widgets
 
-- [`ListState`](widgets/ListState.zig): the selected item of a list or a table, and where its view starts.
-- [`draw.listRows`](draw/list.zig): the visible lines of a list, for items that are not plain text.
-- [`Hits`](widgets/hits.zig): which part the mouse is on.
-- [`TextField`](widgets/TextField.zig): one line of text that the user edits.
-- [`TextView`](widgets/TextView.zig): long text that wraps at words and scrolls.
+- [`ListState`](widgets/controls/ListState.zig): the selected item of a list or a table, and where its view starts.
+- [`draw.listRows`](widgets/layout/list.zig): the visible lines of a list, for items that are not plain text.
+- [`Hits`](widgets/controls/hits.zig): which part the mouse is on.
+- [`TextField`](widgets/controls/TextField.zig): one line of text that the user edits.
+- [`TextView`](widgets/controls/TextView.zig): long text that wraps at words and scrolls.
 - [`StyledText`](screen/StyledText.zig): text with more than one style, also from the colour codes of a program.
-- [`Focus`](widgets/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
-- [`Tabs`](widgets/Tabs.zig): a row of titles.
-- [`Dialog`](widgets/Dialog.zig): a question with buttons over the screen.
-- [`Menu`](widgets/Menu.zig): a list of actions at the pointer, such as for a right click.
-- [`Splitter`](widgets/Splitter.zig): a region in two parts, with a border that the user drags.
+- [`Focus`](widgets/controls/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
+- [`Tabs`](widgets/controls/Tabs.zig): a row of titles.
+- [`Dialog`](widgets/controls/Dialog.zig): a question with buttons over the screen.
+- [`Menu`](widgets/controls/Menu.zig): a list of actions at the pointer, such as for a right click.
+- [`Splitter`](widgets/layout/Splitter.zig): a region in two parts, with a border that the user drags.
 
 Name each part for `Hits` as you draw it. A drag stays with the part where the
 button went down. `Region.locate` finds the cell of a mouse click, and
@@ -92,20 +92,20 @@ the mouse on, many terminals open a link only with Shift also down.
 
 ### Drawing
 
-- [`draw.writeRule`](draw/draw.zig): a line across the output, with an optional title.
-- [`draw.writeBox`](draw/draw.zig): a box around rows of text, all at once.
-- [`draw.Box`](draw/draw.zig): the same box, one row at a time.
-- [`draw.writeList`](draw/list.zig): a list with one selected item.
-- [`draw.writeTable`](draw/list.zig): a table with one selected row.
-- [`draw.writeScrollbar`](draw/scrollbar.zig): the bar for a view of your own.
-- [`draw.writeProgressBar`](draw/draw.zig): a bar in steps of an eighth of a cell.
-- [`draw.writeGradient`](draw/draw.zig): text with a colour for each cell.
-- [`draw.Gradient`](draw/draw.zig): the colours of a gradient.
-- [`draw.writeSparkline`](draw/draw.zig): a chart in one line.
-- [`draw.Spinner`](draw/draw.zig): frames that show that work continues.
-- [`draw.Line`](draw/draw.zig): a set of characters for lines, which also has an ASCII form.
-- [`draw.Fill`](draw/draw.zig): a set of characters for bars, which also has an ASCII form.
-- [`draw.writeRepeated`](draw/draw.zig): one text many times, for parts of your own.
+- [`draw.writeRule`](widgets/draw.zig): a line across the output, with an optional title.
+- [`draw.writeBox`](widgets/draw.zig): a box around rows of text, all at once.
+- [`draw.Box`](widgets/draw.zig): the same box, one row at a time.
+- [`draw.writeList`](widgets/layout/list.zig): a list with one selected item.
+- [`draw.writeTable`](widgets/layout/list.zig): a table with one selected row.
+- [`draw.writeScrollbar`](widgets/controls/scrollbar.zig): the bar for a view of your own.
+- [`draw.writeProgressBar`](widgets/draw.zig): a bar in steps of an eighth of a cell.
+- [`draw.writeGradient`](widgets/draw.zig): text with a colour for each cell.
+- [`draw.Gradient`](widgets/draw.zig): the colours of a gradient.
+- [`draw.writeSparkline`](widgets/draw.zig): a chart in one line.
+- [`draw.Spinner`](widgets/draw.zig): frames that show that work continues.
+- [`draw.Line`](widgets/draw.zig): a set of characters for lines, which also has an ASCII form.
+- [`draw.Fill`](widgets/draw.zig): a set of characters for bars, which also has an ASCII form.
+- [`draw.writeRepeated`](widgets/draw.zig): one text many times, for parts of your own.
 - [`draw.textWidth`](screen/glyph.zig): the number of cells of a text.
 
 ### Colour

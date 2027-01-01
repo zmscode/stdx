@@ -10,7 +10,7 @@
 //! ```
 
 const std = @import("std");
-const input_parser = @import("../input/input_parser.zig");
+const input_parser = @import("../../input/input_parser.zig");
 
 /// The type of this file.
 const ListState = @This();

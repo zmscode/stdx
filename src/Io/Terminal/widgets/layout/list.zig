@@ -1,10 +1,10 @@
 //! Draws a list and a table with a selected row into a `Region`.
 
 const std = @import("std");
-const layout = @import("../../../math/layout.zig");
-const terminal_module = @import("../terminal.zig");
-const Region = @import("../screen/Region.zig");
-const ListState = @import("../widgets/ListState.zig");
+const layout = @import("../../../../math/layout.zig");
+const terminal_module = @import("../../terminal.zig");
+const Region = @import("../../screen/Region.zig");
+const ListState = @import("../controls/ListState.zig");
 
 const Style = terminal_module.Style;
 

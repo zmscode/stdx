@@ -15,9 +15,9 @@
 //! }
 //! ```
 
-const input_parser = @import("../input/input_parser.zig");
-const terminal_module = @import("../terminal.zig");
-const Region = @import("../screen/Region.zig");
+const input_parser = @import("../../input/input_parser.zig");
+const terminal_module = @import("../../terminal.zig");
+const Region = @import("../../screen/Region.zig");
 
 const Position = terminal_module.Position;
 

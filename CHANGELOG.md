@@ -7,6 +7,11 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 ### 2027-01-01
 
+#### Changed
+
+- The files of the terminal drawing parts are now in `widgets/`, in the groups
+  `text`, `layout`, `charts`, `controls` and `live`. Public names do not change.
+
 #### Fixed
 
 - The first `.colour_scheme` event of a `Session` is no longer lost, and an answer

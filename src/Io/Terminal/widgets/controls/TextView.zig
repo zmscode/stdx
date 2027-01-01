@@ -9,14 +9,14 @@
 //! ```
 
 const std = @import("std");
-const terminal_module = @import("../terminal.zig");
-const input_parser = @import("../input/input_parser.zig");
-const scrollbar = @import("../draw/scrollbar.zig");
-const glyph_module = @import("../screen/glyph.zig");
-const Region = @import("../screen/Region.zig");
-const Lines = @import("../screen/wrap.zig").Lines;
-const StyledText = @import("../screen/StyledText.zig");
-const drawText = @import("../screen/line.zig").drawText;
+const terminal_module = @import("../../terminal.zig");
+const input_parser = @import("../../input/input_parser.zig");
+const scrollbar = @import("scrollbar.zig");
+const glyph_module = @import("../../screen/glyph.zig");
+const Region = @import("../../screen/Region.zig");
+const Lines = @import("../../screen/wrap.zig").Lines;
+const StyledText = @import("../../screen/StyledText.zig");
+const drawText = @import("../../screen/line.zig").drawText;
 
 /// The type of this file.
 const TextView = @This();

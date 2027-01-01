@@ -117,8 +117,8 @@ new Zig code that follows these parts.
 | ---------------------------- | -------------------------------------- | ------------------------------------------------- |
 | `src/Io/Terminal/screen/render.zig` | The buffer diff and the cell writer    | One pass that keeps the shown grid, no swap       |
 | `src/Io/Terminal/screen/cell.zig`   | `Cell`                                 | 24 bytes, no memory on the heap                   |
-| `src/Io/Terminal/widgets/ListState.zig` | `ListState`                         | The program gives the count                       |
-| `src/Io/Terminal/draw/scrollbar.zig` | The size and place of the thumb      | It counts in half rows                            |
+| `src/Io/Terminal/widgets/controls/ListState.zig` | `ListState`                         | The program gives the count                       |
+| `src/Io/Terminal/widgets/controls/scrollbar.zig` | The size and place of the thumb      | It counts in half rows                            |
 
 ```text
 The MIT License (MIT)
