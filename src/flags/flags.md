@@ -100,6 +100,26 @@ const Args = union(enum) {
 - Short names do not group: `-v -x`, not `-vx`.
 - `-h` and `--help` are reserved.
 
+## Fish completions
+
+`writeFishCompletions` writes a completion file from the same type. It offers
+the commands, the flags with their help text, and the values of an enum. A flag
+with a value completes as `--name=`.
+
+```zig
+try stdx.flags.writeFishCompletions(Args, out, .{ .program = "serve" });
+```
+
+A program can print the file from a command of its own. The user saves it one
+time:
+
+```bash
+serve completions > ~/.config/fish/completions/serve.fish
+```
+
+Only a flag with no value offers its short name. Fish puts a space after a short
+name, and the parser needs `=`.
+
 ## Not included
 
-Flags before a command, shell completion and suggestions for a wrong name.
+Flags before a command, and completion for bash and zsh.

@@ -29,6 +29,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.math.exactCast`, which casts between number types and gives `null` when
   the value would change.
 - `stdx.math.Percent`, `Probability`, `Id`, `Angle` and `Distance`.
+- `stdx.flags.writeFishCompletions`, which writes a fish completion file from
+  the type of the arguments.
+- `stdx.shell.word`, which prints a quoted word with `{f}`, and `writeUnset`
+  and `writeList`, which write lines that remove a variable or set a list.
 - [docs/maths-rules.md](docs/maths-rules.md), the good and bad points of maths
   rules in `config.zon`.
 - `stdx.Io.Terminal.Screen` and `Region`, for a full screen program. `render`
@@ -230,6 +234,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `stdx.shell.split` reads the number and control escapes of fish and bash,
+  such as a Unicode, octal or `c` escape.
 - On Windows, `Input` reads non-ASCII keys correctly, and the Escape time limit
   works. `RawMode` makes the console read UTF-8 output.
 - `stdx.math.inverseFft` leaves the samples as they were when it returns

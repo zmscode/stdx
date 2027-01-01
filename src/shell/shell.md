@@ -11,7 +11,9 @@ Writes and reads the words of a shell command, for sh, bash, zsh and fish.
 ## What is in it
 
 - `quote` and `writeCommand`: any bytes as safe words.
-- `writeExport`: one line that sets a variable.
+- `word`: the same as `quote`, for `{f}` in a format string.
+- `writeExport`, `writeList` and `writeUnset`: one line that sets or removes a
+  variable.
 - `split`: the words of a command line. It is the opposite of `quote`.
 - `expand`: values in the place of `$NAME`.
 - `needsQuotes`: whether a word is safe as it is.

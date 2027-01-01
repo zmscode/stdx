@@ -186,11 +186,10 @@ const Reader = struct {
         return error.Unterminated;
     }
 
-    /// The byte that `\` and `letter` stand for, in `$'...'` and in fish.
+    /// The bytes that `\` and `letter` stand for, in `$'...'` and in fish.
     fn escape(reader: *Reader, letter: u8) SplitError!void {
-        if (letter == 'x' or letter == 'X') {
-            if (reader.hexByte()) |value| return reader.put(value);
-        }
+        if (reader.numberEscape(letter)) return;
+
         const byte: u8 = switch (letter) {
             'a' => 7,
             'b' => 8,
@@ -209,13 +208,59 @@ const Reader = struct {
         reader.put(byte);
     }
 
-    /// One or two hexadecimal digits, or null when there is none.
-    fn hexByte(reader: *Reader) ?u8 {
-        var value: u8 = 0;
+    /// Reads an escape that gives a number or a control byte: `x` or `X` with 2
+    /// hexadecimal digits, 3 octal digits, `u` with 4 or `U` with 8 digits of a
+    /// character, and `c` with a letter. False for another escape, or one with
+    /// no correct value, and then nothing is read.
+    fn numberEscape(reader: *Reader, letter: u8) bool {
+        switch (letter) {
+            'x', 'X' => {
+                const value = reader.number(16, 2, 0xff) orelse return false;
+                reader.put(@intCast(value));
+            },
+            '0'...'7' => {
+                // The letter is the first digit.
+                reader.index -= 1;
+                reader.put(@intCast(reader.number(8, 3, 0xff).?));
+            },
+            'u' => return reader.codePoint(4),
+            'U' => return reader.codePoint(8),
+            'c' => {
+                const key = reader.peek() orelse return false;
+                if (!std.ascii.isAlphabetic(key)) return false;
+                reader.index += 1;
+                // Control with a letter is its place in the alphabet.
+                reader.put(key & 0x1f);
+            },
+            // lint:allow switch_else: the other letters are not numbers
+            else => return false,
+        }
+        return true;
+    }
+
+    /// Writes a Unicode character as UTF-8. It is never longer than its escape.
+    fn codePoint(reader: *Reader, digits_max: usize) bool {
+        const start = reader.index;
+        const value = reader.number(16, digits_max, 0x10ffff) orelse return false;
+        var encoded: [4]u8 = undefined;
+        const len = std.unicode.utf8Encode(@intCast(value), &encoded) catch {
+            // Half of a surrogate pair is not a character.
+            reader.index = start;
+            return false;
+        };
+        for (encoded[0..len]) |byte| reader.put(byte);
+        return true;
+    }
+
+    /// Up to `digits_max` digits, as long as the number is not above
+    /// `value_max`. Null when there is no digit.
+    fn number(reader: *Reader, base: u8, digits_max: usize, value_max: u32) ?u32 {
+        var value: u32 = 0;
         var digits_count: usize = 0;
-        while (digits_count < 2) : (digits_count += 1) {
-            const digit = std.fmt.charToDigit(reader.peek() orelse break, 16) catch break;
-            value = value * 16 + digit;
+        while (digits_count < digits_max) : (digits_count += 1) {
+            const digit = std.fmt.charToDigit(reader.peek() orelse break, base) catch break;
+            if (value * base + digit > value_max) break;
+            value = value * base + digit;
             reader.index += 1;
         }
         return if (digits_count == 0) null else value;

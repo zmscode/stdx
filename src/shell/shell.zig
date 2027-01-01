@@ -99,11 +99,129 @@ pub fn writeCommand(
     }
 }
 
-/// Why `writeExport` failed.
+/// One quoted word, for `{f}` in a format string. `word` makes it.
+pub const Word = struct {
+    /// The shell that reads the word.
+    dialect: Dialect,
+    /// The bytes to quote. The caller owns them.
+    bytes: []const u8,
+
+    /// Writes the word, as `quote` does. `{f}` calls it.
+    ///
+    /// ```zig
+    /// try out.print("cd {f}", .{stdx.shell.word(.fish, path)});
+    /// ```
+    pub fn format(
+        /// The word.
+        self: Word,
+        /// Gets the text.
+        out: *Io.Writer,
+    ) Io.Writer.Error!void {
+        return quote(self.dialect, out, self.bytes);
+    }
+};
+
+/// A word that a format string can print with `{f}`.
+///
+/// ```zig
+/// try out.print("rm -- {f}", .{stdx.shell.word(.posix, name)});
+/// ```
+pub fn word(
+    /// The shell that reads the word.
+    dialect: Dialect,
+    /// The bytes of the word, which must stay valid until it is printed.
+    bytes: []const u8,
+) Word {
+    return .{ .dialect = dialect, .bytes = bytes };
+}
+
+/// Why a line that names a variable cannot be written.
 pub const ExportError = Io.Writer.Error || error{
     /// The name is not letters, digits and `_`, or starts with a digit.
     InvalidName,
 };
+
+/// Why `writeList` failed.
+pub const ListError = ExportError || error{
+    /// An item has a `:`, which divides the items.
+    InvalidItem,
+};
+
+fn checkName(name: []const u8) error{InvalidName}!void {
+    if (name.len == 0 or std.ascii.isDigit(name[0])) return error.InvalidName;
+    for (name) |byte| {
+        if (!expand_module.isNameByte(byte)) return error.InvalidName;
+    }
+}
+
+/// Writes one line that removes a variable: `unset NAME`, or `set -e NAME` for
+/// fish.
+///
+/// ```zig
+/// try stdx.shell.writeUnset(dialect, out, "VIRTUAL_ENV");
+/// ```
+///
+/// Errors:
+/// - `error.InvalidName`: the name could run as code.
+/// - `error.WriteFailed`: the writer failed.
+pub fn writeUnset(
+    /// The shell that reads the line.
+    dialect: Dialect,
+    /// Gets the line, with its newline.
+    out: *Io.Writer,
+    /// The name of the variable.
+    name: []const u8,
+) ExportError!void {
+    try checkName(name);
+    switch (dialect) {
+        .posix, .bash => try out.print("unset {s}\n", .{name}),
+        .fish => try out.print("set -e {s}\n", .{name}),
+    }
+}
+
+/// Writes one line that sets a variable to a list, such as a search path.
+///
+/// A program that the shell starts sees the items with `:` between them, in each
+/// dialect. In fish the variable is a list, and in the other shells it is text.
+///
+/// ```zig
+/// try stdx.shell.writeList(dialect, out, "MANPATH", &.{ "/opt/man", "/usr/share/man" });
+/// ```
+///
+/// Errors:
+/// - `error.InvalidName`: the name could run as code.
+/// - `error.InvalidItem`: an item has a `:`.
+/// - `error.WriteFailed`: the writer failed.
+pub fn writeList(
+    /// The shell that reads the line.
+    dialect: Dialect,
+    /// Gets the line, with its newline.
+    out: *Io.Writer,
+    /// The name of the variable.
+    name: []const u8,
+    /// The items, in order.
+    items: []const []const u8,
+) ListError!void {
+    try checkName(name);
+    for (items) |item| {
+        if (std.mem.findScalar(u8, item, ':') != null) return error.InvalidItem;
+    }
+
+    if (dialect == .fish) {
+        try out.print("set -gx --path {s}", .{name});
+        for (items) |item| try out.print(" {f}", .{word(dialect, item)});
+        return out.writeByte('\n');
+    }
+
+    // Quoted parts that touch are one word.
+    try out.print("export {s}=", .{name});
+    if (items.len == 0) try out.writeAll("''");
+    for (items, 0..) |item, index| {
+        if (index > 0) try out.writeByte(':');
+        try quote(dialect, out, item);
+    }
+    try out.writeByte('\n');
+}
 
 /// Writes one line that sets an environment variable in the shell of the user:
 /// `export NAME=value`, or `set -gx NAME value` for fish.
@@ -126,11 +244,7 @@ pub fn writeExport(
     /// The value. All bytes except zero are permitted.
     value: []const u8,
 ) ExportError!void {
-    if (name.len == 0 or std.ascii.isDigit(name[0])) return error.InvalidName;
-    for (name) |byte| {
-        if (!expand_module.isNameByte(byte)) return error.InvalidName;
-    }
-
+    try checkName(name);
     switch (dialect) {
         .posix, .bash => try out.print("export {s}=", .{name}),
         .fish => try out.print("set -gx {s} ", .{name}),

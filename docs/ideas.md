@@ -145,6 +145,8 @@
 - [ ] (?) further support for fish interactivity / functionality
 - [ ] posix/bash/fish:
     - [ ] styles
+    - [ ] classify
+- [ ] [baskingspot/stdx/shell](https://github.com/baskingspot/stdx/blob/main/src/shell.zig)
 
 ### `stdx.json`
 
@@ -197,10 +199,6 @@
     - from: `stdx.heap`
     - the result is `stdx.heap.Dict`
     - done: 2027-01-01 10:44 +1100, commits `b9f22ec1` and `599fb3dc`
-- [x] classify
-    - from: `stdx.shell`, "posix/bash/fish"
-    - the result is `stdx.shell.needsQuotes` and `Dialect.fromPath`
-    - done: 2027-01-01 11:07 +1100, commit `44bee137`
 - [x] escapes
     - from: `stdx.shell`
     - the result is `stdx.shell.split`, which reads quotes and escapes
@@ -208,10 +206,6 @@
 - [x] quoting compatibility
     - from: `stdx.shell`
     - a test gives the output of `quote` to the real shells
-    - done: 2027-01-01 11:07 +1100, commit `44bee137`
-- [x] [baskingspot/stdx/shell](https://github.com/baskingspot/stdx/blob/main/src/shell.zig)
-    - from: `stdx.shell`
-    - `quote` from before, and now `expand`
     - done: 2027-01-01 11:07 +1100, commit `44bee137`
 - [x] Percent
     - from: `stdx.math`, "(?) possibly add concrete types for the following"

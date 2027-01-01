@@ -8,6 +8,16 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const fmt = @import("../fmt/fmt.zig");
 const ByteSize = @import("../mem/mem.zig").ByteSize;
+const field_shape = @import("shape.zig");
+const Scalar = field_shape.Scalar;
+const dashed = field_shape.dashed;
+const description = field_shape.description;
+const flagNames = field_shape.flagNames;
+const isList = field_shape.isList;
+const shortName = field_shape.shortName;
+
+pub const writeFishCompletions = @import("completions.zig").writeFish;
+pub const CompletionError = @import("completions.zig").Error;
 
 pub const Options = struct {
     /// The name in the help text. `parse` uses the name of the executable.
@@ -441,24 +451,6 @@ fn hasParse(comptime T: type) bool {
     };
 }
 
-/// A slice of anything but bytes collects one item for each time it occurs.
-fn isList(comptime T: type) bool {
-    return switch (@typeInfo(T)) {
-        .pointer => |info| info.size == .slice and info.child != u8,
-        // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
-        else => false,
-    };
-}
-
-/// The type of one value: `T` in `?T`.
-fn Scalar(comptime T: type) type {
-    return switch (@typeInfo(T)) {
-        .optional => |info| info.child,
-        // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
-        else => T,
-    };
-}
-
 fn isHelp(arg: []const u8) bool {
     return std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h");
 }
@@ -561,47 +553,11 @@ fn areShortNames(comptime T: type, written: []const u8) bool {
     return true;
 }
 
-fn dashed(comptime name: []const u8) []const u8 {
-    comptime {
-        var result = name[0..name.len].*;
-        std.mem.replaceScalar(u8, &result, '_', '-');
-        const final = result;
-
-        return &final;
-    }
-}
-
-/// The names of the fields that are flags.
-fn flagNames(comptime T: type) []const []const u8 {
-    comptime {
-        var names: []const []const u8 = &.{};
-        for (@typeInfo(T).@"struct".field_names) |name| {
-            if (!std.mem.eql(u8, name, "positional")) names = names ++ .{name};
-        }
-
-        return names;
-    }
-}
-
 fn defaultOf(comptime T: type, comptime name: []const u8) ?@FieldType(T, name) {
     const info = @typeInfo(T).@"struct";
     const index = std.meta.fieldIndex(T, name).?;
 
     return info.field_attrs[index].defaultValue(@FieldType(T, name));
-}
-
-fn shortName(comptime T: type, comptime name: []const u8) ?u8 {
-    if (!@hasDecl(T, "short")) return null;
-    if (!@hasField(@TypeOf(T.short), name)) return null;
-
-    return @field(T.short, name);
-}
-
-fn description(comptime T: type, comptime name: []const u8) []const u8 {
-    if (!@hasDecl(T, "help")) return "";
-    if (!@hasField(@TypeOf(T.help), name)) return "";
-
-    return @field(T.help, name);
 }
 
 /// Stops the build for a mistake in the type, such as a name in `help` that is

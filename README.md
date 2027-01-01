@@ -11,7 +11,7 @@ API can change.
 | -------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | `stdx.config`  | The `config.zon` file of your own settings type, and the flags on top of it                              | [config.md](src/config/config.md)      |
 | `stdx.debug`   | Assertions with a message, checked in every build mode                                                   | [debug.md](src/debug/debug.md)         |
-| `stdx.flags`   | Command line flags and commands from a type, with `--help`                                               | [flags.md](src/flags/flags.md)         |
+| `stdx.flags`   | Flags and commands from a type, with `--help` and fish completions                                       | [flags.md](src/flags/flags.md)         |
 | `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.zig](src/fmt/fmt.zig)             |
 | `stdx.heap`    | Arenas, a size class pool, startup-only and counting allocators, and a dictionary of strings             | [heap.md](src/heap/heap.md)            |
 | `stdx.Io`      | A writer with a limit, easy file paths, project search, and terminal styles, input, links and raw mode   | [io.md](src/Io/io.md)                  |

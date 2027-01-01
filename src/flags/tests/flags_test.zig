@@ -259,3 +259,74 @@ fn fuzzParse(_: void, smith: *testing.Smith) !void {
 
     _ = parse(Tool, arena.allocator(), argv.items) catch {};
 }
+
+const Site = union(enum) {
+    serve: struct {
+        port: u16 = 8080,
+        verbose: bool = false,
+        log_level: enum { info, warn } = .info,
+
+        pub const short = .{ .verbose = 'v' };
+        pub const help = .{ .port = "The port to listen on" };
+    },
+    remote: union(enum) { add: struct { url: []const u8 }, list },
+    version,
+
+    pub const help = .{ .serve = "Serve a directory", .version = "Print the user's version" };
+};
+
+/// What fish offers for a command line, or null when there is no fish.
+fn fishComplete(script: []const u8, line: []const u8) !?[]u8 {
+    var buffer: [8192]u8 = undefined;
+    const code = try std.fmt.bufPrint(&buffer, "{s}complete -C '{s}'", .{ script, line });
+    const result = std.process.run(testing.allocator, testing.io, .{
+        .argv = &.{ "fish", "--no-config", "-c", code },
+    }) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        // lint:allow switch_else: every other error fails the test
+        else => return err,
+    };
+    testing.allocator.free(result.stderr);
+    return result.stdout;
+}
+
+fn expectOffers(script: []const u8, line: []const u8, wanted: []const []const u8, unwanted: []const []const u8) !void {
+    const offers = try fishComplete(script, line) orelse return;
+    defer testing.allocator.free(offers);
+
+    for (wanted) |text| {
+        errdefer std.log.err("'{s}' did not offer '{s}':\n{s}", .{ line, text, offers });
+        try testing.expect(std.mem.find(u8, offers, text) != null);
+    }
+    for (unwanted) |text| {
+        errdefer std.log.err("'{s}' offered '{s}':\n{s}", .{ line, text, offers });
+        try testing.expect(std.mem.find(u8, offers, text) == null);
+    }
+}
+
+test "fish reads the completion file" {
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    try flags.writeFishCompletions(Site, &out.writer, .{ .program = "stdx-site" });
+    const script = out.written();
+
+    try expectOffers(script, "stdx-site ", &.{ "serve\tServe a directory", "remote", "version\tPrint the user's version" }, &.{"add"});
+    // A flag with a value ends in `=`, and fish does not offer it without.
+    try expectOffers(script, "stdx-site serve --", &.{ "--port=\tThe port to listen on", "--verbose", "--log-level=", "--help" }, &.{ "--url", "--port\t" });
+    try expectOffers(script, "stdx-site serve --log-level=", &.{ "--log-level=info", "--log-level=warn" }, &.{});
+    try expectOffers(script, "stdx-site remote add --url=build.z", &.{"--url=build.zig"}, &.{});
+    try expectOffers(script, "stdx-site serve ", &.{}, &.{"build.zig"});
+    try expectOffers(script, "stdx-site serve -", &.{"-v"}, &.{"-p\t"});
+    try expectOffers(script, "stdx-site remote ", &.{ "add", "list" }, &.{ "serve", "version" });
+    try expectOffers(script, "stdx-site remote add --", &.{"--url="}, &.{"--port"});
+}
+
+test "fish completions need the = separator" {
+    var buffer: [64]u8 = undefined;
+    var out: std.Io.Writer = .fixed(&buffer);
+
+    try testing.expectError(
+        error.UnsupportedSeparator,
+        flags.writeFishCompletions(Site, &out, .{ .assignment_separator = ':' }),
+    );
+}

@@ -17,7 +17,7 @@ projects.
 | `src/sort/sort.zig`                   | `src/sort.zig` (`nth`, `select`)         | The partition is a function, and the check uses `stdx.debug` |
 | `src/heap/BumpArenaAllocator.zig`     | `src/heap/bump.zig`                      | Chunk sizes at run time, and new names                       |
 | `src/heap/SizeClassPool.zig`          | `src/heap/size_class_pool.zig`           | Own free lists, aligned blocks, `reset`                      |
-| `src/shell/shell.zig`                 | `src/shell.zig` (`quote`)                | No SIMD, and `.posix` quotes a leading `=`                   |
+| `src/shell/shell.zig`                 | `src/shell.zig` (`quote`, `word`)        | No SIMD, and `.posix` quotes a leading `=`                   |
 
 The date algorithms are `civil_from_days` and `days_from_civil` by Howard Hinnant.
 
