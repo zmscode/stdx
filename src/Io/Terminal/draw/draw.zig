@@ -1,9 +1,11 @@
 //! Lines, boxes, progress bars, gradients, sparklines and spinners made of text.
+//! Also lists, tables and scrollbars.
 //!
-//! Each function writes to a target: a `std.Io.Terminal`, from the position of the
-//! cursor, or a `Region` of a `Screen`, from its top left cell. A terminal
-//! without colour, a pipe or a file gets the same characters without the
-//! colour. Each set of characters has an `ascii` form, for an output that cannot
+//! Most functions that write take a target: a `std.Io.Terminal`, from the position
+//! of the cursor, or a `Region` of a `Screen`, from its top left cell.
+//! `writeList`, `writeTable`, `listRows` and `writeScrollbar` take a `Region`
+//! only. A terminal without colour, a pipe or a file gets the same characters
+//! without the colours and styles. Each set of characters has an `ascii` form, for an output that cannot
 //! show Unicode.
 //!
 //! Widths are in cells, the columns of the terminal.
@@ -45,6 +47,10 @@ pub const Error = terminal_module.StyleError;
 
 /// The characters of one kind of line, for rules and boxes. Each one must be one
 /// cell wide. Use a constant such as `.rounded`, or give your own characters.
+///
+/// ```zig
+/// const box: draw.Box = .{ .width = 20, .line = .heavy };
+/// ```
 pub const Line = struct {
     /// A part of a line from left to right.
     horizontal: []const u8,
@@ -157,6 +163,10 @@ pub const Line = struct {
 };
 
 /// Where a title or a line of text goes in its space.
+///
+/// ```zig
+/// const alignment: draw.Alignment = .centre;
+/// ```
 pub const Alignment = enum {
     /// At the start.
     left,
@@ -168,6 +178,10 @@ pub const Alignment = enum {
 
 /// Colours that change in steps that look equal, from one to the next. It mixes
 /// them with `stdx.colour.Rgb.mix`.
+///
+/// ```zig
+/// const grey: draw.Gradient = .{ .stops = &.{ .{ .r = 80, .g = 80, .b = 80 }, .{ .r = 200, .g = 200, .b = 200 } } };
+/// ```
 pub const Gradient = struct {
     /// The colours, from the first cell to the last. The caller keeps the slice.
     stops: []const Rgb,
@@ -179,12 +193,14 @@ pub const Gradient = struct {
     /// const colour = fire.at(5, 11); // half of the way
     /// ```
     ///
-    /// Returns the first stop for cell 0 and the last stop for the last cell.
+    /// Returns the first stop for cell 0 and the last stop for the last cell. With a
+    /// `count` below 2, or with one stop, it returns the first stop.
     /// Asserts that `stops` is not empty.
     pub fn at(
         /// The colours.
         gradient: Gradient,
-        /// The cell. A value past the end gives the last stop.
+        /// The cell. With a `count` of 2 or more, a value past the end gives the last
+        /// stop.
         index: usize,
         /// The number of cells in the row.
         count: usize,
@@ -205,6 +221,10 @@ pub const Gradient = struct {
 };
 
 /// The characters of a progress bar. Each one must be one cell wide.
+///
+/// ```zig
+/// const dots: draw.Fill = .{ .full = "•", .empty = "·" };
+/// ```
 pub const Fill = struct {
     /// A full cell.
     full: []const u8,
@@ -233,8 +253,13 @@ pub const Fill = struct {
 
 /// The frames of an animation that shows that work continues. Each frame is one
 /// cell wide.
+///
+/// ```zig
+/// const clock: draw.Spinner = .{ .frames = &.{ "◐", "◓", "◑", "◒" } };
+/// ```
 pub const Spinner = struct {
-    /// The frames, in order. It is not empty.
+    /// The frames, in order. It is not empty: `frame` stops the program in a safe
+    /// build when it is.
     frames: []const []const u8,
 
     /// Dots of a Braille cell that turn.
@@ -268,9 +293,20 @@ const glyph_module = @import("../screen/glyph.zig");
 const nextGlyph = glyph_module.next;
 pub const textWidth = glyph_module.textWidth;
 
-/// Writes as much of `text` as fits in `width_max` cells, and returns that number
-/// of cells.
-fn writeClipped(canvas: *Canvas, text: []const u8, width_max: usize, style: Style) Error!usize {
+/// Writes as much of `text` as fits in `width_max` cells, in whole characters.
+/// Returns the number of cells that it wrote.
+///
+/// Errors: those of `writeStyled`.
+fn writeClipped(
+    /// Gets the characters.
+    canvas: *Canvas,
+    /// UTF-8 text.
+    text: []const u8,
+    /// The most cells.
+    width_max: usize,
+    /// How the text looks.
+    style: Style,
+) Error!usize {
     var width: usize = 0;
     var end: usize = 0;
     while (end < text.len) {
@@ -289,7 +325,8 @@ fn writeClipped(canvas: *Canvas, text: []const u8, width_max: usize, style: Styl
     return width;
 }
 
-/// Writes `glyph` `count` times, with one style for all of them.
+/// Writes `glyph` `count` times, with one style for all of them. `target` is a
+/// `std.Io.Terminal` or a `Region`.
 ///
 /// ```zig
 /// try stdx.Io.Terminal.draw.writeRepeated(terminal, "═", 20, .{ .dim = true });
@@ -312,18 +349,35 @@ pub fn writeRepeated(
 
 /// The parts of a line with a title in it.
 const Edge = struct {
+    /// The character at the left end, or `""`.
     left: []const u8 = "",
+    /// The character of the line.
     fill: []const u8,
+    /// The character at the right end, or `""`.
     right: []const u8 = "",
+    /// The text in the line, or `""`.
     title: []const u8,
+    /// Where the title goes.
     alignment: Alignment,
+    /// How the line looks.
     style: Style,
+    /// How the title looks.
     title_style: Style,
 };
 
 /// Writes `edge`, `width` cells wide. The title has a space on each side, and one
-/// cell of the line before and after it.
-fn writeEdge(canvas: *Canvas, width: usize, edge: Edge) Error!void {
+/// cell of the line before and after it. It writes nothing when `width` has no
+/// room for the two ends.
+///
+/// Errors: those of `writeStyled`.
+fn writeEdge(
+    /// Gets the line.
+    canvas: *Canvas,
+    /// The number of cells.
+    width: usize,
+    /// The characters, the title and the styles.
+    edge: Edge,
+) Error!void {
     const ends = textWidth(edge.left) + textWidth(edge.right);
     if (width < ends) return;
     const inner = width - ends;
@@ -352,6 +406,10 @@ fn writeEdge(canvas: *Canvas, width: usize, edge: Edge) Error!void {
 }
 
 /// How `writeRule` draws.
+///
+/// ```zig
+/// const options: draw.RuleOptions = .{ .title = "Tests", .alignment = .centre };
+/// ```
 pub const RuleOptions = struct {
     /// The kind of line.
     line: Line = .light,
@@ -366,7 +424,7 @@ pub const RuleOptions = struct {
 };
 
 /// Writes a line from left to right, to separate parts of the output, and then a
-/// new line.
+/// new line. `target` is a `std.Io.Terminal` or a `Region`.
 ///
 /// ```zig
 /// // ── Tests ─────────
@@ -465,7 +523,16 @@ pub const Box = struct {
     }
 
     /// Writes a row on a canvas.
-    fn writeRow(box: Box, canvas: *Canvas, text: []const u8) Error!void {
+    ///
+    /// Errors: those of `writeStyled`.
+    fn writeRow(
+        /// The box.
+        box: Box,
+        /// Gets the row.
+        canvas: *Canvas,
+        /// One line of UTF-8.
+        text: []const u8,
+    ) Error!void {
         if (box.width < 2) return;
         const inner: usize = box.width - 2;
         const padding = @min(box.padding, inner / 2);
@@ -520,7 +587,20 @@ pub const Box = struct {
     }
 
     /// Writes a horizontal line of the box.
-    fn edge(box: Box, canvas: *Canvas, left: []const u8, right: []const u8, title: []const u8) Error!void {
+    ///
+    /// Errors: those of `writeStyled`.
+    fn edge(
+        /// The box.
+        box: Box,
+        /// Gets the line.
+        canvas: *Canvas,
+        /// The character at the left end.
+        left: []const u8,
+        /// The character at the right end.
+        right: []const u8,
+        /// Text in the line, or `""`.
+        title: []const u8,
+    ) Error!void {
         if (box.width < 2) return;
         try writeEdge(canvas, box.width, .{
             .left = left,
@@ -536,6 +616,10 @@ pub const Box = struct {
 };
 
 /// How `writeBox` draws. The fields with the names of `Box` mean the same.
+///
+/// ```zig
+/// const options: draw.BoxOptions = .{ .title = "Result", .width = 30 };
+/// ```
 pub const BoxOptions = struct {
     /// Text in the top line.
     title: []const u8 = "",
@@ -558,12 +642,14 @@ pub const BoxOptions = struct {
     title_style: Style = .{},
     /// How the rows look.
     text_style: Style = .{},
-    /// The cell of the top left corner. `null` starts at the cursor. A terminal
-    /// without escape codes cannot move, so it gets the box at the cursor.
+    /// The cell of the top left corner: of the screen for a terminal, and of the
+    /// region for a region. `null` starts at the cursor. A terminal without escape
+    /// codes cannot move, so it gets the box at the cursor.
     at: ?Position = null,
 };
 
-/// Writes a box around some rows of text.
+/// Writes a box around some rows of text. `target` is a `std.Io.Terminal` or a
+/// `Region`. A `height` below 2 or a width below 2 writes nothing.
 ///
 /// ```zig
 /// // ╭─ Result ───────╮
@@ -590,7 +676,16 @@ pub fn writeBox(
 }
 
 /// Writes a box on a canvas.
-fn writeBoxOn(canvas: *Canvas, rows: []const []const u8, options: BoxOptions) Error!void {
+///
+/// Errors: those of `writeStyled`.
+fn writeBoxOn(
+    /// Gets the box.
+    canvas: *Canvas,
+    /// One entry for each row.
+    rows: []const []const u8,
+    /// How it looks.
+    options: BoxOptions,
+) Error!void {
     const count: usize = if (options.height) |height| height -| 2 else rows.len;
     if (options.height) |height| {
         if (height < 2) return;
@@ -621,8 +716,14 @@ fn writeBoxOn(canvas: *Canvas, rows: []const []const u8, options: BoxOptions) Er
     try box.edge(canvas, box.line.bottom_left, box.line.bottom_right, "");
 }
 
-/// Gives the width of a box that cuts no row and no title.
-fn fitWidth(rows: []const []const u8, options: BoxOptions) u16 {
+/// Gives the width of a box that cuts no row and no title, at most the largest
+/// `u16`.
+fn fitWidth(
+    /// The rows of the box.
+    rows: []const []const u8,
+    /// The title and the padding.
+    options: BoxOptions,
+) u16 {
     var content: usize = 0;
     for (rows) |text| content = @max(content, textWidth(text));
     var width = content + @as(usize, options.padding) * 2 + 2;
@@ -633,6 +734,10 @@ fn fitWidth(rows: []const []const u8, options: BoxOptions) u16 {
 }
 
 /// How `writeProgressBar` draws.
+///
+/// ```zig
+/// const options: draw.ProgressOptions = .{ .width = 30, .fill = .shades, .percent = true };
+/// ```
 pub const ProgressOptions = struct {
     /// The number of cells of the bar, without the percentage. `null` fills a
     /// region, and gives 40 cells on a terminal.
@@ -650,7 +755,7 @@ pub const ProgressOptions = struct {
 };
 
 /// Writes a progress bar, with no new line. To move the bar on a terminal, write
-/// `\r` and then write it again.
+/// `\r` and then write it again. `target` is a `std.Io.Terminal` or a `Region`.
 ///
 /// ```zig
 /// try terminal.writer.writeByte('\r');
@@ -697,7 +802,12 @@ pub fn writeProgressBar(
 }
 
 /// Gives the width of a bar that has no width of its own.
-fn barWidth(canvas: *const Canvas, percent: bool) u16 {
+fn barWidth(
+    /// The target of the bar.
+    canvas: *const Canvas,
+    /// `true` when the percentage needs room.
+    percent: bool,
+) u16 {
     return switch (canvas.*) {
         .terminal => 40,
         // 5 cells for the percentage.
@@ -716,7 +826,18 @@ const Cells = struct {
 };
 
 /// Writes done cells of a progress bar.
-fn writeCells(canvas: *Canvas, glyph: []const u8, cells: Cells, options: ProgressOptions) Error!void {
+///
+/// Errors: those of `writeStyled`.
+fn writeCells(
+    /// Gets the cells.
+    canvas: *Canvas,
+    /// The character of a cell.
+    glyph: []const u8,
+    /// Which cells, and the width of the bar.
+    cells: Cells,
+    /// The styles and the gradient.
+    options: ProgressOptions,
+) Error!void {
     const gradient = options.gradient orelse return canvas.repeat(glyph, cells.count, options.style);
     for (cells.start..cells.start + cells.count) |cell| {
         var style = options.style;
@@ -726,7 +847,11 @@ fn writeCells(canvas: *Canvas, glyph: []const u8, cells: Cells, options: Progres
 }
 
 /// Writes `text` with a colour for each cell, from a gradient. It writes no new
-/// line. A terminal without 24-bit colour can show other colours.
+/// line. `target` is a `std.Io.Terminal` or a `Region`. A terminal without 24-bit
+/// colour can show other colours.
+///
+/// A `gradient` with no stops stops the program in a safe build, unless `text` has
+/// no cells.
 ///
 /// ```zig
 /// const sunset: stdx.Io.Terminal.draw.Gradient = .{ .stops = &.{
@@ -762,7 +887,12 @@ pub fn writeGradient(
     }
 }
 
-/// The characters of a sparkline, from the lowest to the highest.
+/// The characters of a sparkline, from the lowest to the highest. A sparkline is a
+/// chart in one line of text.
+///
+/// ```zig
+/// const levels: draw.Levels = .ascii;
+/// ```
 pub const Levels = enum {
     /// Blocks of 1 to 8 eighths of a cell: `▁▂▃▄▅▆▇█`.
     blocks,
@@ -771,6 +901,10 @@ pub const Levels = enum {
 };
 
 /// How `writeSparkline` draws.
+///
+/// ```zig
+/// const options: draw.SparklineOptions = .{ .max = 100 };
+/// ```
 pub const SparklineOptions = struct {
     /// The characters.
     levels: Levels = .blocks,
@@ -788,6 +922,8 @@ pub const SparklineOptions = struct {
 /// ```
 ///
 /// A value of 0 gets the lowest character. A value above `max` gets the highest.
+/// With a largest value or a `max` of 0, each value gets the lowest character.
+/// `target` is a `std.Io.Terminal` or a `Region`.
 ///
 /// Errors: those of `writeStyled`.
 pub fn writeSparkline(

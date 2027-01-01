@@ -12,6 +12,10 @@ const Style = terminal_module.Style;
 pub const columns_max = 32;
 
 /// The settings of `writeList`.
+///
+/// ```zig
+/// const options: ListOptions = .{ .marker = "> " };
+/// ```
 pub const ListOptions = struct {
     /// The style of each item.
     style: Style = .{},
@@ -22,8 +26,13 @@ pub const ListOptions = struct {
 };
 
 /// The settings of `writeTable`.
+///
+/// ```zig
+/// const options: TableOptions = .{ .widths = &.{ .fill, .{ .fixed = 6 } }, .header = &.{ "file", "lines" } };
+/// ```
 pub const TableOptions = struct {
-    /// One width for each column. At most `columns_max`.
+    /// One width for each column. At most `columns_max`: more stops the program in a
+    /// safe build.
     widths: []const layout.Length,
     /// The names of the columns, above the rows. Empty means no header.
     header: []const []const u8 = &.{},
@@ -38,6 +47,10 @@ pub const TableOptions = struct {
 };
 
 /// One line of a list for the program to fill.
+///
+/// ```zig
+/// while (rows.next()) |row| row.line.print(names[row.index], row.style);
+/// ```
 pub const Row = struct {
     /// The item.
     index: usize,
@@ -49,16 +62,31 @@ pub const Row = struct {
     is_selected: bool,
 };
 
-/// Gives the lines of a list one at a time.
+/// Gives the lines of a list one at a time. `listRows` makes it.
+///
+/// ```zig
+/// var rows = listRows(area, names.len, &state, .{});
+/// while (rows.next()) |row| row.line.print(names[row.index], row.style);
+/// ```
 pub const Rows = struct {
+    /// The region of the whole list.
     area: Region,
+    /// The styles.
     options: ListOptions,
+    /// The selected item.
     selected: usize,
+    /// The item of the next line.
     index: usize,
+    /// The first item in sight.
     start: usize,
+    /// The item after the last one in sight.
     end: usize,
 
-    /// Gives the next line.
+    /// Gives the next line. It fills the line of the selected item with its style.
+    ///
+    /// ```zig
+    /// while (rows.next()) |row| row.line.print(names[row.index], row.style);
+    /// ```
     ///
     /// Returns the line, or `null` after the last one that fits.
     pub fn next(
@@ -86,7 +114,8 @@ pub const Rows = struct {
 /// }
 /// ```
 ///
-/// Returns the lines. The marker of the options is not written.
+/// Returns the lines. It does not write the marker of the options. It changes the
+/// selected item of `state` when that item is past the end.
 pub fn listRows(
     /// Where to write.
     area: Region,
@@ -171,8 +200,16 @@ pub fn writeTable(
     }
 }
 
-/// Gives the width of each column, without the gaps.
-fn columnSizes(total: u16, options: TableOptions, storage: *[columns_max]u16) []u16 {
+/// Gives the width of each column, without the gaps. Asserts that there are at
+/// most `columns_max` columns.
+fn columnSizes(
+    /// The width of the region, in cells.
+    total: u16,
+    /// The widths and the gap.
+    options: TableOptions,
+    /// Gets the widths. The result is a part of it.
+    storage: *[columns_max]u16,
+) []u16 {
     std.debug.assert(options.widths.len <= columns_max);
     const sizes = storage[0..options.widths.len];
     const gaps = @as(u32, options.gap) * @as(u32, @intCast(options.widths.len -| 1));
@@ -181,7 +218,20 @@ fn columnSizes(total: u16, options: TableOptions, storage: *[columns_max]u16) []
     return sizes;
 }
 
-fn writeCells(line: Region, cells: []const []const u8, sizes: []const u16, gap: u16, style: Style) void {
+/// Writes the cells of one row into their columns. It ignores cells after the
+/// last column.
+fn writeCells(
+    /// The line to write into.
+    line: Region,
+    /// The text of each cell.
+    cells: []const []const u8,
+    /// The width of each column.
+    sizes: []const u16,
+    /// The cells between two columns.
+    gap: u16,
+    /// How the text looks.
+    style: Style,
+) void {
     var column: u16 = 0;
     for (cells[0..@min(cells.len, sizes.len)], sizes[0..@min(cells.len, sizes.len)]) |cell, size| {
         line.sub(.{ .column = column }, .{ .rows = 1, .columns = size }).print(cell, style);
