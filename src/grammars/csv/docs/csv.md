@@ -25,7 +25,8 @@ CSV and other delimited text: read and write rows, or a struct for each row.
 - `Writer.writeHeader`: the names of the fields of a struct as the first row.
 - `Writer.writeRecord`: one row from a struct.
 - `Writer.LineEnd`: `\n` or `\r\n` after each row.
-- `Writer.RecordError`: the errors of `writeRecord`.
+- `Writer.RecordError`: the errors of `writeRecord`, such as a float that is not
+  finite.
 
 ## Defaults
 

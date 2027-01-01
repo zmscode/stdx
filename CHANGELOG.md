@@ -29,6 +29,11 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `stdx.grammars.csv.Writer.writeRecord` gives `error.InvalidValue` for an enum
+  value with no name, which stopped the program, and for a float that is not
+  finite, which `records` did not read.
+- `writeRecord` writes each nanosecond of a duration, such as `90s`. It rounded a
+  long duration.
 - `stdx.grammars.csv.Writer.writeRecord` writes no part of a row after
   `error.ValueTooLong`.
 - A chain of `stdx.syntax.ByteSet.join` at `comptime` compiles.

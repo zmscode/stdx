@@ -336,6 +336,39 @@ test "writeRecord writes no part of a row that it refuses" {
     try testing.expectEqualStrings("", out.buffered());
 }
 
+test "writeRecord refuses a value that records does not read" {
+    const Level = enum(u8) { low, high, _ };
+    const Row = struct { level: Level = .low, ratio: f32 = 0 };
+    var buffer: [64]u8 = undefined;
+    var out: Io.Writer = .fixed(&buffer);
+    const writer: csv.Writer = .{ .out = &out };
+
+    for ([_]Row{
+        .{ .level = @fromBackingInt(7) },
+        .{ .ratio = std.math.nan(f32) },
+        .{ .ratio = std.math.inf(f32) },
+    }) |row| {
+        try testing.expectError(error.InvalidValue, writer.writeRecord(row));
+    }
+    try testing.expectEqualStrings("", out.buffered());
+}
+
+test "records reads each duration back, with each nanosecond" {
+    const Row = struct { wait: Io.Duration };
+    var buffer: [128]u8 = undefined;
+    var out: Io.Writer = .fixed(&buffer);
+    const writer: csv.Writer = .{ .out = &out };
+    const waits = [_]i96{ 0, 1, -90_061_000_000_007, 90 * std.time.ns_per_s };
+
+    try writer.writeHeader(Row);
+    for (waits) |wait| try writer.writeRecord(Row{ .wait = .{ .nanoseconds = wait } });
+
+    var fixed: Fixed = .{};
+    var reader = fixed.start(out.buffered(), .{});
+    var rows = try reader.records(Row);
+    for (waits) |wait| try testing.expectEqual(wait, (try rows.next()).?.wait.nanoseconds);
+}
+
 test "records reads an IP address" {
     var fixed: Fixed = .{};
     var reader = fixed.start("bind\n[::1]:80\n", .{});
