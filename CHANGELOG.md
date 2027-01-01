@@ -155,7 +155,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   fills a panel, and a progress bar with no width fills its region.
 - [docs/ideas-feasibility.md](docs/ideas-feasibility.md), the feasibility, good
   points and bad points of each open idea, with most detail for `stdx.math`.
-- [docs/screen-design.md](docs/screen-design.md), a proposed design for a screen
+- A proposed design for a screen
   buffer and regions in `stdx.Io.Terminal`.
 - `stdx.os.run`, which runs a program with input, captured output, a time limit
   and a memory limit, and reports its time and peak memory. macOS and Linux only.
@@ -331,6 +331,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Removed
 
+- `docs/screen-design.md`. Each step of the design exists, and
+  [terminal.md](src/Io/Terminal/terminal.md) describes the result.
 - `stdx.config.Config`, `default_zon` and the top-level `writeDefault`. Declare
   a `log_level` field in your own settings type, and use `stdx.config.File`.
 - `docs/stdx-report.md`. `THIRD_PARTY.md` still records the code that we took.
