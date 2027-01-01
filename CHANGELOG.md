@@ -9,8 +9,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
-- `docs/style.md` says that the overview of a module declares each default
-  value that the module uses.
+- The documentation and writing rules of `docs/style.md` are now in
+  `docs/documentation.md`. A new rule says that the overview of a module declares
+  each default value that the module uses.
 - `stdx.Io.Path.writeFile` replaces a file in one step, so a crash leaves the
   old contents or the new ones. It keeps the permissions and a link.
 - `stdx.json.parse` is faster for small texts: about 1.6 times for 2 million

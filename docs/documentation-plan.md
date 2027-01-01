@@ -4,7 +4,7 @@ Date: 2027-01-01. The counts are from commit `3d730f56`.
 
 ## Goal
 
-Each module of `stdx` obeys the "Documentation" rules of [style.md](style.md).
+Each module of `stdx` obeys the rules of [documentation.md](documentation.md).
 The plan includes all 23 modules. Phases 1 to 4 complete 22 of them. Phase 5
 completes `stdx.Io`, which includes `stdx.Io.Terminal`.
 

@@ -80,7 +80,8 @@ or keep the browser closed:
 toolsx docs --port=8000 --no-open-browser
 ```
 
-The code follows the [style guide](docs/style.md).
+The code follows the [style guide](docs/style.md), and the documentation follows
+the [documentation guide](docs/documentation.md).
 
 ## Licence
 

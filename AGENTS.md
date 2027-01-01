@@ -76,7 +76,8 @@ When you complete an item of `ideas.md`:
 
 ## Code
 
-Obey the [style guide](docs/style.md). Before you commit, run:
+Obey the [style guide](docs/style.md) for code and the
+[documentation guide](docs/documentation.md) for documentation. Before you commit, run:
 
 ```bash
 toolsx check
