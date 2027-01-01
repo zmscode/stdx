@@ -61,6 +61,7 @@ pub const Version = enum(u4) {
     v4 = 4,
     /// The creation time, then random bits.
     v7 = 7,
+    /// Any other number.
     _,
 };
 
@@ -146,7 +147,8 @@ pub fn v7(
 /// std.debug.assert(session.version() == .v4);
 /// ```
 ///
-/// Returns the UUID. The bytes come from `io.random`.
+/// Returns the UUID. The bytes come from `io.random`, which `std` seeds from a
+/// secure source. If that source fails, `std` uses a weaker one.
 pub fn generateV4(
     /// Gets the random bytes from the system.
     io: std.Io,

@@ -1,7 +1,8 @@
 # stdx.uuid
 
-Makes UUIDs (RFC 9562) of version 4 and 7, and reads and writes the text of a UUID
-of any version. The type is `stdx.Uuid`.
+A UUID (RFC 9562) of version 4 or 7, and the text of a UUID of any version.
+
+The type is `stdx.Uuid`.
 
 ## When to use it
 
@@ -11,13 +12,32 @@ of any version. The type is `stdx.Uuid`.
 
 ## What is in it
 
-- `generateV4`: a random ID. Use it when a person must not guess the next one.
-- `generateV7`: an ID that starts with the time. Use it for a database key.
-- `v4` and `v7`: the same, from a time and bytes that you give. Use them in tests.
-- `parse`: reads the text form. `parseLowercase` accepts only one spelling.
-- `toText` and `{f}`: write the text form. `std.json` uses it too.
-- `toInt`, `fromInt`, `order` and `eql`: store and compare.
-- `version`, `unixMs` and `toLayout`: read the parts.
+### Make
+
+- `generateV4`: a random ID, for when a person must not guess the next one.
+- `generateV7`: an ID that starts with the time, for a database key.
+- `v4`: a version 4 ID from bytes that you give, such as in a test.
+- `v7`: a version 7 ID from a time and bytes that you give.
+- `nil`: the ID with all bits zero.
+
+### Text
+
+- `parse`: reads the text form, with digits of either case.
+- `parseLowercase`: accepts only one spelling.
+- `toText`: writes the text form, in either case.
+- `jsonStringify`: lets the JSON writer of std write an ID as a string.
+- `jsonParse`: lets the JSON reader of std read an ID from a string.
+- `ParseError`: why a text was refused.
+
+### Read and compare
+
+- `version`: the version of an ID.
+- `unixMs`: the creation time in a version 7 ID.
+- `toLayout`: the bits as named fields.
+- `toInt`: the ID as a number, to store it.
+- `fromInt`: the ID of a number.
+- `order`: compares two IDs for a sort.
+- `eql`: tells if two IDs are the same.
 
 ## Example
 
