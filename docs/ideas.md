@@ -32,6 +32,20 @@
     - [ ] b: `--verbose=2` sets the count, and each later `-v` adds to it. This helps a script that has the level as a number
     - suggestion: b. It is small, and no command line that works now changes
 
+### `stdx.atomic`
+
+- [ ] (?) explore adding some easier atomics functionality
+    - [ ] is [this](https://github.com/eakova/zigbeam/blob/main/src/prototypes/goldies/tinyufo/atomic_entry.zig) anything?
+- [ ] (?) some atomics ideas ... very roughly:
+    - [ ] `fetchUpdate()` – Generic atomic update using a CAS loop.
+    - [ ] `fetchMax()` / `fetchMin()` – Atomic minimum and maximum.
+    - [ ] `toggle()` – Convenient atomic boolean toggle.
+    - [ ] `waitUntil()` – Wait until an atomic value meets a condition.
+    - [ ] `AtomicBitSet` – Convenient atomic bit manipulation.
+    - [ ] `CachePadded(T)` – Prevent false sharing through cache-line padding.
+    - [ ] `getOrInit()` – Thread-safe lazy initialization helper.
+    - [ ] `swapIf()` – Conditional atomic swap.
+
 ### `stdx.config`
 
 - [ ] add functionality to adjust `config.zon` based on:
@@ -55,6 +69,17 @@
 ### `stdx.math`
 
 - [ ] add some functions that make calculating weight sums, products etc easier
+- [ ] add more statistics functions
+    - [ ] maybe add like a Frequency type or something
+
+### `stdx.Io`
+
+- [ ] add some efficient concurrency and synchronisation functionality
+	- [ ] DX will need to be super easy and clean
+	- [ ] related projects:
+		- [ ] [lalinsky/xsync.zig](https://github.com/lalinsky/xsync.zig)
+		- [ ] [judofyr/spice](https://github.com/judofyr/spice)
+		- [ ] [sackosoft/zig-bbq](https://github.com/sackosoft/zig-bbq)
 
 ### `stdx.Io.Terminal`
 
@@ -82,16 +107,18 @@ The open item is images: [kitty-graphics-plan.md](kitty-graphics-plan.md).
 
 - [ ] (?)(*) `stdx.parsers`
     - [ ] move `stdx.csv` into here
-    - [ ] make a more generic basic file parser
-    - [ ] add support for the following data types:
-        - [ ] csv
-        - [ ] toml
-        - [ ] xml
-        - [ ] markdown
-        - [ ] yaml
-        - [ ] ini
-        - [ ] mermaid
-        - [ ] sql
+- [ ] make a generic parser, tokeniser etc
+- [ ] add support for the following data types:
+    - [ ] csv
+    - [ ] toml
+    - [ ] xml
+    - [ ] markdown
+    - [ ] yaml
+    - [ ] ini
+    - [ ] mermaid
+    - [ ] sql
+
+---
 
 ### bugs found while documenting the modules
 
