@@ -523,7 +523,7 @@ A move and a change are in different commits, so that the review is easy.
 
 ### Phase 5: SVG
 
-- [ ] 18. Add the value types with `parse` and `format`, and `PathData`.
+- [x] 18. Add the value types with `parse` and `format`, and `PathData`.
 - [ ] 19. Add `svg.Document`.
 - [ ] 20. Add `svg.Writer`.
 

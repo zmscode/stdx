@@ -1,0 +1,82 @@
+# stdx.grammars.svg
+
+The values that SVG keeps in its attributes, to read and to write.
+
+## When to use it
+
+- You draw or change the paths, colours and transforms of an SVG file.
+- You have a `d`, `transform`, `viewBox` or `fill` value as text.
+
+To read the elements of the file, use `stdx.grammars.xml`.
+
+## What is in it
+
+### Path data
+
+- `PathData`: the `d` attribute, one command at a time.
+- `Command` and `Step`: a command, and whether its points are relative.
+- `Cubic`, `SmoothCubic`, `Quadratic` and `Arc`: the numbers of the curves.
+- `PathError`: why path data cannot be read on.
+
+### Transforms
+
+- `Transforms`: the `transform` attribute, one function at a time.
+- `parseTransform`: the one `Matrix` of a whole list.
+- `Transform`, `Translate`, `Scale` and `Rotate`: one function.
+- `TransformError`: why a `transform` cannot be read.
+
+### Colours
+
+- `Paint`: the value of `fill` or `stroke`.
+- `parseColour`: a colour in each form of CSS that SVG files use.
+- `PaintError` and `ColourError`: why a text was no paint or no colour.
+
+### Other values
+
+- `ViewBox`, and `Length` with its `Unit`.
+- `Points` of `polyline` and `polygon`, with `PointsError`.
+- `Style` and `Declaration`: the `name: value` pairs of `style`.
+- `Point` and `Rect`: the shapes of `stdx.math.Geometry` with `f32`.
+
+## Defaults
+
+- `ViewBox.x` and `ViewBox.y`: 0.
+- `Length.unit`: `.none`, a unit of the drawing.
+- `Step.is_relative`: `false`.
+- `Length.pixels` takes 96 pixels for an inch.
+
+## Behaviour
+
+- The module does not allocate.
+- Each value is plain text. Decode an attribute with `stdx.grammars.xml.decode`
+  first.
+- A value that has `parse` also has `format`, and reads back what it writes.
+- `PathData` gives each command before an error, as SVG says. A browser draws them.
+- A number that follows a command repeats it. After a move, it is a line.
+- `Style` skips a part with no `:`.
+- `scale(2)` has `y` also. `translate(1)` has a `y` of 0.
+- The functions of a `transform` apply from the right.
+- The numbers are `f32`. A number that `f32` cannot hold is an error.
+- `format` does not check for numbers that are not finite. Do not give it one.
+
+## Design
+
+Each value is a small reader over a slice, so a program pays only for what it
+reads.
+
+`PathData` reads with `stdx.syntax.Cursor` and not with `stdx.syntax.Lexer`. The
+meaning of `011` depends on its place. It can be the two flags of an arc and the
+start of a number.
+
+SVG numbers have forms that `stdx.fmt.parseFloat` refuses, such as `.5` and `+5`.
+Thus this module scans its own numbers.
+
+## Limits
+
+- The module does not draw.
+- `PathData` does not turn relative points into absolute points.
+- `Paint` refuses a second colour after `url(…)`.
+- The colour functions of CSS after `hsl()`, such as `lab()` and `oklch()`, are
+  errors.
+- `PathData` accepts a negative radius of an arc. A program that draws takes its
+  absolute value.

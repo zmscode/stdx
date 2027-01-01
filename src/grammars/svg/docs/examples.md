@@ -1,0 +1,70 @@
+# Examples of stdx.grammars.svg
+
+Each block is a complete program. `zig build test` compiles it.
+
+## Read the commands of a path
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+pub fn main() !void {
+    var path: stdx.grammars.svg.PathData = .init("M10 10h80v80h-80z");
+    while (try path.next()) |step| {
+        std.debug.print("{f}\n", .{step});
+    }
+}
+```
+
+## Move a point by a transform
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+pub fn main() !void {
+    const matrix = try stdx.grammars.svg.parseTransform("translate(10 20) scale(2)");
+    const moved = matrix.apply(.{ 1, 1, 1 });
+
+    std.debug.print("{d} {d}\n", .{ moved[0], moved[1] }); // 12 22
+}
+```
+
+## Read the colours of each shape
+
+A pair of `style` wins over the attribute with the same name.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+const text =
+    \\<svg>
+    \\  <rect fill="red" style="fill: #336699"/>
+    \\  <circle fill="rebeccapurple"/>
+    \\</svg>
+;
+
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    var open: [16][]const u8 = undefined;
+    var reader: stdx.grammars.xml.Reader = .init(text, .{ .open = &open }, .{});
+
+    while (try reader.next()) |event| {
+        const element = switch (event) {
+            .element_start => |element| element,
+            .element_end, .text, .cdata, .comment => continue,
+        };
+        var fill = element.attribute("fill");
+        if (element.attribute("style")) |raw| {
+            const value = try stdx.grammars.xml.decodeAlloc(arena, raw, .attribute);
+            var style: stdx.grammars.svg.Style = .init(value);
+            while (style.next()) |declaration| {
+                if (std.mem.eql(u8, declaration.name, "fill")) fill = declaration.value;
+            }
+        }
+        const paint: stdx.grammars.svg.Paint = try .parse(fill orelse continue);
+        std.debug.print("{s}: {f}\n", .{ element.name, paint });
+    }
+}
+```

@@ -15,6 +15,7 @@ Readers and writers of text formats, each one in its own namespace.
 - `env`: settings from environment variables and `.env` files.
 - `ini`: settings with sections, into a struct and back.
 - `xml`: XML documents, one event at a time.
+- `svg`: the paths, transforms and colours of SVG.
 
 ## Design
 

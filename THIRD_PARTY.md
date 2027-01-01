@@ -144,3 +144,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## CSS colour names
+
+The table in `src/grammars/svg/colour_names.zig` has the 148 names and values of
+the named colours of
+[CSS Color Module Level 4](https://www.w3.org/TR/css-color-4/#named-colors). A
+script took them from the specification on 2027-01-02. The specification is
+copyright of the World Wide Web Consortium, under the W3C software and document
+licence.
