@@ -7,125 +7,190 @@ State: a proposal for review. No code exists yet.
 A full screen program draws a whole frame into memory. Then `stdx` writes only
 the cells that changed. This removes flicker, and it permits panels and popups.
 
-Each `draw` function must work inside a region with no change.
+The speed must match [ratatui](https://ratatui.rs), and the interface must be
+easier.
+
+## What ratatui does
+
+These facts come from the source at commit `6db589a`.
+
+| Part | What ratatui does |
+| --- | --- |
+| Drawing | Widgets write cells into a buffer. They make no escape codes |
+| Frames | It keeps two buffers. It draws one, compares, swaps, and empties the other |
+| Cell | A short string inside the cell, two colours and a set of bit flags |
+| Equal cells | A fast test for a character of one byte |
+| Text | ASCII goes straight into cells. Other text goes through Unicode tables |
+| Width | Box and block characters are 1, with no table |
+| Comparison | One pass, with special rules for wide characters |
+| Output | It tracks the cursor and the style, and writes only what differs |
+| System calls | It collects a whole frame in a buffer before it writes |
+| Layout | A constraint solver with a cache |
+| Widgets | Each one renders into a rectangle. The program keeps their state |
+| Cursor | Hidden, unless the frame sets a position |
+| Resize | `draw` reads the size and resizes the buffers itself |
+
+It has benchmarks. We did not run them, so this document has no numbers.
+
+## The main change to this design
+
+The first proposal made `draw` write escape codes, which a region then read
+again. Ratatui does not do this, and we remove it.
+
+Each `draw` function accepts one of two targets:
+
+- a `std.Io.Terminal`, for a log or a pipe, as today
+- a `Region`, where it writes cells directly
+
+The parameter is `anytype`, with a compile error for other types. The compiler
+makes the choice, so it has no cost at run time. The calls that exist today
+stay the same.
 
 ## Use
 
 ```zig
 const Terminal = stdx.Io.Terminal;
+const draw = Terminal.draw;
 
 var screen: Terminal.Screen = try .init(gpa, size);
 defer screen.deinit(gpa);
 
 // One frame. The program draws all of it each time.
 screen.clear();
-var area = screen.area();
-var left, var right = area.splitColumns(.{ .cells = 30 });
+const header, const body, const footer = screen.area().splitRows(.{
+    .{ .cells = 1 }, .fill, .{ .cells = 1 },
+});
+const files, const detail = body.splitColumns(.{ .{ .percent = 30 }, .fill });
 
-try Terminal.draw.writeBox(left.terminal(), files, .{ .title = "Files" });
-try Terminal.draw.writeProgressBar(right.terminal(), 0.4, .{});
+try draw.writeRule(header, header.columns, .{ .title = "stdx" });
+try draw.writeBox(files, names, .{ .title = "Files", .width = files.columns });
+try draw.writeProgressBar(detail, 0.4, .{});
+footer.print("q quits", .{ .dim = true });
 
-try screen.render(output); // writes the changed cells only
-try output.writer.flush();
+try screen.render(output); // writes the changes, then flushes
 ```
 
 ## Types
 
 ### Screen
 
-It owns two grids of cells: the frame that the program draws, and the frame that
-the terminal shows. It allocates in `init` and `resize` only.
+It owns two grids of cells: the next frame, and the frame that the terminal
+shows. It allocates in `init` and `resize` only.
 
 | Method | What it does |
 | --- | --- |
 | `init(gpa, size)`, `deinit(gpa)` | Makes and frees the grids |
 | `resize(gpa, size)` | Changes the size. The next `render` writes all cells |
 | `area()` | Gives the region of the whole screen |
-| `clear()` | Makes all cells of the next frame empty |
-| `render(terminal)` | Writes the changes |
+| `clear()` | Empties the next frame and hides the cursor |
+| `render(terminal)` | Writes the changes and flushes |
 | `invalidate()` | Makes the next `render` write all cells |
 | `writeText(out)` | Writes the frame as plain lines, for tests and logs |
 
-The field `cursor` is an optional position. `render` shows the cursor there, for
-a text field. With `null`, the cursor stays hidden.
+The field `cursor` is an optional position, for a text field. A frame sets it,
+as in ratatui.
 
 `init` and `resize` return `error.TooLarge` above 262,144 cells.
 
 ### Region
 
-A rectangle of a screen. It holds a position, a size, a cursor and a writer.
+A rectangle of a screen. It is a small value: a pointer to the screen, a
+position and a size. Thus it can be a `const`, and a copy is safe.
 
 | Method | What it does |
 | --- | --- |
-| `terminal()` | Gives a `std.Io.Terminal` that writes into the region |
-| `size()` | Gives the rows and columns |
-| `moveTo(position)` | Moves the cursor of the region |
-| `clear()` | Makes the cells of the region empty |
-| `sub(position, size)` | Gives a part of the region, for a popup |
+| `rows`, `columns` | The size |
+| `print(text, style)` | Writes one line at the top left |
+| `row(index)` | Gives one line of the region |
+| `sub(position, size)` | Gives a part, for a popup |
 | `inset(cells)` | Gives the part inside a margin, such as inside a box |
-| `splitRows(length)`, `splitColumns(length)` | Gives two regions |
+| `splitRows(lengths)`, `splitColumns(lengths)` | Gives one region for each length |
+| `fill(glyph, style)`, `clear()` | Fills or empties all cells |
 
-A length is `.{ .cells = 30 }` or `.{ .percent = 25 }`. It sets the first region.
-The second region gets the rest.
+A `draw` function starts at the top left of its region. To put two things below
+each other, split the region. `.at` of `writeBox` counts from that corner.
 
-A region must be a `var`, because `terminal()` points to the writer inside it. Do
-not move a region while you use that terminal. This corrects the first sketch,
-which used `const`.
+A width of `null` in `ProgressOptions` means the width of the region. On a
+terminal it means 40. This changes the type of that field.
 
-A region is valid for one frame. After `resize`, make the regions again. An old
-region cannot write outside the screen, because each write checks the limits.
+A `Box` that you write one line at a time takes one line of a region for each
+part: `try box.row(area.row(1), "compile")`.
 
-## How a region reads text
+A region is valid for one frame. Each write checks the limits of the screen, so
+an old region cannot write outside it.
 
-The writer of a region reads the bytes and puts characters into cells. It has no
-buffer, so a cell changes at once and no `flush` is necessary.
+### Layout
 
-| Input | Effect |
+A length is one of these:
+
+| Length | Meaning |
 | --- | --- |
-| UTF-8 text | One character in each cell, or two cells for a wide one |
-| `ESC [ ... m` | Sets the style of the next cells |
-| `ESC [ row ; column H` | Moves the cursor, from the corner of the region |
-| `ESC [ K` and `ESC [ J` | Removes cells, inside the region |
-| `\n` and `\r` | Next line, and start of the line |
-| `\t` | Spaces to the next 8th column of the region |
-| Each other code | No effect |
+| `.{ .cells = n }` | Exactly `n` cells |
+| `.{ .percent = n }` | `n` percent of the region |
+| `.{ .min = n }` | At least `n` cells, and a share of the rest |
+| `.fill` | An equal share of the rest |
 
-Thus `writeBox` with `.at` uses positions of the region.
+The number of regions is the number of lengths, and the compiler knows it. One
+pass computes the sizes, with no allocation. When the lengths do not fit, the
+last regions become smaller first.
 
-The rules at the limits are:
+Ratatui uses a constraint solver, which permits `Max` and `Ratio` too. We do not
+copy it. Add a length when a program needs it.
 
-- Text after the right side is lost. There is no automatic wrap.
-- Text below the last row is lost.
+## Cells
+
+A cell is 24 bytes, with no padding:
+
+| Field | Bytes |
+| --- | --- |
+| UTF-8 of one character, with its combining marks | 14 |
+| Length of that text, and the width | 1 |
+| Bold, dim, italic, underline, strikethrough | 1 |
+| Foreground and background colour | 8 |
+
+Two cells are equal when three 64-bit words are equal. Ratatui keeps a longer
+text on the heap. We cut it, so a frame never allocates.
+
+A screen of 200 by 60 cells takes about 580 KB for the two grids.
+
+## Text
+
+- A run of printable ASCII goes straight into cells.
+- Box and block characters are 1 cell wide, with no table.
+- Other text uses the tables of `draw.textWidth`.
+- A control character becomes a space.
+- Text after the right side is lost, and so is text below the last row.
 - A wide character that does not fit becomes a space.
 - A write over one half of a wide character makes the other half a space.
 - A later write replaces an earlier one. Thus a popup is drawn last.
 
-A code or a UTF-8 character can arrive in parts, so the writer keeps its state
-between calls.
-
-## Cells
-
-A cell holds a `Style`, a width and at most 12 bytes of UTF-8. A combining mark
-joins the cell before it. Bytes that do not fit are lost.
-
-By estimate, a cell takes about 28 bytes. A screen of 200 by 60 cells then takes
-about 700 KB for the two grids.
+Ratatui splits text into grapheme clusters with full Unicode tables. `std` does
+not do that, and our tables are short. A joined emoji can get a wrong width.
 
 ## How `render` writes
 
-1. It starts synchronized output (`ESC [ ? 2026 h`). A terminal that does not know
-   this code ignores it. A terminal that does shows the frame in one step.
-2. It compares the two grids, cell by cell.
-3. It moves the cursor only where a run of changed cells starts.
-4. It writes a style code only when the style changes.
-5. After a character that is not ASCII, it moves the cursor again. A width that
-   the terminal measures differently then cannot move the rest of the line.
-6. It sets the cursor, ends synchronized output and keeps the new frame.
+These rules follow the diff and the cell writer of ratatui.
 
-If a write fails, `render` calls `invalidate`. The next `render` then writes all
-cells.
+1. Compare the two grids in one pass.
+2. Skip the second cell of a wide character.
+3. When a narrow character replaces a wide one that had a background or a line,
+   write both cells.
+4. For an emoji with a variation selector, empty the second cell first, and then
+   move the cursor again.
+5. Move the cursor only when the next changed cell does not follow the last one.
+6. Write only the parts of the style that differ from the last cell.
+7. Write numbers of colours without `std.fmt`.
+8. Swap the grids.
 
-`render` needs escape codes for the cursor:
+We add two rules:
+
+- Put the frame between `ESC [ ? 2026 h` and `ESC [ ? 2026 l`. A terminal that
+  knows these codes shows the frame in one step.
+- After a character that is not ASCII, a box or a block, move the cursor again.
+  Our width tables are short, and this stops a wrong width from moving the line.
+
+Give the writer of `output` a buffer of 64 KiB or more. A frame then needs few
+system calls. If a write fails, `render` calls `invalidate`.
 
 | Mode of the terminal | Result |
 | --- | --- |
@@ -133,47 +198,67 @@ cells.
 | `no_color` | Cursor codes and styles, with no colours |
 | `windows_api` (old console) | `error.NotSupported` |
 
-`std` gives `no_color` for `NO_COLOR` and also for a pipe. Thus `render` cannot
-tell them apart. The program must make sure that the output is a terminal.
-`RawMode.enable` does that check for the input.
+`std` gives `no_color` for `NO_COLOR` and also for a pipe. Thus the program must
+make sure that the output is a terminal. With `NO_COLOR`, bold and underline
+stay. The crossterm backend of ratatui also removes colours only.
+
+Links inside a region are not in this step. A cell of ratatui has no link.
+
+## Speed
+
+"As fast as ratatui" is a claim to measure, not to assume. Build these frames in
+both libraries, at 200 by 60 cells, on one computer:
+
+| Frame | What it shows |
+| --- | --- |
+| No change | The cost of draw and compare |
+| One cell changes | The usual case of a spinner |
+| Each cell changes | The largest output |
+| Lists and boxes with text | A usual program |
+
+Record the time for each frame and the bytes that go out. The target is no more
+time and no more bytes than ratatui. Write the results in this document, also
+when we do not meet the target.
 
 ## Files
 
 | File | Holds |
 | --- | --- |
 | `src/Io/Terminal/Screen.zig` | The grids and `render` |
-| `src/Io/Terminal/Region.zig` | Rectangles and splits |
-| `src/Io/Terminal/cell_writer.zig` | The reader of text and codes |
+| `src/Io/Terminal/Region.zig` | Cells, text, rectangles and splits |
+| `src/Io/Terminal/draw.zig` | The two targets |
 | `src/Io/tests/screen_test.zig` | Tests |
+
+When we adapt code of ratatui, such as the diff, record it in
+[THIRD_PARTY.md](../THIRD_PARTY.md).
 
 ## Tests
 
 - Draw with each `draw` function into a region, and compare `writeText`.
+- Draw each one to a terminal and to a region. The characters must be equal.
 - Compare the bytes of `render`: first frame, no change, one cell, and wide
   characters.
-- Fuzz the reader with any bytes, in any parts. It must not stop the program.
-- Compare one write with the same bytes in parts. The cells must be equal.
+- Fuzz `print` and the splits with any bytes and sizes.
 
 ## Rejected
 
 | Other design | Why not |
 | --- | --- |
+| A region reads escape codes | Each frame makes codes and reads them again |
 | A second set of draw functions for cells | Two sets to learn and to keep equal |
-| `draw` takes `anytype` as its target | The pages and errors become less clear |
-| A buffer inside `std.Io.Terminal` | That type belongs to `std` |
+| A constraint solver | Much code, and no program needs it yet |
+| A string on the heap for a long character | A frame then allocates |
 
-The cost of this design: `draw` makes codes, and the region reads them again.
-This is not measured. Measure it with a screen of 200 by 60 before you change
-the design.
+## Order of work
 
-## Not in this step
-
-Terminal session setup, input with a time limit, text wrap, layouts with more
-than two parts, widgets, links inside a screen and images.
+1. `Screen`, `Region` and `render`, with the measurements.
+2. The `Region` target of `draw`, and the splits.
+3. Session setup, which also reads the size before each frame, as ratatui does.
+4. State for lists, tables and text fields.
 
 ## Questions for you
 
-1. With `NO_COLOR`, should bold and underline stay? The proposal keeps them,
-   because `NO_COLOR` is about colour. `writeStyled` removes them today.
-2. Links are lost inside a region in this step. Is that acceptable?
-3. Are `.cells` and `.percent` enough for splits?
+1. `draw` takes `anytype`. The pages then do not show the type of the target.
+   Is that acceptable for one set of calls?
+2. A cell holds at most 14 bytes of one character. Is it acceptable to cut a
+   long joined emoji?
