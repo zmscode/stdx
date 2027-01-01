@@ -55,7 +55,6 @@
 
 ### `stdx.Io`
 
-- [ ] some Io functions to reduce boilerplate when using readers/writers
 - [ ] add some functionality for making async io easier
 
 ### `stdx.Io.Terminal`
@@ -242,6 +241,10 @@
           }
       }
       ```
+- [x] some Io functions to reduce boilerplate when using readers/writers
+    - from: `stdx.Io`
+    - `stdx.Io.print`, the prompts and the file functions of `stdx.Io.Path`
+    - done: 2027-01-01 15:45 +1100, commit `7026772a`
 
 ## rejected
 
