@@ -42,6 +42,29 @@ test "a screen keeps a joined emoji together, and cuts a long one" {
     try testing.expectEqualStrings("👩‍💻1️⃣👨‍👩|\n", out.buffered());
 }
 
+test "a highlight colours both sides of a border, and keeps the corners" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 3, .columns = 12 });
+    defer screen.deinit(testing.allocator);
+    var split: terminal.Splitter = .{ .size = 6 };
+    const left, const right = split.areas(screen.area());
+    try draw.writeBox(left, &.{}, .{ .width = 6, .height = 3, .line = .rounded });
+    try draw.writeBox(right, &.{}, .{ .width = 6, .height = 3, .line = .rounded });
+
+    const cyan: terminal.Style = .{ .foreground = .{ .basic = .cyan } };
+    split.highlight(screen.area(), cyan);
+
+    var buffer: [256]u8 = undefined;
+    var out: std.Io.Writer = .fixed(&buffer);
+    try screen.writeText(&out);
+    try testing.expectEqualStrings("╭────╮╭────╮\n│    ││    │\n╰────╯╰────╯\n", out.buffered());
+    const plain = screen.cells[0].foreground;
+    for (0..3) |row| {
+        const line = screen.cells[row * 12 ..][0..12];
+        try testing.expect(line[5].foreground != plain and line[6].foreground != plain);
+        try testing.expect(line[0].foreground == plain and line[11].foreground == plain);
+    }
+}
+
 test "a splitter moves its border with the mouse" {
     var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 10, .columns = 40 });
     defer screen.deinit(testing.allocator);

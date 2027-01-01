@@ -129,6 +129,43 @@ pub fn handle(
     }
 }
 
+/// Gives the lines on both sides of the border a new style, to show that the mouse
+/// can move it. The characters stay, so the corners of a box keep their shape.
+/// Call it after you draw both parts.
+///
+/// ```zig
+/// if (split.pointer(mouse_position) != null) {
+///     split.highlight(screen.area(), .{ .foreground = .{ .basic = .cyan } });
+/// }
+/// ```
+pub fn highlight(
+    /// The splitter.
+    splitter: Splitter,
+    /// A region of the same screen as the last `areas`.
+    area: Region,
+    /// The new style of the lines.
+    style: terminal_module.Style,
+) void {
+    const bounds = splitter.bounds orelse return;
+    const row: u16 = @intCast(bounds.origin.y);
+    const column: u16 = @intCast(bounds.origin.x);
+    // The last line of the first part, and the first line of the second.
+    const start = splitter.first -| 1;
+    const count: u16 = if (splitter.first == 0) 1 else 2;
+    const whole = area.screen.area();
+    const border = switch (splitter.direction) {
+        .columns => whole.sub(
+            .{ .row = row, .column = column +| start },
+            .{ .rows = @intCast(bounds.size.height), .columns = count },
+        ),
+        .rows => whole.sub(
+            .{ .row = row +| start, .column = column },
+            .{ .rows = count, .columns = @intCast(bounds.size.width) },
+        ),
+    };
+    border.restyleLines(style);
+}
+
 /// Gives the shape of the pointer for this border, for `Screen.pointer`.
 ///
 /// ```zig

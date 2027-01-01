@@ -271,7 +271,7 @@ fn hover(screen: Terminal.Region, state: *const State) void {
     for ([_]Terminal.Splitter{ state.side, state.upper }) |split| {
         if (split.pointer(at)) |shape| {
             screen.screen.pointer = shape;
-            markBorder(screen, split);
+            split.highlight(screen, .{ .foreground = .{ .basic = .cyan } });
             return;
         }
     }
@@ -292,25 +292,6 @@ fn hover(screen: Terminal.Region, state: *const State) void {
         .pad => .crosshair,
     };
     if (part == .list) markFile(state, at);
-}
-
-/// Colours the border that the mouse can move.
-fn markBorder(screen: Terminal.Region, split: Terminal.Splitter) void {
-    const bounds = split.bounds orelse return;
-    const colour: Terminal.Style = .{ .foreground = .{ .basic = .cyan } };
-    const edge: u16 = @intCast(split.first -| 1);
-    const row: u16 = @intCast(bounds.origin.y);
-    const column: u16 = @intCast(bounds.origin.x);
-    switch (split.direction) {
-        .columns => screen.sub(
-            .{ .row = row, .column = column + edge },
-            .{ .rows = @intCast(bounds.size.height), .columns = 1 },
-        ).fill("┃", colour),
-        .rows => screen.sub(
-            .{ .row = row + edge + 1, .column = column },
-            .{ .rows = 1, .columns = @intCast(bounds.size.width) },
-        ).fill("━", colour),
-    }
 }
 
 /// Underlines the file below the pointer.

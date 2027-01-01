@@ -58,6 +58,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `Feature` with `enableFeature`. A `switch` on `Event` must now handle both
   new events.
 - `stdx.Io.Terminal.Splitter`, two parts with a border that the mouse drags.
+  `highlight` colours both sides of it, and `Region.restyleLines` does this for
+  any box lines.
 - Hover effects: `enableMouseMotion`, the `.move` mouse action, the `hover`
   option of `Session`, and `Pointer` shapes with `setPointer` and
   `Screen.pointer`. A `switch` on `Mouse.Action` must now handle `.move`.

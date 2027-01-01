@@ -179,6 +179,31 @@ pub fn fill(
     }
 }
 
+/// Gives a new style to each line-drawing character of the region, such as the
+/// border of a box, and keeps the character. Text does not change, so a title in a
+/// border keeps its style.
+///
+/// ```zig
+/// // The left side of a box, with its corners.
+/// panel.sub(.{}, .{ .rows = panel.rows, .columns = 1 }).restyleLines(.{ .foreground = .{ .basic = .cyan } });
+/// ```
+pub fn restyleLines(
+    /// The region.
+    region: Region,
+    /// The new style.
+    style: Style,
+) void {
+    for (0..region.rows) |index| {
+        const cells = region.row(@intCast(index)).line();
+        for (cells) |*cell| {
+            const bytes = cell.bytes();
+            // U+2500 to U+257F in UTF-8.
+            const is_line = bytes.len == 3 and bytes[0] == 0xe2 and (bytes[1] == 0x94 or bytes[1] == 0x95);
+            if (is_line) cell.* = .init(bytes, 1, style);
+        }
+    }
+}
+
 /// Makes each cell of the region a space with no style.
 ///
 /// ```zig
