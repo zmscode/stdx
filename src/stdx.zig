@@ -40,6 +40,7 @@ test {
     _ = @import("fmt/tests/fmt_test.zig");
     _ = @import("grammars/csv/tests/csv_test.zig");
     _ = @import("grammars/env/tests/env_test.zig");
+    _ = @import("grammars/ini/tests/ini_test.zig");
     _ = @import("heap/tests/bump_arena_test.zig");
     _ = @import("heap/tests/counting_test.zig");
     _ = @import("heap/tests/dict_test.zig");

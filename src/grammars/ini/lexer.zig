@@ -1,0 +1,79 @@
+//! The tokens of an INI text.
+
+const syntax = @import("../../syntax/syntax.zig");
+const ByteSet = syntax.ByteSet;
+
+/// The kinds of token.
+pub const Kind = enum {
+    /// `[`.
+    section_open,
+    /// The text between `[` and `]`.
+    section_name,
+    /// `]`.
+    section_close,
+    /// A key, with the blanks after it.
+    key,
+    /// `=`.
+    equals,
+    /// A value with no quotes, with the blanks after it.
+    value,
+    /// A value in quotes, with the quotes.
+    quoted,
+    /// The end of a line that has no value.
+    line_end,
+};
+
+/// What the lexer reads next.
+pub const Mode = enum {
+    /// The start of a line.
+    line,
+    /// The name of a section.
+    section,
+    /// The `=` after a key.
+    after_key,
+    /// A value.
+    value,
+    /// The rest of a line, which has only blanks.
+    after_value,
+};
+
+/// The bytes that are not in a set.
+fn without(
+    /// The bytes to leave out.
+    comptime bytes: []const u8,
+) ByteSet {
+    @setEvalBranchQuota(10_000);
+    var set: ByteSet = .range(0, 255);
+    for (bytes) |byte| set.table[byte] = false;
+
+    return set;
+}
+
+/// A run of the bytes of one set.
+fn run(
+    /// The bytes.
+    comptime set: ByteSet,
+) syntax.Match {
+    return .{ .run = .{ .first = set, .rest = set } };
+}
+
+/// The blanks inside a line.
+const blanks: ByteSet = .init(" \t\r");
+
+/// The lexer of an INI text.
+pub const Lexer = syntax.Lexer(Kind, Mode, &.{
+    .{ .mode = .line, .match = run(.init(" \t\r\n")), .kind = null },
+    .{ .mode = .line, .match = .{ .run = .{ .first = .init(";#"), .rest = without("\n") } }, .kind = null },
+    .{ .mode = .line, .match = .{ .literal = "[" }, .kind = .section_open, .then = .section },
+    .{ .mode = .line, .match = .{ .run = .{ .first = without(" \t\r\n=[;#"), .rest = without("=\n") } }, .kind = .key, .then = .after_key },
+    .{ .mode = .section, .match = .{ .literal = "]" }, .kind = .section_close, .then = .after_value },
+    .{ .mode = .section, .match = run(without("]\n")), .kind = .section_name },
+    .{ .mode = .after_key, .match = .{ .literal = "=" }, .kind = .equals, .then = .value },
+    .{ .mode = .after_key, .match = .{ .literal = "\n" }, .kind = .line_end, .then = .line },
+    .{ .mode = .value, .match = run(blanks), .kind = null },
+    .{ .mode = .value, .match = .{ .literal = "\n" }, .kind = .line_end, .then = .line },
+    .{ .mode = .value, .match = .{ .delimited = .{ .open = "\"", .close = "\"", .escape = '\\' } }, .kind = .quoted, .then = .after_value },
+    .{ .mode = .value, .match = .{ .run = .{ .first = without(" \t\r\n\""), .rest = without("\n") } }, .kind = .value, .then = .after_value },
+    .{ .mode = .after_value, .match = run(blanks), .kind = null },
+    .{ .mode = .after_value, .match = .{ .literal = "\n" }, .kind = null, .then = .line },
+});
