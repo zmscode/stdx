@@ -86,12 +86,12 @@ pub fn writeHeader(
 }
 
 /// Writes the fields of a struct as one row, in the order of their declaration.
-/// `Reader.records` can read the row. Two values can change: `null` and empty
-/// text are both an empty cell.
+/// `Reader.records` can read the row.
 ///
 /// A field can be text, a `bool`, a number, an enum, a type with `format`,
 /// `std.Io.Duration`, `stdx.mem.ByteSize`, or an optional of these. `null` gives
-/// an empty cell.
+/// an empty cell, and the empty text of an optional gives `""`. In a file of one
+/// column, both read back as `null`.
 ///
 /// `record` is a struct with one field or more.
 ///
@@ -120,8 +120,15 @@ pub fn writeRecord(
     inline for (names, 0..) |name, index| {
         if (index > 0) try writer.out.writeByte(writer.delimiter);
         var buffer: [value_len_max]u8 = undefined;
-        const text = try value_text.format(&buffer, @field(record, name));
-        try writer.writeField(text, names.len == 1 and text.len == 0);
+        const value = @field(record, name);
+        const text = try value_text.format(&buffer, value);
+        // `""` is the empty text of an optional, and nothing is `null`.
+        const is_empty_text = text.len == 0 and switch (@typeInfo(@TypeOf(value))) {
+            .optional => value != null,
+            // lint:allow switch_else: each other type has no `null`.
+            else => false,
+        };
+        try writer.writeField(text, is_empty_text or (names.len == 1 and text.len == 0));
     }
     try writer.endRow();
 }

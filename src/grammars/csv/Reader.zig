@@ -36,6 +36,8 @@ record_len: usize = 0,
 field_count: usize = 0,
 /// Where the current field starts in `record`.
 field_start: usize = 0,
+/// `true` while the current field has quotes.
+is_quoted: bool = false,
 /// The offset before which `readWholeRow` does not look again, because it found
 /// a quote there, or no end of the row.
 whole_row_from: u64 = 0,
@@ -103,6 +105,10 @@ const Field = struct {
 /// The number of bytes that `splitFields` compares at a time.
 const block_len = std.simd.suggestVectorLength(u8) orelse 16;
 
+/// The address of an empty field that is `""` in the file. The byte is not part of
+/// the field.
+const quoted_empty: [1]u8 = .{'"'};
+
 /// The mark that some programs put at the start of a UTF-8 file.
 const byte_order_mark = "\xEF\xBB\xBF";
 
@@ -160,6 +166,7 @@ pub fn next(
     reader.record_len = 0;
     reader.field_count = 0;
     reader.field_start = 0;
+    reader.is_quoted = false;
     reader.line = reader.line_ends + 1;
 
     var field: Field = .{ .end = .delimiter, .is_empty = false };
@@ -178,15 +185,31 @@ pub fn next(
     return null;
 }
 
+/// Tells if an empty field was `""` in the file, and not nothing.
+///
+/// ```zig
+/// const row = (try reader.next()).?;
+/// const name: ?[]const u8 = if (row[0].len > 0 or stdx.grammars.csv.Reader.isEmptyInQuotes(row[0])) row[0] else null;
+/// ```
+///
+/// Returns `true` only for a field that `next` gave.
+pub fn isEmptyInQuotes(
+    /// A field of a row.
+    field: []const u8,
+) bool {
+    return field.len == 0 and field.ptr == @as([*]const u8, &quoted_empty);
+}
+
 /// Reads the first row as the names of the columns, and gives each later row as
 /// a `T`. Each field of `T` takes the column with its name. Other columns are
 /// ignored.
 ///
 /// A field of `T` can be text (`[]const u8`), a `bool`, a whole number, a float,
 /// an enum, a type with `parse`, `std.Io.Duration`, `std.Io.net.IpAddress`,
-/// `stdx.mem.ByteSize`, or an optional of these. An empty cell gives the default
-/// of the field. If the field has no default, an empty cell of an optional gives
-/// `null`. A `[]const u8` field gets the empty text, not its default.
+/// `stdx.mem.ByteSize`, or an optional of these. An empty cell of an optional
+/// gives `null`, but `""` gives the empty text to a `?[]const u8` field. In a file
+/// of one column, `""` also gives `null`. An empty cell of another field gives its
+/// default. A `[]const u8` field gets the empty text, not its default.
 ///
 /// ```zig
 /// var users = try reader.records(struct { name: []const u8, admin: bool = false });
@@ -386,6 +409,7 @@ fn readQuoted(
 ) Error!Field {
     // The place of the quote, for a field with no end.
     const quote: syntax.Place = reader.placeAt(reader.offset - 1);
+    reader.is_quoted = true;
     const stops = [_]u8{ '"', '\n' };
 
     // Each turn takes one byte or more.
@@ -580,7 +604,10 @@ fn endField(
     if (reader.field_count == reader.fields.len) {
         return reader.failRow(error.TooManyFields, "fewer fields");
     }
-    reader.fields[reader.field_count] = reader.record[reader.field_start..reader.record_len];
+    const field = reader.record[reader.field_start..reader.record_len];
+    const is_quoted_empty = reader.is_quoted and field.len == 0;
+    reader.fields[reader.field_count] = if (is_quoted_empty) quoted_empty[0..0] else field;
+    reader.is_quoted = false;
     reader.field_count += 1;
     reader.field_start = reader.record_len;
 }

@@ -106,13 +106,16 @@ pub fn Records(
             inline for (info.field_names, info.field_types, info.field_attrs, 0..) |name, Field, attributes, field| {
                 const text = if (self.columns[field]) |index| row[index] else "";
                 const default: ?Field = attributes.defaultValue(Field);
-                // An empty cell of a text column is a value: the empty text.
-                const absent = self.columns[field] == null or (text.len == 0 and Field != []const u8);
+                // An empty cell is a value of a text field and of an optional.
+                const empty_is_value = Field == []const u8 or @typeInfo(Field) == .optional;
+                const absent = self.columns[field] == null or (text.len == 0 and !empty_is_value);
+                // A file of one column writes `null` as `""`.
+                const is_text = self.width > 1 and Reader.isEmptyInQuotes(text);
 
                 @field(result, name) = if (absent and default != null)
                     default.?
                 else
-                    convert(Field, text) catch {
+                    convert(Field, text, is_text) catch {
                         self.column = name;
                         report(self.reader, "a value of the type of the field", name);
                         return error.InvalidValue;
@@ -136,16 +139,20 @@ fn report(
     if (reader.diagnostic) |diagnostic| diagnostic.* = .init(.{ .line = reader.line }, expected, name);
 }
 
-/// Reads one cell. An empty cell of an optional is `null`.
+/// Reads one cell. An empty cell of an optional is `null`, unless it is the empty
+/// text of a `?[]const u8`.
 fn convert(
     /// The type of the field.
     comptime T: type,
     /// The text of the cell.
     text: []const u8,
+    /// `true` when the cell is `""`, and so is not `null`.
+    is_text: bool,
 ) !T {
     switch (@typeInfo(T)) {
         .optional => |optional| {
-            if (text.len == 0) return null;
+            const takes_empty = optional.child == []const u8 and is_text;
+            if (text.len == 0 and !takes_empty) return null;
             return try fmt.parseValue(optional.child, text);
         },
         // lint:allow switch_else: `parseValue` reads each other type.

@@ -29,6 +29,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `stdx.grammars.csv` reads back `null` and empty text as `writeRecord` wrote
+  them. Empty text of an optional is `""`, and an empty cell of an optional gives
+  `null`, not the default of the field. `Reader.isEmptyInQuotes` is new.
 - `stdx.grammars.csv.Writer.writeRecord` gives `error.InvalidValue` for an enum
   value with no name, which stopped the program, and for a float that is not
   finite, which `records` did not read.

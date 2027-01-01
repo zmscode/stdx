@@ -14,6 +14,7 @@ CSV and other delimited text: read and write rows, or a struct for each row.
 
 - `Reader`: gives one row at a time, as a slice of fields.
 - `Reader.records`: gives each row as your own struct.
+- `Reader.isEmptyInQuotes`: tells `""` from an empty field.
 - `Reader.Options.diagnostic`: the line, the column and the name of an error.
 - `Records`: the type that `Reader.records` returns.
 - `Reader.Buffers` and `Reader.Options`: your memory and the delimiter.
@@ -56,6 +57,9 @@ each setting in the code.
   `Diagnostic.name`.
 - Speed: a row with no quotes that the source holds is read in one step. Give the
   source a buffer that is longer than a usual row.
+- Empty cells: an optional field gets `null`, also when it has a default that is
+  not `null`. `""` gives the empty text to a `?[]const u8` field. Another field
+  gets its default.
 - Input: the reader skips empty lines and a byte order mark at the start. It
   ignores columns that the struct does not have.
 - Output: the writer does not flush. Flush your `std.Io.Writer`. `writeRecord`
@@ -82,8 +86,8 @@ works in both.
 ## Limits
 
 - A `"` in a field with no quotes is an error. Some programs write such files.
-- `writeRecord` writes `null` and empty text the same. `Reader.records` gives
-  `null` or the default for an empty cell, except for a `[]const u8` field.
+- In a file of one column, `null` and the empty text of a `?[]const u8` read back
+  the same, as `null`.
 - The reader does not guess the delimiter or the encoding.
 - Quotes work the same for each delimiter. Strict TSV has no quotes.
 - A spreadsheet can read a field that starts with `=` as a formula. The writer

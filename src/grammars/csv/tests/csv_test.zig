@@ -369,6 +369,55 @@ test "records reads each duration back, with each nanosecond" {
     for (waits) |wait| try testing.expectEqual(wait, (try rows.next()).?.wait.nanoseconds);
 }
 
+test "records reads back null and the empty text" {
+    const Row = struct { note: ?[]const u8 = "none", count: ?u8 = 5, name: []const u8 = "x" };
+    var buffer: [128]u8 = undefined;
+    var out: Io.Writer = .fixed(&buffer);
+    const writer: csv.Writer = .{ .out = &out };
+    try writer.writeHeader(Row);
+    try writer.writeRecord(Row{ .note = null, .count = null, .name = "" });
+    try writer.writeRecord(Row{ .note = "", .count = 0, .name = "a" });
+    try testing.expectEqualStrings("note,count,name\n,,\n\"\",0,a\n", out.buffered());
+
+    var fixed: Fixed = .{};
+    var reader = fixed.start(out.buffered(), .{});
+    var rows = try reader.records(Row);
+    const first = (try rows.next()).?;
+    try testing.expectEqual(null, first.note);
+    try testing.expectEqual(null, first.count);
+    try testing.expectEqualStrings("", first.name);
+    const second = (try rows.next()).?;
+    try testing.expectEqualStrings("", second.note.?);
+    try testing.expectEqual(0, second.count);
+}
+
+test "in a file of one column, null reads back as null" {
+    const Row = struct { note: ?[]const u8 = "none" };
+    var buffer: [64]u8 = undefined;
+    var out: Io.Writer = .fixed(&buffer);
+    const writer: csv.Writer = .{ .out = &out };
+    try writer.writeHeader(Row);
+    try writer.writeRecord(Row{ .note = null });
+
+    var fixed: Fixed = .{};
+    var reader = fixed.start(out.buffered(), .{});
+    var rows = try reader.records(Row);
+    try testing.expectEqual(null, (try rows.next()).?.note);
+}
+
+test "only a field with quotes is empty in quotes" {
+    var fixed: Fixed = .{};
+    var reader = fixed.start("\"\",,a\n,\"\"\n", .{});
+
+    const first = (try reader.next()).?;
+    try testing.expect(csv.Reader.isEmptyInQuotes(first[0]));
+    try testing.expect(!csv.Reader.isEmptyInQuotes(first[1]));
+    const second = (try reader.next()).?;
+    try testing.expect(!csv.Reader.isEmptyInQuotes(second[0]));
+    try testing.expect(csv.Reader.isEmptyInQuotes(second[1]));
+    try testing.expect(!csv.Reader.isEmptyInQuotes(""));
+}
+
 test "records reads an IP address" {
     var fixed: Fixed = .{};
     var reader = fixed.start("bind\n[::1]:80\n", .{});
