@@ -3,6 +3,11 @@
 
 const std = @import("std");
 
+/// The most backwards branches that the compiler can take for one type of flags.
+/// The 1000 of Zig is too few: a struct of 40 flags passes it. It is only a
+/// limit, so a high value costs nothing.
+pub const branch_quota = 1_000_000;
+
 /// A slice of anything but bytes collects one item for each time it occurs.
 ///
 /// ```zig
@@ -45,6 +50,7 @@ pub fn dashed(
     /// The name of a field.
     comptime name: []const u8,
 ) []const u8 {
+    @setEvalBranchQuota(branch_quota);
     comptime {
         var result = name[0..name.len].*;
         std.mem.replaceScalar(u8, &result, '_', '-');
@@ -85,6 +91,7 @@ pub fn flagNames(
     /// The struct of flags.
     comptime T: type,
 ) []const []const u8 {
+    @setEvalBranchQuota(branch_quota);
     comptime {
         var names: []const []const u8 = &.{};
         for (@typeInfo(T).@"struct".field_names) |name| {
@@ -253,6 +260,7 @@ pub fn checkEntries(
     /// The struct of flags, or the union of commands.
     comptime T: type,
 ) void {
+    @setEvalBranchQuota(branch_quota);
     comptime {
         const is_union = @typeInfo(T) == .@"union";
         const decl = if (is_union) "commands" else "flags";
@@ -283,6 +291,7 @@ fn checkEntry(
     /// The type of the entry.
     comptime Given: type,
 ) void {
+    @setEvalBranchQuota(branch_quota);
     comptime {
         const decl = if (@typeInfo(T) == .@"union") "commands" else "flags";
         const is_field = @hasField(T, name);

@@ -38,6 +38,7 @@ test {
     _ = @import("debug/tests/debug_test.zig");
     _ = @import("env/tests/env_test.zig");
     _ = @import("flags/tests/flags_test.zig");
+    _ = @import("flags/tests/flags_large_test.zig");
     _ = @import("fmt/tests/fmt_test.zig");
     _ = @import("heap/tests/bump_arena_test.zig");
     _ = @import("heap/tests/counting_test.zig");

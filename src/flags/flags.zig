@@ -309,6 +309,7 @@ const Parser = struct {
         /// The name that the user typed.
         name: []const u8,
     ) ParseError!T {
+        @setEvalBranchQuota(field_shape.branch_quota);
         comptime field_shape.checkEntries(T);
         if (isHelp(name)) return parser.help(Shown, path);
 
@@ -338,6 +339,7 @@ const Parser = struct {
         /// The commands that led here, each one after a space.
         comptime path: []const u8,
     ) ParseError {
+        @setEvalBranchQuota(field_shape.branch_quota);
         parser.path = path;
         const name = parser.next() orelse return parser.help(T, path);
 
@@ -368,6 +370,7 @@ const Parser = struct {
         /// The name of the command, as the user types it.
         name: []const u8,
     ) ParseError!?T {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const info = @typeInfo(T).@"union";
 
         inline for (info.field_names, info.field_types) |field_name, Payload| {
@@ -457,6 +460,7 @@ const Parser = struct {
         /// The union of commands.
         comptime T: type,
     ) ParseError {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const failure = parser.fail("a command is necessary", .{});
         try parser.hint("use one of: {s}", .{comptime joined(commandNames(T), ", ")});
         try parser.more();
@@ -474,6 +478,7 @@ const Parser = struct {
         /// The name that the user typed.
         name: []const u8,
     ) ParseError {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const failure = parser.fail("unknown command '{s}'", .{name});
         const names = comptime commandNames(T);
         if (closest(name, names)) |near| {
@@ -509,6 +514,7 @@ const Parser = struct {
         /// The commands that led here, each one after a space.
         comptime path: []const u8,
     ) ParseError!T {
+        @setEvalBranchQuota(field_shape.branch_quota);
         comptime check(T);
         const names = comptime flagNames(T);
 
@@ -571,6 +577,7 @@ const Parser = struct {
         /// The texts of each flag, in the order of `flagNames`.
         values: []std.ArrayList([:0]const u8),
     ) ParseError!void {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const separator = std.mem.findScalar(u8, arg, parser.options.assignment_separator);
         const written = arg[0 .. separator orelse arg.len];
 
@@ -606,6 +613,7 @@ const Parser = struct {
         /// The texts of each flag, in the order of `flagNames`.
         values: []std.ArrayList([:0]const u8),
     ) ParseError!bool {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const separator = std.mem.findScalar(u8, arg, parser.options.assignment_separator);
 
         inline for (comptime flagNames(T), 0..) |name, value_index| {
@@ -670,6 +678,7 @@ const Parser = struct {
         /// The texts of each flag, in the order of `flagNames`.
         values: []std.ArrayList([:0]const u8),
     ) ParseError!bool {
+        @setEvalBranchQuota(field_shape.branch_quota);
         if (arg.len < 3 or arg[1] == '-') return false;
         // One letter again and again needs no setting when it counts, as in `-vvv`.
         const is_count = std.mem.allEqual(u8, arg[1..], arg[1]) and isCounter(T, arg[1]);
@@ -733,6 +742,7 @@ const Parser = struct {
         /// The name with its dashes, without the value.
         written: []const u8,
     ) ParseError {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const failure = parser.fail("unknown flag '{s}'", .{written});
         const names = comptime longNames(T);
 
@@ -759,6 +769,7 @@ const Parser = struct {
         /// The argument.
         argument: []const u8,
     ) ParseError {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const failure = parser.fail("unexpected argument '{s}'", .{argument});
 
         for (comptime longNames(T)) |name| {
@@ -787,6 +798,7 @@ const Parser = struct {
         /// The values that the user gave, in order.
         texts: []const [:0]const u8,
     ) ParseError!@FieldType(T, name) {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const Field = @FieldType(T, name);
         const long = "--" ++ comptime dashed(name);
 
@@ -820,6 +832,7 @@ const Parser = struct {
         /// The arguments without a name.
         texts: []const [:0]const u8,
     ) ParseError!T {
+        @setEvalBranchQuota(field_shape.branch_quota);
         var result: T = undefined;
         var used: usize = 0;
         const info = @typeInfo(T).@"struct";
@@ -915,6 +928,7 @@ const Parser = struct {
         /// The error of `parseValue`. Only a type with `parse` shows its name.
         err: anyerror,
     ) Io.Writer.Error!void {
+        @setEvalBranchQuota(field_shape.branch_quota);
         if (T == Io.Duration) return parser.hint("use a duration, such as 30s or 1h30m", .{});
         if (T == ByteSize) return parser.hint("use a size, such as 512B or 64KiB", .{});
         if (T == Io.net.IpAddress) return parser.hint("use an address, such as 127.0.0.1:8080 or [::1]:8080", .{});
@@ -947,6 +961,7 @@ const Parser = struct {
         /// The text that the user gave.
         text: []const u8,
     ) Io.Writer.Error!void {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const names: []const []const u8 = comptime std.meta.fieldNames(T);
         if (closest(text, names)) |near| return parser.hint("did you mean '{s}'?", .{near});
 
@@ -1121,6 +1136,7 @@ fn joined(
     /// The text between two names.
     comptime separator: []const u8,
 ) []const u8 {
+    @setEvalBranchQuota(field_shape.branch_quota);
     comptime {
         var result: []const u8 = names[0];
         for (names[1..]) |name| result = result ++ separator ++ name;
@@ -1134,6 +1150,7 @@ fn commandNames(
     /// The union of commands.
     comptime T: type,
 ) []const []const u8 {
+    @setEvalBranchQuota(field_shape.branch_quota);
     comptime {
         var names: []const []const u8 = &.{};
         for (@typeInfo(T).@"union".field_names) |name| names = names ++ .{dashed(name)};
@@ -1147,6 +1164,7 @@ fn longNames(
     /// The struct of flags.
     comptime T: type,
 ) []const []const u8 {
+    @setEvalBranchQuota(field_shape.branch_quota);
     comptime {
         var names: []const []const u8 = &.{"help"};
         for (flagNames(T)) |name| names = names ++ .{dashed(name)};
@@ -1177,6 +1195,7 @@ fn isCounter(
     /// A short name.
     byte: u8,
 ) bool {
+    @setEvalBranchQuota(field_shape.branch_quota);
     inline for (comptime flagNames(T)) |name| {
         if (shortName(T, name) == byte) return isCount(T, name);
     }
@@ -1191,6 +1210,7 @@ fn isSwitch(
     /// A short name.
     byte: u8,
 ) bool {
+    @setEvalBranchQuota(field_shape.branch_quota);
     inline for (comptime flagNames(T)) |name| {
         if (shortName(T, name) == byte) return isBare(T, name);
     }
@@ -1205,6 +1225,7 @@ fn areShortNames(
     /// The argument that the user typed, without a value.
     written: []const u8,
 ) bool {
+    @setEvalBranchQuota(field_shape.branch_quota);
     if (written.len < 3 or written[1] == '-') return false;
 
     for (written[1..]) |byte| {
@@ -1239,6 +1260,7 @@ fn check(
     /// The struct of flags.
     comptime T: type,
 ) void {
+    @setEvalBranchQuota(field_shape.branch_quota);
     comptime {
         if (@hasField(T, "help")) @compileError("flags: 'help' is reserved");
 
@@ -1260,6 +1282,7 @@ fn checkPositional(
     /// The struct of the `positional` field.
     comptime T: type,
 ) void {
+    @setEvalBranchQuota(field_shape.branch_quota);
     comptime {
         const info = @typeInfo(T).@"struct";
         var optional_seen = false;
@@ -1344,6 +1367,7 @@ fn writeCommands(
     /// Gets the text.
     writer: *Io.Writer,
 ) Io.Writer.Error!void {
+    @setEvalBranchQuota(field_shape.branch_quota);
     try writer.writeAll("\nCommands:\n");
     inline for (@typeInfo(T).@"union".field_names) |name| {
         try writeRow(writer, "  " ++ comptime dashed(name), description(T, name));
@@ -1358,6 +1382,7 @@ fn writeUsage(
     /// Gets the text.
     writer: *Io.Writer,
 ) Io.Writer.Error!void {
+    @setEvalBranchQuota(field_shape.branch_quota);
     try writer.writeAll(" [flags]");
     if (@hasField(T, "positional")) {
         const Positional = @FieldType(T, "positional");
@@ -1383,6 +1408,7 @@ fn writeRows(
     /// The byte between a name and its value.
     separator: u8,
 ) Io.Writer.Error!void {
+    @setEvalBranchQuota(field_shape.branch_quota);
     if (@hasField(T, "positional")) {
         const Positional = @FieldType(T, "positional");
 
@@ -1466,6 +1492,7 @@ fn writeValue(
     /// The default value.
     shown: anytype,
 ) Io.Writer.Error!void {
+    @setEvalBranchQuota(field_shape.branch_quota);
     const T = @TypeOf(shown);
 
     if (T == []const u8 or T == [:0]const u8) return writer.print(" (default: {s})", .{shown});
@@ -1487,6 +1514,7 @@ fn placeholder(
     /// The type of one value.
     comptime T: type,
 ) []const u8 {
+    @setEvalBranchQuota(field_shape.branch_quota);
     comptime {
         if (T == []const u8 or T == [:0]const u8) return "<text>";
         if (T == Io.Duration) return "<duration>";

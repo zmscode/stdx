@@ -125,6 +125,7 @@ const Script = struct {
         /// The commands that led here, each one after a space.
         comptime path: []const u8,
     ) Io.Writer.Error!void {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const is_union = @typeInfo(T) == .@"union";
         // A struct at the top needs no test: its flags are always correct.
         // Flags that come before a command are correct only until its name.
@@ -157,6 +158,7 @@ const Script = struct {
         /// The commands that led here, each one after a space.
         comptime path: []const u8,
     ) Io.Writer.Error!void {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const info = @typeInfo(T).@"union";
         inline for (info.field_names, info.field_types) |field_name, Payload| {
             const name = comptime plain(field_shape.dashed(field_name));
@@ -190,6 +192,7 @@ const Script = struct {
         /// The commands that led here, each one after a space.
         path: []const u8,
     ) Io.Writer.Error!void {
+        @setEvalBranchQuota(field_shape.branch_quota);
         const Field = @FieldType(T, name);
         const Value = field_shape.Scalar(if (field_shape.isList(Field)) @typeInfo(Field).pointer.child else Field);
         const long = "--" ++ comptime plain(field_shape.dashed(name));
@@ -273,6 +276,7 @@ fn isPlain(
     /// A command, flag or enum name.
     comptime name: []const u8,
 ) bool {
+    @setEvalBranchQuota(field_shape.branch_quota);
     comptime {
         for (name) |byte| {
             if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_') return false;
@@ -286,6 +290,7 @@ fn plain(
     /// A command or flag name.
     comptime name: []const u8,
 ) []const u8 {
+    @setEvalBranchQuota(field_shape.branch_quota);
     comptime {
         if (!isPlain(name)) {
             @compileError("flags: a completion name can hold only letters, digits, - and _: " ++ name);

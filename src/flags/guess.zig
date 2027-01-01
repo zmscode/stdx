@@ -60,6 +60,7 @@ pub fn needsConfirm(
     /// The name as a user types it, without dashes.
     name: []const u8,
 ) bool {
+    @setEvalBranchQuota(field_shape.branch_quota);
     inline for (comptime std.meta.fieldNames(T)) |field| {
         if (std.mem.eql(u8, name, comptime field_shape.dashed(field))) {
             return field_shape.entry(T, field).confirm;

@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.bench` reports a byte throughput: `Bench.setIterationBytes` and
+  `Result.bytesPerSecond`. `writeResult` writes `iteration_bytes`.
 - `stdx.flags` reads flags before a command: give a struct a `command` field
   with a union.
 - `help <command>` shows the help text of a command in `stdx.flags`.
@@ -448,6 +450,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `stdx.flags` compiles a type with many flags or commands. Before, about 40
+  flags passed the limit of backwards branches of the compiler.
 - The three seeds of the fuzz test of the input parser did not reach the parser
   as written, because `Smith` read their first four bytes as a length.
 - `stdx.simd.sum` of integers returned a wrong number with no panic for some

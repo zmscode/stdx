@@ -49,6 +49,9 @@ pub const Bench = struct {
     /// One item of `pub const sizes` of the file, or 0 when the file has none.
     size: usize,
 
+    /// The bytes that one iteration processes. `setIterationBytes` sets it.
+    iteration_bytes: u64 = 0,
+
     /// The iterations that `loop` can start before it looks at the clock.
     left: u64 = 0,
     /// The step of the harness.
@@ -114,6 +117,24 @@ pub const Bench = struct {
         }
 
         return b.endSample();
+    }
+
+    /// Tells the harness how many bytes one iteration reads or writes. The
+    /// result then gives a throughput, with `Result.bytesPerSecond`.
+    ///
+    /// This is not the memory that the work allocates, which `gpa` counts.
+    ///
+    /// ```zig
+    /// b.setIterationBytes(input.len);
+    /// while (b.loop()) b.keep(parse(input));
+    /// ```
+    pub fn setIterationBytes(
+        /// The benchmark.
+        b: *Bench,
+        /// The bytes of one iteration. 0 means that there is no throughput.
+        len: u64,
+    ) void {
+        b.iteration_bytes = len;
     }
 
     /// Makes the compiler calculate a value, although nothing uses it. Without
@@ -359,6 +380,34 @@ pub const Result = struct {
     allocations: u64,
     /// The bytes that those allocations and their growth asked for.
     bytes: u64,
+    /// The bytes that one iteration processes, or 0 when the benchmark did not
+    /// call `Bench.setIterationBytes`.
+    iteration_bytes: u64 = 0,
+
+    /// The mean throughput of all samples, in bytes for each second.
+    ///
+    /// ```zig
+    /// if (result.bytesPerSecond()) |rate| std.debug.print("{d:.1} MB/s\n", .{rate / 1e6});
+    /// ```
+    ///
+    /// Returns `null` when `iteration_bytes` is 0, or when the samples took no
+    /// time that the clock can show.
+    pub fn bytesPerSecond(
+        /// The result.
+        result: Result,
+    ) ?f64 {
+        if (result.iteration_bytes == 0) return null;
+
+        var total_ns: u64 = 0;
+        for (result.samples_ns) |sample_ns| total_ns += sample_ns;
+        if (total_ns == 0) return null;
+
+        const iterations = @as(f64, @floatFromInt(result.iterations)) *
+            @as(f64, @floatFromInt(result.samples_ns.len));
+        const processed = iterations * @as(f64, @floatFromInt(result.iteration_bytes));
+
+        return processed * std.time.ns_per_s / @as(f64, @floatFromInt(total_ns));
+    }
 
     /// Frees the samples.
     ///
@@ -429,6 +478,7 @@ pub fn run(
         .samples_ns = try gpa.dupe(u64, samples[0..b.sample_count]),
         .allocations = b.allocation_total,
         .bytes = b.byte_total,
+        .iteration_bytes = b.iteration_bytes,
     };
 }
 
@@ -582,6 +632,7 @@ pub fn writeResult(
         .iterations = result.iterations,
         .allocations = result.allocations,
         .bytes = result.bytes,
+        .iteration_bytes = result.iteration_bytes,
         .samples_ns = result.samples_ns,
     }, .{}, writer);
     try writer.writeByte('\n');

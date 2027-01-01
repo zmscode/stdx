@@ -16,12 +16,13 @@ A harness for benchmarks of functions.
 - `keep`: stops the compiler from removing the work.
 - `gpa`: an allocator that counts the allocations.
 - `size`: the size of the input.
+- `setIterationBytes`: the bytes of one iteration, for a throughput.
 
 ### A tool
 
 - `run`: runs one function and gets its samples.
 - `Options`: the number and the length of the samples.
-- `Result`: the samples and the counts.
+- `Result`: the samples and the counts. `bytesPerSecond` gives the throughput.
 - `cases`: finds each benchmark of a root file.
 - `Case`: one benchmark of that list.
 - `Function`: the type of a benchmark function.
@@ -81,6 +82,10 @@ samples, which also warm the caches.
 the two files and build them with the files of a project. For this reason the
 module has its own small counter, and does not use `stdx.heap.CountingAllocator`.
 
+`bytes` is the memory that the work asked for, and `iteration_bytes` is the data
+that it processed. `writeResult` writes both. The harness cannot know the second
+one, so the benchmark gives it.
+
 The runner has no statistics. A tool that reads the samples can use
 `stdx.math.MeanInterval` and `stdx.math.Comparison` on the time of one iteration,
 which is `samples_ns` divided by `iterations`.
@@ -93,5 +98,6 @@ module. A file cannot be in two modules of one build.
 - A benchmark that takes less than about 1 ns can show the cost of the loop only.
 - `keep` cannot stop the compiler from a calculation with constants only.
 - `bytes` counts the bytes that were asked for, not the memory that was in use.
+- `bytesPerSecond` is a mean of all samples, so one slow sample lowers it.
 - `gpa` does not count allocations that use a different allocator.
 - A panic in one benchmark ends the runner.

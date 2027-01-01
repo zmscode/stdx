@@ -71,6 +71,34 @@ test "a slow first iteration does not set the iterations" {
     try testing.expect(result.iterations > 1);
 }
 
+fn benchProcesses(b: *Bench) void {
+    b.setIterationBytes(1024);
+    while (b.loop()) b.keep(b.size);
+}
+
+test "the bytes of one iteration give a throughput" {
+    const Processes = struct {
+        pub const benchProcessesBytes = benchProcesses;
+    };
+    const found = comptime bench.cases(Processes);
+    var result = try bench.run(testing.allocator, io, found[0].function, quick);
+    defer result.deinit(testing.allocator);
+
+    try testing.expectEqual(1024, result.iteration_bytes);
+    try testing.expectEqual(0, result.bytes);
+    try testing.expect(result.bytesPerSecond().? > 0);
+}
+
+test "the throughput is the bytes of all samples over their time" {
+    var samples = [_]u64{ 1_000, 3_000 };
+    var result: bench.Result = .{ .iterations = 10, .samples_ns = &samples, .allocations = 0, .bytes = 0 };
+    try testing.expectEqual(null, result.bytesPerSecond());
+
+    // 20 iterations of 100 bytes in 4 microseconds.
+    result.iteration_bytes = 100;
+    try testing.expectEqual(500_000_000, result.bytesPerSecond().?);
+}
+
 test "the time limit keeps 2 samples" {
     var result = try bench.run(testing.allocator, io, benchAllocations, .{
         .sample_time_min = .fromMicroseconds(50),
