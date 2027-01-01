@@ -32,11 +32,11 @@ pub const parts_max = 64;
 ///
 /// Returns the type.
 pub fn Hits(
-    /// Usually an enum with one name for each part.
+    /// A type that `==` can compare, usually an enum with one name for each part.
     comptime Id: type,
 ) type {
     return struct {
-        /// The parts, in the order that they were added.
+        /// The names of the parts, in the order that they were added.
         ids: [parts_max]Id = undefined,
         /// Where each part is.
         areas: [parts_max]Region = undefined,
@@ -45,14 +45,15 @@ pub fn Hits(
         /// The part where a button went down. It gets the drag and the release.
         held: ?Id = null,
 
+        /// The type that `Hits` returns.
         const Self = @This();
 
         /// A part, and the place of the pointer in it.
         pub const Hit = struct {
             /// The part.
             id: Id,
-            /// The cell from the corner of the part, or `null` when a drag is
-            /// outside of it.
+            /// The cell from the corner of the part. It is `null` when a drag or a
+            /// release is outside the part, or the part was not added again.
             cell: ?Position,
         };
 
@@ -69,7 +70,8 @@ pub fn Hits(
         }
 
         /// Adds a part. A later part is on top of an earlier one, so add a popup
-        /// last. After `parts_max` parts, it adds no more.
+        /// last. Add each name only once in a frame. When there are `parts_max`
+        /// parts, it does nothing.
         ///
         /// ```zig
         /// hits.add(.files, list_area);
@@ -112,13 +114,15 @@ pub fn Hits(
         }
 
         /// Gives the part that a mouse event is for. A drag and a release go to the
-        /// part where the button went down, also when the pointer left it.
+        /// part where the button went down, also when the pointer left it. A move
+        /// with no button down and a wheel step go to the part under the pointer.
         ///
         /// ```zig
         /// const hit = hits.route(mouse) orelse return;
         /// ```
         ///
-        /// Returns the part, or `null` when the event is for no part.
+        /// Returns the part, or `null` when the event is for no part. A drag or a
+        /// release with no press in a part is for no part.
         pub fn route(
             /// The parts.
             hits: *Self,
@@ -146,7 +150,17 @@ pub fn Hits(
             }
         }
 
-        fn cellIn(hits: *const Self, id: Id, position: Position) ?Position {
+        /// Finds a cell of the screen in the first part with a name. Returns the
+        /// cell from its corner, or `null` when the cell is outside it or no part
+        /// has the name.
+        fn cellIn(
+            /// The parts.
+            hits: *const Self,
+            /// The name of the part.
+            id: Id,
+            /// A cell of the screen.
+            position: Position,
+        ) ?Position {
             for (hits.ids[0..hits.len], hits.areas[0..hits.len]) |other, area| {
                 if (other == id) return area.locate(position);
             }

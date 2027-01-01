@@ -15,9 +15,15 @@ const Region = @import("../screen/Region.zig");
 const Pointer = @import("../escape/pointer.zig").Pointer;
 
 const Position = terminal_module.Position;
+/// The type of this file.
 const Splitter = @This();
 
 /// How the two parts lie.
+///
+/// ```zig
+/// // A log below the main part.
+/// var split: stdx.Io.Terminal.Splitter = .{ .direction = .rows, .percent = 70 };
+/// ```
 pub const Direction = enum {
     /// Side by side. The border moves to the left and right.
     columns,
@@ -28,21 +34,26 @@ pub const Direction = enum {
 /// How the two parts lie.
 direction: Direction = .columns,
 /// The cells of the first part, after the user moves the border. `null` uses
-/// `percent`. The program can set it, and save it for the next run.
+/// `percent`. The program can set it, and save it for the next run. `areas`
+/// applies `min` and `rest_min` to it.
 size: ?u16 = null,
-/// The part of the whole that the first part gets until then.
+/// The percentage of the whole that the first part gets while `size` is `null`.
+/// A value above 100 is the same as 100.
 percent: u8 = 50,
 /// The fewest cells of the first part.
 min: u16 = 3,
-/// The fewest cells of the second part. The first part wins when both do not fit.
+/// The fewest cells of the second part. When both minimums do not fit, the first
+/// part gets `min` cells, or all of the area when it is smaller.
 rest_min: u16 = 3,
 /// `true` while the user drags the border.
 dragging: bool = false,
-/// Where the last `areas` was, and the cells of its first part.
+/// Where the last `areas` was, in cells of the screen.
 bounds: ?Region.Rect = null,
+/// The cells of the first part at the last `areas`.
 first: u16 = 0,
 
-/// Divides `area` into the two parts. Call it in each frame.
+/// Divides `area` into the two parts. Call it in each frame. `over`, `handle`,
+/// `highlight` and `pointer` use the result of the last call.
 ///
 /// ```zig
 /// const top, const bottom = split.areas(main);
@@ -91,8 +102,8 @@ pub fn over(
     return cells == splitter.first or cells + 1 == splitter.first;
 }
 
-/// Moves the border with the mouse. A press on the border starts a drag, and a
-/// release ends it.
+/// Moves the border with the mouse. A press of the left button on the border
+/// starts a drag, and a release ends it. A move with no button down also ends it.
 ///
 /// ```zig
 /// if (split.handle(mouse)) return;
@@ -130,8 +141,9 @@ pub fn handle(
 }
 
 /// Gives the lines on both sides of the border a new style, to show that the mouse
-/// can move it. The characters stay, so the corners of a box keep their shape.
-/// Call it after you draw both parts.
+/// can move it. It changes only box drawing characters, from U+2500 to U+257F.
+/// The characters stay, so the corners of a box keep their shape. Call it after
+/// you draw both parts.
 ///
 /// ```zig
 /// if (split.pointer(mouse_position) != null) {
@@ -188,7 +200,13 @@ pub fn pointer(
 }
 
 /// Gives the cells from the start of the bounds to `position`, along the split.
-fn offset(splitter: Splitter, position: Position) i32 {
+/// The result is negative before the bounds, and 0 before the first `areas`.
+fn offset(
+    /// The splitter.
+    splitter: Splitter,
+    /// A cell of the screen.
+    position: Position,
+) i32 {
     const bounds = splitter.bounds orelse return 0;
 
     return switch (splitter.direction) {

@@ -17,24 +17,31 @@ const input_parser = @import("../input/input_parser.zig");
 const terminal_module = @import("../terminal.zig");
 const Region = @import("../screen/Region.zig");
 
+/// The type of this file.
 const TextField = @This();
 
-/// Holds the text. A character that does not fit is not added.
+/// Holds the text, as UTF-8. The program owns it.
 buffer: []u8,
 /// The number of bytes of the text.
 len: usize = 0,
-/// The byte before which the next character goes.
+/// The index of the byte before which the next character goes, from 0 to `len`.
 cursor: usize = 0,
-/// The first byte that the view shows. `draw` moves it.
+/// The index of the first byte that the view shows. `draw` moves it.
 offset: usize = 0,
 
 /// The settings of `draw`.
+///
+/// ```zig
+/// // A field that does not have the focus.
+/// field.draw(area.row(0), .{ .placeholder = "filter", .focused = false });
+/// ```
 pub const DrawOptions = struct {
     /// The style of the text.
     style: terminal_module.Style = .{},
-    /// Shows while the field is empty.
+    /// Shows, dim, while the field is empty.
     placeholder: []const u8 = "",
-    /// Shows the cursor of the terminal. Only one field of a frame can have it.
+    /// Shows the cursor of the terminal in the field. A screen has one cursor, so
+    /// the last `draw` with `true` gets it.
     focused: bool = true,
 };
 
@@ -58,7 +65,7 @@ pub fn init(
 /// const name = field.text();
 /// ```
 ///
-/// Returns the text. It is valid until the next change.
+/// Returns the text, which is part of `buffer`. It is valid until the next change.
 pub fn text(
     /// The field.
     field: *const TextField,
@@ -81,8 +88,8 @@ pub fn clear(
 }
 
 /// Adds text at the cursor, such as pasted text. It leaves out control characters,
-/// such as line ends, and bytes that are not UTF-8. It adds whole characters only,
-/// as many as fit.
+/// such as tabs and line ends, and bytes that are not UTF-8. It adds whole code
+/// points only, and stops at the first one that does not fit in `buffer`.
 ///
 /// ```zig
 /// field.insert("hello");
@@ -90,7 +97,7 @@ pub fn clear(
 pub fn insert(
     /// The field.
     field: *TextField,
-    /// The text to add.
+    /// The text to add, as UTF-8. It must not be part of `buffer`.
     added: []const u8,
 ) void {
     var index: usize = 0;
@@ -121,14 +128,18 @@ pub fn insert(
 }
 
 /// Edits the text for a key: characters, Backspace, Delete, Left, Right, Home,
-/// End, and Ctrl with A, E, U or K.
+/// End, and Ctrl with A, E, U or K. Ctrl-A and Ctrl-E move to the start and the
+/// end. Ctrl-U and Ctrl-K remove the text before and after the cursor. A move or
+/// a removal takes a character with its combining marks.
 ///
 /// ```zig
 /// if (!field.handle(key) and key.is(.enter)) submit(field.text());
 /// ```
 ///
-/// Returns `true` when the key is one of these. Enter, Tab and Escape are the
-/// choice of the program.
+/// Returns `true` when the key is one of these, also when the text does not
+/// change, such as for a full buffer. Enter, Tab and Escape are the choice of the
+/// program. It returns `false` for a character with Alt or Super, for Ctrl with
+/// another character, and for another key with a modifier.
 pub fn handle(
     /// The field.
     field: *TextField,
@@ -160,8 +171,14 @@ pub fn handle(
     return true;
 }
 
-/// Edits the text for a character with Ctrl.
-fn control(field: *TextField, point: u21) bool {
+/// Edits the text for a character with Ctrl. Returns `true` when the character
+/// is `a`, `e`, `u` or `k`.
+fn control(
+    /// The field.
+    field: *TextField,
+    /// The character of the key.
+    point: u21,
+) bool {
     switch (point) {
         'a' => field.cursor = 0,
         'e' => field.cursor = field.len,
@@ -175,6 +192,8 @@ fn control(field: *TextField, point: u21) bool {
 }
 
 /// Writes the part of the text that holds the cursor into the first line of `area`.
+/// It does not clear the cells after the text. When `area` is empty, it writes
+/// nothing.
 ///
 /// ```zig
 /// field.draw(area.row(0), .{ .placeholder = "filter", .focused = true });
@@ -212,8 +231,16 @@ pub fn draw(
     };
 }
 
-/// Removes the bytes from `start` to `end`.
-fn remove(field: *TextField, start: usize, end: usize) void {
+/// Removes the bytes from `start` to the byte before `end`, and puts the cursor
+/// at `start`.
+fn remove(
+    /// The field.
+    field: *TextField,
+    /// The index of the first byte to remove.
+    start: usize,
+    /// The index of the byte after the last one to remove, at most `len`.
+    end: usize,
+) void {
     const rest = field.buffer[end..field.len];
     @memmove(field.buffer[start..][0..rest.len], rest);
     field.len -= end - start;
@@ -221,7 +248,13 @@ fn remove(field: *TextField, start: usize, end: usize) void {
 }
 
 /// Gives the start of the character before `index`, with its combining marks.
-fn before(field: *const TextField, index: usize) usize {
+/// Returns 0 when `index` is 0.
+fn before(
+    /// The field.
+    field: *const TextField,
+    /// The index of a byte, at most `len`.
+    index: usize,
+) usize {
     var start: usize = 0;
     // Each turn moves at least one byte.
     for (0..index) |_| {
@@ -233,8 +266,14 @@ fn before(field: *const TextField, index: usize) usize {
     return start;
 }
 
-/// Gives the end of the character at `index`, with its combining marks.
-fn after(field: *const TextField, index: usize) usize {
+/// Gives the end of the character at `index`, with its combining marks. Returns
+/// `len` when `index` is at the end.
+fn after(
+    /// The field.
+    field: *const TextField,
+    /// The index of the first byte of a character.
+    index: usize,
+) usize {
     if (index >= field.len) return field.len;
     const rest = field.text();
     var end = index + glyph_module.next(rest[index..]).len;
@@ -248,6 +287,10 @@ fn after(field: *const TextField, index: usize) usize {
     return end;
 }
 
-fn width(bytes: []const u8) usize {
+/// Gives the number of cells of a text.
+fn width(
+    /// UTF-8 text.
+    bytes: []const u8,
+) usize {
     return glyph_module.textWidth(bytes);
 }

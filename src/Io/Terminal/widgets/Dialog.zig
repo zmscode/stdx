@@ -21,13 +21,14 @@ const draw_module = @import("../draw/draw.zig");
 const Region = @import("../screen/Region.zig");
 const Lines = @import("../screen/wrap.zig").Lines;
 
+/// The type of this file.
 const Dialog = @This();
 const Style = terminal_module.Style;
 
 /// The most buttons.
 pub const buttons_max = 8;
 
-/// The button that Enter chooses.
+/// The index of the button that Enter chooses, from 0.
 selected: usize = 0,
 /// Where the last `draw` wrote each button.
 places: [buttons_max]?Region.Rect = @splat(null),
@@ -35,6 +36,11 @@ places: [buttons_max]?Region.Rect = @splat(null),
 count: usize = 0,
 
 /// The settings of `draw`.
+///
+/// ```zig
+/// // A question with two buttons and a title.
+/// try dialog.draw(screen.area(), .{ .title = "Save", .message = "Save the file?", .buttons = &.{ "Save", "Discard" } });
+/// ```
 pub const DrawOptions = struct {
     /// Goes in the top line of the box.
     title: []const u8 = "",
@@ -42,7 +48,7 @@ pub const DrawOptions = struct {
     message: []const u8,
     /// The text of each button, at most `buttons_max`.
     buttons: []const []const u8 = &.{"OK"},
-    /// The most columns of the box.
+    /// The most columns of the box. The box is not wider than the area.
     width: u16 = 48,
     /// The style of the border.
     style: Style = .{},
@@ -55,18 +61,32 @@ pub const DrawOptions = struct {
 };
 
 /// What an event did to the dialog.
+///
+/// ```zig
+/// // Close the dialog when the user chose a button or pressed Escape.
+/// switch (result) {
+///     .chosen, .cancelled => dialog = null,
+///     .used, .ignored => {},
+/// }
+/// ```
 pub const Result = union(enum) {
     /// The event is not for a dialog, such as a new window size.
     ignored,
     /// The dialog took the event. It stays open.
     used,
-    /// The user chose this button.
+    /// The user chose the button with this index.
     chosen: usize,
     /// The user pressed Escape.
     cancelled,
 };
 
 /// Writes the box in the middle of `area`. Call it after the rest of the frame.
+/// It keeps the places of the buttons for the clicks that `handle` gets.
+///
+/// `options.buttons` has at most `buttons_max` items. More is an assertion
+/// failure. When `area` has too few lines, the content of the box is cut at the
+/// bottom, and the buttons can be out of sight. Enter still chooses the selected
+/// button.
 ///
 /// ```zig
 /// try dialog.draw(screen.area(), .{ .message = "Delete the file?", .buttons = &.{ "Delete", "Keep" } });
@@ -106,8 +126,16 @@ pub fn draw(
     dialog.drawButtons(inside.row(rows +| 2), options);
 }
 
-/// Writes the buttons at the right side of a line.
-fn drawButtons(dialog: *Dialog, line: Region, options: DrawOptions) void {
+/// Writes the buttons at the right side of a line, and keeps their places. Buttons
+/// that do not fit are cut.
+fn drawButtons(
+    /// The dialog. It gets the new `places`.
+    dialog: *Dialog,
+    /// The line of the box for the buttons.
+    line: Region,
+    /// The labels and the styles.
+    options: DrawOptions,
+) void {
     var total: usize = 0;
     for (options.buttons) |label| total += glyph_module.textWidth(label) + 3;
     var column: u16 = @intCast(line.columns -| (total -| 1));
@@ -123,14 +151,20 @@ fn drawButtons(dialog: *Dialog, line: Region, options: DrawOptions) void {
     }
 }
 
-/// Moves between the buttons with Left, Right and Tab, chooses with Enter or a
-/// click, and cancels with Escape.
+/// Moves between the buttons with Left, Right, Tab and Shift-Tab, chooses with
+/// Enter or a click on a button, and cancels with Escape. All buttons of the
+/// mouse click. It uses only the Shift modifier, for Shift-Tab.
+///
+/// It uses the places and the number of the buttons from the last `draw`. Before
+/// the first `draw`, Enter chooses `selected` and a click chooses nothing.
 ///
 /// ```zig
 /// const result = dialog.handle(event);
 /// ```
 ///
-/// Returns what happened. Close the dialog on `.chosen` and `.cancelled`.
+/// Returns what happened. Close the dialog on `.chosen` and `.cancelled`. It
+/// returns `.used` for all other keys, mouse events and pasted text, and
+/// `.ignored` for the other events.
 pub fn handle(
     /// The dialog.
     dialog: *Dialog,
@@ -145,7 +179,13 @@ pub fn handle(
     };
 }
 
-fn handleKey(dialog: *Dialog, key: input_parser.Key) Result {
+/// Does the part of `handle` for a key. Returns what happened.
+fn handleKey(
+    /// The dialog.
+    dialog: *Dialog,
+    /// The key that the user pressed.
+    key: input_parser.Key,
+) Result {
     const count = @max(dialog.count, 1);
     switch (key.code) {
         .escape => return .cancelled,
@@ -160,7 +200,14 @@ fn handleKey(dialog: *Dialog, key: input_parser.Key) Result {
     return .used;
 }
 
-fn handleMouse(dialog: *Dialog, mouse: input_parser.Mouse) Result {
+/// Does the part of `handle` for the mouse. Returns `.chosen` for a press on a
+/// button, and `.used` for all other events.
+fn handleMouse(
+    /// The dialog.
+    dialog: *Dialog,
+    /// The mouse event.
+    mouse: input_parser.Mouse,
+) Result {
     if (mouse.action != .press) return .used;
     const point: Region.Point = .{ .x = mouse.position.column, .y = mouse.position.row };
     for (dialog.places[0..dialog.count], 0..) |place, index| {

@@ -18,20 +18,23 @@ const Lines = @import("../screen/wrap.zig").Lines;
 const StyledText = @import("../screen/StyledText.zig");
 const drawText = @import("../screen/line.zig").drawText;
 
+/// The type of this file.
 const TextView = @This();
 const Style = terminal_module.Style;
 
-/// The first line of the view. A line is a line of the screen, after the wrap.
+/// The index of the first line of the view, from 0. A line is a line of the
+/// screen, after the wrap.
 offset: usize = 0,
-/// Keeps the view at the end, for a log that grows. A move up stops it, and End
-/// starts it again.
+/// Keeps the view at the end, for a log that grows. A move up, `show` or a drag
+/// of the bar stops it, and End starts it again.
 follow: bool = false,
 /// The lines of the last `draw`.
 total: usize = 0,
 /// The rows of the last `draw`.
 page: usize = 1,
-/// Where the last `draw` was, and where its bar was.
+/// Where the last `draw` was, in cells of the screen.
 bounds: ?Region.Rect = null,
+/// Where the bar of the last `draw` was, or `null` when it had no bar.
 bar: ?Region.Rect = null,
 /// `true` while the user drags the bar.
 dragging: bool = false,
@@ -45,8 +48,9 @@ column: usize = 0,
 wanted: ?usize = null,
 /// `false` when the last `draw` did not wrap.
 is_wrapped: bool = true,
-/// The cells of the longest line, and of the view, when it does not wrap.
+/// The cells of the longest line, when the view does not wrap. 0 when it wraps.
 longest: usize = 0,
+/// The columns for the text at the last `draw`, without the numbers and the bar.
 width: usize = 0,
 /// The text and the widths that `starts` is for.
 key: ?Key = null,
@@ -55,29 +59,44 @@ key: ?Key = null,
 starts: [starts_max]usize = undefined,
 /// The number of the line of the text at each start, from 0.
 numbers: [starts_max]usize = undefined,
+/// The number of items in `starts` and `numbers`.
 starts_len: usize = 0,
+/// The lines of the screen between two kept starts.
 stride: usize = 1,
 
+/// The most starts that a view keeps.
 const starts_max = 128;
 /// The cells of one press of Left or Right.
 const columns_step = 8;
 
+/// What decides where the lines of the screen start.
 const Key = struct { hash: u64, len: usize, width: usize, tab_width: u8 };
 
 /// A line of the text that stands out.
+///
+/// ```zig
+/// // Mark line 12, and move the view to it.
+/// view.show(12);
+/// view.draw(area, source, .{ .mark = .{ .line = 12, .style = .{ .background = .{ .basic = .yellow } } } });
+/// ```
 pub const Mark = struct {
     /// The number of the line, from 1.
     line: usize,
-    /// Goes over the styles of the line.
+    /// Goes over the styles of the line. It fills the whole width of the text.
     style: Style,
 };
 
 /// The settings of `draw`.
+///
+/// ```zig
+/// // Source code: line numbers, and no wrap.
+/// view.draw(area, source, .{ .wrap = false, .line_numbers = .{ .dim = true }, .tab_width = 8 });
+/// ```
 pub const DrawOptions = struct {
     /// The style of the text.
     style: Style = .{},
-    /// Styles for parts of the text, in the order of the text, such as those of a
-    /// `StyledText`.
+    /// Styles for parts of the text, in the order of the text and with no overlap,
+    /// such as those of a `StyledText`.
     spans: []const StyledText.Span = &.{},
     /// Cuts long lines at words. With `false`, Left and Right move the view
     /// sideways, as for source code.
@@ -88,18 +107,22 @@ pub const DrawOptions = struct {
     mark: ?Mark = null,
     /// The cells between two tab stops. 0 shows a tab as one space.
     tab_width: u8 = 4,
-    /// Shows a bar at the right side when the text does not fit.
+    /// Shows a bar at the right side when the text has more lines than the view.
+    /// `null` shows no bar.
     scrollbar: ?scrollbar.ScrollbarOptions = .{},
 };
 
 /// Writes the part of `text` that the view shows. It wraps all of the text only
-/// when the text or the width changed, so a scroll stays fast for a long text.
+/// when the text, the width or the tab width changed, so a scroll stays fast for
+/// a long text. Each call still reads all of the text, to find a change. The view
+/// does not keep `text`.
 ///
 /// ```zig
 /// view.draw(area, file_text, .{ .style = .{ .dim = true } });
 /// ```
 pub fn draw(
-    /// The view. It keeps the offset inside the text.
+    /// The view. It gets the sizes for `handle`, and keeps the offset inside the
+    /// text.
     view: *TextView,
     /// Where to write.
     area: Region,
@@ -133,7 +156,8 @@ pub fn draw(
 }
 
 /// Moves the view to a line of the text at the next `draw`, with some lines
-/// above it in sight.
+/// above it in sight. It stops `follow`, and moves a view that does not wrap to
+/// the left edge. A line after the end is the same as the last line.
 ///
 /// ```zig
 /// view.show(finding.line);
@@ -141,15 +165,23 @@ pub fn draw(
 pub fn show(
     /// The view.
     view: *TextView,
-    /// The number of the line, from 1.
+    /// The number of the line of the text, from 1. 0 is the same as 1.
     line: usize,
 ) void {
     view.wanted = line;
     view.follow = false;
 }
 
-/// The cells for the line numbers and the space after them.
-fn gutterWidth(area: Region, text: []const u8, options: DrawOptions) u16 {
+/// Gives the cells for the line numbers and the space after them. Returns 0 when
+/// there are no numbers, and never more than the columns of `area`.
+fn gutterWidth(
+    /// The region of the view.
+    area: Region,
+    /// All of the text.
+    text: []const u8,
+    /// Tells if the view shows numbers.
+    options: DrawOptions,
+) u16 {
     if (options.line_numbers == null) return 0;
     var rest = std.mem.countScalar(u8, text, '\n') + 1;
     var digits: u16 = 1;
@@ -158,7 +190,16 @@ fn gutterWidth(area: Region, text: []const u8, options: DrawOptions) u16 {
     return @min(digits + 1, area.columns);
 }
 
-fn isTaller(text: []const u8, area: Region, options: DrawOptions) bool {
+/// Tells if the text has more lines than the area. Returns `true` when it does.
+/// It reads only the first lines.
+fn isTaller(
+    /// All of the text.
+    text: []const u8,
+    /// The region for the text.
+    area: Region,
+    /// Gives the wrap and the tab width.
+    options: DrawOptions,
+) bool {
     var lines: Lines = .{
         .text = text,
         .width = if (options.wrap) area.columns else std.math.maxInt(usize),
@@ -171,8 +212,18 @@ fn isTaller(text: []const u8, area: Region, options: DrawOptions) bool {
     return lines.next() != null;
 }
 
-/// Counts the lines, and keeps where some of them start.
-fn index(view: *TextView, text: []const u8, width: usize, tab_width: u8) void {
+/// Counts the lines, and keeps where some of them start. It does nothing when
+/// `key` did not change.
+fn index(
+    /// The view.
+    view: *TextView,
+    /// All of the text.
+    text: []const u8,
+    /// The most cells of a line, or the largest `usize` for no wrap.
+    width: usize,
+    /// The cells between two tab stops.
+    tab_width: u8,
+) void {
     const key: Key = .{ .hash = std.hash.Wyhash.hash(0, text), .len = text.len, .width = width, .tab_width = tab_width };
     if (view.key) |old| {
         if (std.meta.eql(old, key)) return;
@@ -194,7 +245,13 @@ fn index(view: *TextView, text: []const u8, width: usize, tab_width: u8) void {
     }
 }
 
-fn cellsOf(line: []const u8, tab_width: u8) usize {
+/// Gives the number of cells of a line, with its tabs.
+fn cellsOf(
+    /// One line, with no line end.
+    line: []const u8,
+    /// The cells between two tab stops. 0 makes a tab one cell.
+    tab_width: u8,
+) usize {
     var cells: usize = 0;
     var parts = std.mem.splitScalar(u8, line, '\t');
     while (parts.next()) |part| {
@@ -206,8 +263,16 @@ fn cellsOf(line: []const u8, tab_width: u8) usize {
     return cells;
 }
 
-/// Adds a start. When the list is full, it keeps each second one.
-fn keep(view: *TextView, start: usize, number: usize) void {
+/// Adds a start. When the list is full, it first keeps only each second one, and
+/// doubles `stride`.
+fn keep(
+    /// The view.
+    view: *TextView,
+    /// The index of the first byte of the line of the screen.
+    start: usize,
+    /// The number of its line of the text, from 0.
+    number: usize,
+) void {
     if (view.starts_len == starts_max) {
         for (0..starts_max / 2) |at| {
             view.starts[at] = view.starts[at * 2];
@@ -223,6 +288,7 @@ fn keep(view: *TextView, start: usize, number: usize) void {
 
 /// One line of the screen, and where it is in the text.
 const Line = struct {
+    /// The part of the text on the line.
     bytes: []const u8,
     /// The number of the line of the text, from 0.
     number: usize,
@@ -232,7 +298,9 @@ const Line = struct {
 
 /// Gives the lines of the screen from one of the kept starts.
 const Walk = struct {
+    /// All of the text.
     text: []const u8,
+    /// Wraps the rest of the text.
     lines: Lines,
     /// The number of the next line of the screen.
     row: usize,
@@ -241,7 +309,11 @@ const Walk = struct {
     /// `true` at the kept start, where `number` is correct already.
     is_at_start: bool = true,
 
-    fn next(walk: *Walk) ?Line {
+    /// Gives the next line of the screen. Returns `null` after the last one.
+    fn next(
+        /// The walk.
+        walk: *Walk,
+    ) ?Line {
         const start = walk.text.len - walk.lines.text.len;
         const bytes = walk.lines.next() orelse return null;
         const is_first = start == 0 or walk.text[start - 1] == '\n';
@@ -253,8 +325,15 @@ const Walk = struct {
     }
 };
 
-/// Starts at the kept start `at`.
-fn walkFrom(view: *const TextView, text: []const u8, at: usize) Walk {
+/// Starts at the kept start `at`. Returns the walk.
+fn walkFrom(
+    /// The view, after `index`.
+    view: *const TextView,
+    /// The text that `index` read.
+    text: []const u8,
+    /// An index of `starts`, less than `starts_len`.
+    at: usize,
+) Walk {
     const key = view.key.?;
 
     return .{
@@ -265,8 +344,13 @@ fn walkFrom(view: *const TextView, text: []const u8, at: usize) Walk {
     };
 }
 
-/// Moves to the line that `show` asked for.
-fn reveal(view: *TextView, text: []const u8) void {
+/// Moves to the line that `show` asked for, with one third of a page above it.
+fn reveal(
+    /// The view, after `index`.
+    view: *TextView,
+    /// The text that `index` read.
+    text: []const u8,
+) void {
     const line = view.wanted orelse return;
     view.wanted = null;
     if (view.total == 0) return;
@@ -285,7 +369,21 @@ fn reveal(view: *TextView, text: []const u8) void {
     view.column = 0;
 }
 
-fn drawLines(view: *const TextView, area: Region, text: []const u8, gutter: u16, columns: u16, options: DrawOptions) void {
+/// Writes the lines of the view, with their numbers.
+fn drawLines(
+    /// The view, after `index`.
+    view: *const TextView,
+    /// The region of the view.
+    area: Region,
+    /// The text that `index` read.
+    text: []const u8,
+    /// The cells for the numbers.
+    gutter: u16,
+    /// The cells for the text.
+    columns: u16,
+    /// The styles and the tabs.
+    options: DrawOptions,
+) void {
     if (view.total == 0) return;
     var walk = view.walkFrom(text, view.offset / view.stride);
     while (walk.next()) |line| {
@@ -307,7 +405,18 @@ fn drawLines(view: *const TextView, area: Region, text: []const u8, gutter: u16,
     }
 }
 
-fn drawNumber(row: Region, gutter: u16, number: usize, style: ?Style) void {
+/// Writes the number of a line at the right side of the gutter. It writes nothing
+/// when `gutter` is 0.
+fn drawNumber(
+    /// The line of the screen.
+    row: Region,
+    /// The cells for the numbers.
+    gutter: u16,
+    /// The number, from 1.
+    number: usize,
+    /// How the number looks. `null` is the usual style.
+    style: ?Style,
+) void {
     if (gutter == 0) return;
     var buffer: [24]u8 = undefined;
     const digits = std.fmt.bufPrint(&buffer, "{d}", .{number}) catch return;
@@ -329,7 +438,8 @@ pub fn scroll(
     return .{ .offset = view.offset, .page = view.page, .total = view.total };
 }
 
-/// Moves the view by `lines`, down when it is more than 0.
+/// Moves the view by `lines`, down when it is more than 0. It stays inside the
+/// text of the last `draw`. A move up stops `follow`.
 ///
 /// ```zig
 /// view.move(-1);
@@ -337,7 +447,7 @@ pub fn scroll(
 pub fn move(
     /// The view.
     view: *TextView,
-    /// How far, and which way.
+    /// The number of lines of the screen. A negative number moves up.
     lines: isize,
 ) void {
     if (lines < 0) view.follow = false;
@@ -347,14 +457,15 @@ pub fn move(
 }
 
 /// Scrolls with the arrow, page, Home and End keys, with the wheel over the view,
-/// and with a drag of the bar. Give it key events only while the view has the
-/// focus.
+/// and with a drag of the bar. Left and Right move 8 cells, only when the view
+/// does not wrap. A key with a modifier does nothing. Give it key events only
+/// while the view has the focus.
 ///
 /// ```zig
 /// if (view.handle(event)) continue;
 /// ```
 ///
-/// Returns `true` when it used the event.
+/// Returns `true` when it used the event, also when the view did not move.
 pub fn handle(
     /// The view.
     view: *TextView,
@@ -368,7 +479,13 @@ pub fn handle(
     };
 }
 
-fn handleKey(view: *TextView, key: input_parser.Key) bool {
+/// Does the part of `handle` for a key. Returns `true` when it used the key.
+fn handleKey(
+    /// The view.
+    view: *TextView,
+    /// The key that the user pressed.
+    key: input_parser.Key,
+) bool {
     if (!std.meta.eql(key.mods, .{})) return false;
     const page: isize = @intCast(view.page);
     switch (key.code) {
@@ -396,7 +513,14 @@ fn handleKey(view: *TextView, key: input_parser.Key) bool {
     return true;
 }
 
-fn handleMouse(view: *TextView, mouse: input_parser.Mouse) bool {
+/// Does the part of `handle` for the mouse. Returns `true` when it used the
+/// event.
+fn handleMouse(
+    /// The view.
+    view: *TextView,
+    /// The mouse event.
+    mouse: input_parser.Mouse,
+) bool {
     const point: Region.Point = .{ .x = mouse.position.column, .y = mouse.position.row };
     const is_over = if (view.bounds) |bounds| bounds.contains(point) else false;
     switch (mouse.action) {
@@ -426,8 +550,13 @@ fn handleMouse(view: *TextView, mouse: input_parser.Mouse) bool {
 }
 
 /// Takes hold of the thumb. A press on the thumb does not move the view. A press
-/// on the line moves the middle of the thumb there.
-fn press(view: *TextView, row: u16) void {
+/// on the track moves the middle of the thumb there.
+fn press(
+    /// The view.
+    view: *TextView,
+    /// The line of the screen of the press.
+    row: u16,
+) void {
     const bar = view.bar orelse return;
     const place = scrollbar.thumb(@intCast(bar.size.height), view.scroll()) orelse return;
     const half = halfRow(bar, row);
@@ -441,7 +570,12 @@ fn press(view: *TextView, row: u16) void {
 }
 
 /// Moves the view so that the thumb stays under the pointer.
-fn seek(view: *TextView, row: u16) void {
+fn seek(
+    /// The view.
+    view: *TextView,
+    /// The line of the screen of the pointer.
+    row: u16,
+) void {
     const bar = view.bar orelse return;
     const rows: usize = @intCast(bar.size.height);
     const place = scrollbar.thumb(rows, view.scroll()) orelse return;
@@ -452,8 +586,14 @@ fn seek(view: *TextView, row: u16) void {
     view.offset = (start * (view.total - view.page) + room / 2) / room;
 }
 
-/// The half row of the middle of a cell of the bar.
-fn halfRow(bar: Region.Rect, row: u16) usize {
+/// Gives the half row of the middle of a cell of the bar. A row outside the bar
+/// gives the first or the last cell.
+fn halfRow(
+    /// Where the bar is. It has at least one line.
+    bar: Region.Rect,
+    /// A line of the screen.
+    row: u16,
+) usize {
     const inside: usize = @intCast(std.math.clamp(@as(i32, row) - bar.origin.y, 0, bar.size.height - 1));
 
     return inside * 2 + 1;

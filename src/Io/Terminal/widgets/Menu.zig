@@ -22,24 +22,32 @@ const glyph_module = @import("../screen/glyph.zig");
 const draw_module = @import("../draw/draw.zig");
 const Region = @import("../screen/Region.zig");
 
+/// The type of this file.
 const Menu = @This();
 const Style = terminal_module.Style;
 const Position = terminal_module.Position;
 
 /// The cell of the screen where the menu opens, usually that of the click.
 at: Position,
-/// The item under the pointer or the arrow keys.
+/// The index of the item under the pointer or the arrow keys, from 0.
 selected: ?usize = null,
 /// The number of items that the last `draw` showed.
 count: usize = 0,
-/// Where the last `draw` wrote the items, one on each row.
+/// Where the last `draw` wrote the items, one on each row, in cells of the
+/// screen.
 rows: ?Region.Rect = null,
 /// `true` after the pointer moved with a button down.
 is_dragged: bool = false,
 
 /// The settings of `draw`.
+///
+/// ```zig
+/// // Two actions, with a dim border.
+/// try menu.draw(screen.area(), .{ .items = &.{ "Open", "Delete" }, .style = .{ .dim = true } });
+/// ```
 pub const DrawOptions = struct {
-    /// The text of each action. Those that do not fit are not shown.
+    /// The text of each action. Those that do not fit are not shown, and a long
+    /// text is cut.
     items: []const []const u8,
     /// The style of the border.
     style: Style = .{},
@@ -50,19 +58,34 @@ pub const DrawOptions = struct {
 };
 
 /// What an event did to the menu.
+///
+/// ```zig
+/// // Run the action, then close the menu.
+/// switch (result) {
+///     .chosen => |item| {
+///         try act(item);
+///         menu = null;
+///     },
+///     .cancelled => menu = null,
+///     .used, .ignored => {},
+/// }
+/// ```
 pub const Result = union(enum) {
     /// The event is not for a menu, such as a new window size.
     ignored,
     /// The menu took the event. It stays open.
     used,
-    /// The user chose this item. Close the menu.
+    /// The user chose the item with this index. Close the menu.
     chosen: usize,
     /// The user pressed Escape or clicked outside. Close the menu.
     cancelled,
 };
 
-/// Writes the menu with its corner at `at`. Near an edge of `area`, it opens to the
-/// other side. Call it after the rest of the frame.
+/// Writes the menu with its top left corner at `at`. When the menu does not fit
+/// below `at`, it opens upwards. When it does not fit at the right, it moves to
+/// the left. Call it after the rest of the frame.
+///
+/// It keeps the places of the items for the mouse events that `handle` gets.
 ///
 /// ```zig
 /// try menu.draw(screen.area(), .{ .items = &.{ "Open", "Rename" } });
@@ -109,14 +132,21 @@ pub fn draw(
 }
 
 /// Moves with Up, Down and the pointer, chooses with Enter or a click, and closes
-/// with Escape or a click outside. A drag from the click that opened the menu, with
-/// its release on an item, also chooses.
+/// with Escape or a click outside the box. A drag from the click that opened the
+/// menu, with its release on an item, also chooses. All buttons of the mouse
+/// click. It does not look at the modifiers of a key.
+///
+/// The selection follows a pointer with no button down only when the terminal
+/// reports such moves. It uses the places of the items from the last `draw`.
+/// Call `draw` before the first event: a click is outside a menu that was not
+/// drawn.
 ///
 /// ```zig
 /// const result = menu.handle(event);
 /// ```
 ///
-/// Returns what happened.
+/// Returns what happened. It returns `.used` for all other keys, mouse events and
+/// pasted text, and `.ignored` for the other events.
 pub fn handle(
     /// The menu.
     menu: *Menu,
@@ -131,7 +161,13 @@ pub fn handle(
     };
 }
 
-fn handleKey(menu: *Menu, key: input_parser.Key) Result {
+/// Does the part of `handle` for a key. Returns what happened.
+fn handleKey(
+    /// The menu.
+    menu: *Menu,
+    /// The key that the user pressed.
+    key: input_parser.Key,
+) Result {
     const count = @max(menu.count, 1);
     switch (key.code) {
         .escape => return .cancelled,
@@ -145,7 +181,13 @@ fn handleKey(menu: *Menu, key: input_parser.Key) Result {
     return .used;
 }
 
-fn handleMouse(menu: *Menu, mouse: input_parser.Mouse) Result {
+/// Does the part of `handle` for the mouse. Returns what happened.
+fn handleMouse(
+    /// The menu.
+    menu: *Menu,
+    /// The mouse event.
+    mouse: input_parser.Mouse,
+) Result {
     const item = menu.itemAt(mouse.position);
     switch (mouse.action) {
         .move => menu.selected = item,
@@ -169,7 +211,14 @@ fn handleMouse(menu: *Menu, mouse: input_parser.Mouse) Result {
     return .used;
 }
 
-fn itemAt(menu: *const Menu, position: Position) ?usize {
+/// Finds the item in a cell of the screen. Returns its index, or `null` when the
+/// cell holds no item.
+fn itemAt(
+    /// The menu.
+    menu: *const Menu,
+    /// A cell of the screen.
+    position: Position,
+) ?usize {
     const rows = menu.rows orelse return null;
     if (!rows.contains(.{ .x = position.column, .y = position.row })) return null;
     const index: usize = @intCast(position.row - rows.origin.y);
@@ -177,8 +226,14 @@ fn itemAt(menu: *const Menu, position: Position) ?usize {
     return if (index < menu.count) index else null;
 }
 
-/// The border is part of the menu also.
-fn isOnBox(menu: *const Menu, position: Position) bool {
+/// Tells if a cell is on the menu. The border is part of the menu also. Returns
+/// `false` before the first `draw`.
+fn isOnBox(
+    /// The menu.
+    menu: *const Menu,
+    /// A cell of the screen.
+    position: Position,
+) bool {
     const rows = menu.rows orelse return false;
     const column = @as(i32, position.column) - rows.origin.x;
     const row = @as(i32, position.row) - rows.origin.y;

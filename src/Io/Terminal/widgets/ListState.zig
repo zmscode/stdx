@@ -12,9 +12,11 @@
 const std = @import("std");
 const input_parser = @import("../input/input_parser.zig");
 
+/// The type of this file.
 const ListState = @This();
 
-/// The selected item. It has no meaning when the list is empty.
+/// The index of the selected item, from 0. It has no meaning when the list is
+/// empty.
 selected: usize = 0,
 /// The first item that the view shows. `view` moves it.
 offset: usize = 0,
@@ -24,7 +26,13 @@ page: usize = 1,
 /// moves before the selection reaches the edge.
 padding: usize = 0,
 
-/// The items that fit in a view: from `start`, and not `end`.
+/// The items that fit in a view: those from `start` to the item before `end`.
+///
+/// ```zig
+/// // Draw only the items in the view.
+/// const range = state.view(names.len, area.rows);
+/// const visible = names[range.start..range.end];
+/// ```
 pub const Range = struct {
     /// The first item.
     start: usize,
@@ -48,14 +56,16 @@ pub fn select(
     state.selected = @min(index, count -| 1);
 }
 
-/// Moves the selection with the arrow, page, Home and End keys. Letters such as
-/// `j` are the choice of the program.
+/// Moves the selection with the Up, Down, Page Up, Page Down, Home and End keys.
+/// A page is the number of rows of the last `view`. Letters such as `j` are the
+/// choice of the program.
 ///
 /// ```zig
 /// if (state.handle(key, names.len)) continue;
 /// ```
 ///
-/// Returns `true` when the key is one of these.
+/// Returns `true` when the key is one of these with no modifier, also when the
+/// selection cannot move.
 pub fn handle(
     /// The state.
     state: *ListState,
@@ -83,7 +93,9 @@ pub fn handle(
 }
 
 /// Moves the view as little as possible, so that it shows the selected item.
-/// Call it once in each frame. `draw.writeList` and `draw.writeTable` call it.
+/// Call it once in each frame. `draw.writeList` and `draw.writeTable` call it for
+/// you. It also keeps `selected` inside the list, and keeps `rows` for the page
+/// keys.
 ///
 /// ```zig
 /// const range = state.view(names.len, area.rows);
@@ -121,7 +133,8 @@ pub fn view(
 /// }
 /// ```
 ///
-/// Returns the item, or `null` for a row after the last item.
+/// Returns the index of the item, or `null` for a row after the last item or
+/// below the last view.
 pub fn at(
     /// The state.
     state: ListState,

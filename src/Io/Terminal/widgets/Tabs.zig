@@ -15,13 +15,14 @@ const input_parser = @import("../input/input_parser.zig");
 const glyph_module = @import("../screen/glyph.zig");
 const Region = @import("../screen/Region.zig");
 
+/// The type of this file.
 const Tabs = @This();
 const Style = terminal_module.Style;
 
 /// The most tabs.
 pub const tabs_max = 16;
 
-/// The selected tab.
+/// The index of the selected tab, from 0.
 selected: usize = 0,
 /// Where the last `draw` wrote each title.
 places: [tabs_max]?Region.Rect = @splat(null),
@@ -29,6 +30,11 @@ places: [tabs_max]?Region.Rect = @splat(null),
 count: usize = 0,
 
 /// The settings of `draw`.
+///
+/// ```zig
+/// // Two cells between the tabs.
+/// tabs.draw(area.row(0), &.{ "Preview", "Info" }, .{ .gap = 2 });
+/// ```
 pub const DrawOptions = struct {
     /// The style of the tabs that are not selected.
     style: Style = .{ .dim = true },
@@ -39,6 +45,10 @@ pub const DrawOptions = struct {
 };
 
 /// Writes the titles on the first line of `area`, each with a space at both sides.
+/// Titles that do not fit are cut or not shown, but the keys can select them. It
+/// keeps the places of the titles for the clicks that `handle` gets.
+///
+/// `titles` has at most `tabs_max` items. More is an assertion failure.
 ///
 /// ```zig
 /// tabs.draw(area.row(0), &.{ "Preview", "Info" }, .{});
@@ -69,14 +79,17 @@ pub fn draw(
     }
 }
 
-/// Selects a tab with a click on its title, or with Left and Right. Give it key
-/// events only while the tabs have the focus.
+/// Selects a tab with a click of any button of the mouse on its title, or with
+/// Left and Right. The keys go from the last tab to the first, and back. A key
+/// with a modifier does nothing. Give it key events only while the tabs have the
+/// focus.
 ///
 /// ```zig
 /// if (tabs.handle(event)) continue;
 /// ```
 ///
-/// Returns `true` when it used the event.
+/// Returns `true` when it used the event. Before the first `draw`, it returns
+/// `false`.
 pub fn handle(
     /// The tabs.
     tabs: *Tabs,

@@ -23,14 +23,16 @@ const Region = @import("../screen/Region.zig");
 ///
 /// Returns the type.
 pub fn Focus(
-    /// An enum with one name for each part.
+    /// An enum with one name for each part. It has at least one name.
     comptime Id: type,
 ) type {
     return struct {
         /// The part that has the focus.
         current: Id = ids[0],
 
+        /// The type that `Focus` returns.
         const Self = @This();
+        /// All parts, in the order of `Id`.
         const ids = std.enums.values(Id);
 
         /// Tells if a part has the focus.
@@ -73,13 +75,13 @@ pub fn Focus(
             focus.step(ids.len - 1);
         }
 
-        /// Moves with Tab and Shift-Tab.
+        /// Moves with Tab and Shift-Tab. Tab with Ctrl, Alt or Super does nothing.
         ///
         /// ```zig
         /// if (focus.handle(event)) return;
         /// ```
         ///
-        /// Returns `true` when the event was one of these keys.
+        /// Returns `true` when the event was Tab or Shift-Tab.
         pub fn handle(
             /// The focus.
             focus: *Self,
@@ -96,8 +98,8 @@ pub fn Focus(
             return true;
         }
 
-        /// Gives the focus to a part when the mouse goes down in it. The part then
-        /// still gets the click.
+        /// Gives the focus to a part when a button of the mouse goes down in it.
+        /// The event is not used up, so the part can still get the click.
         ///
         /// ```zig
         /// focus.clicked(event, .files, files_area);
@@ -119,7 +121,13 @@ pub fn Focus(
             if (mouse.action == .press and area.locate(mouse.position) != null) focus.current = id;
         }
 
-        fn step(focus: *Self, by: usize) void {
+        /// Moves the focus `by` parts forward, around the end of the list.
+        fn step(
+            /// The focus.
+            focus: *Self,
+            /// The number of parts, less than the number of all parts.
+            by: usize,
+        ) void {
             const at = std.mem.findScalar(Id, ids, focus.current).?;
             focus.current = ids[(at + by) % ids.len];
         }
