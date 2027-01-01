@@ -242,7 +242,7 @@ test "Picker moves, toggles, cancels and leaves one line" {
     const out = fixed.start(.no_color);
     var picker: select.Picker = .{ .question = "Branch", .items = &items };
 
-    try picker.write(out, 60);
+    try picker.write(out, .{ .rows = 24, .columns = 60 });
     try fixed.expect("? Branch\n> main\n  next  gone\n  ↑↓ move   enter choose   esc cancel\n");
 
     try testing.expect(!try picker.take(.{ .key = .down }));
@@ -261,4 +261,42 @@ test "Picker moves, toggles, cancels and leaves one line" {
     try testing.expect(!try many.take(.{ .key = .char(' ') }));
     try testing.expect(try many.take(.{ .key = .enter }));
     try testing.expectEqualSlices(bool, &.{ true, false }, &chosen);
+}
+
+test "Picker keeps its list shorter than the window" {
+    var items: [10]terminal.Choices.Item = @splat(.{ .label = "x" });
+    var fixed: Fixed = .{};
+    var picker: select.Picker = .{ .question = "Q", .items = &items };
+
+    try picker.write(fixed.start(.no_color), .{ .rows = 6, .columns = 40 });
+
+    try testing.expectEqual(5, picker.lines);
+}
+
+test "Filter keeps the end of a long query in view" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 1, .columns = 16 });
+    defer screen.deinit(testing.allocator);
+    var matches: [1]u32 = undefined;
+    var filter: terminal.Filter = .{ .matches = &matches };
+
+    filter.draw(screen.area(), &.{}, "abcdefghijklmnop", .{});
+
+    var text: Fixed = .{};
+    _ = text.start(.no_color);
+    try screen.writeText(&text.writer);
+    try text.expect("/ …klmnop 0 of 0\n");
+}
+
+test "Screen.writeLines keeps the columns beside large text" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 2, .columns = 10 });
+    defer screen.deinit(testing.allocator);
+    screen.text_scaling = true;
+    _ = screen.area().printScaled("AB", 2, .{});
+    _ = screen.area().printAt(.{ .column = 8 }, "|", .{});
+    _ = screen.area().printAt(.{ .row = 1, .column = 8 }, "|", .{});
+
+    var text: Fixed = .{};
+    try screen.writeLines(text.start(.no_color));
+
+    try text.expect("A B     |\n        |\n");
 }

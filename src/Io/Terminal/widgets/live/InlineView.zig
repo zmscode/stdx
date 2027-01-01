@@ -29,7 +29,8 @@ const InlineView = @This();
 /// Gets the rows. It must handle escape codes, so do not use a view for a pipe.
 terminal: Io.Terminal,
 /// The rows of the view. The program draws into it. Make it one column narrower
-/// than the window, so that no row wraps.
+/// than the window, so that no row wraps, and shorter than the window, because
+/// the cursor cannot go back above the top.
 screen: *Screen,
 /// The rows that the terminal shows now. The cursor is at the start of the line
 /// after them.

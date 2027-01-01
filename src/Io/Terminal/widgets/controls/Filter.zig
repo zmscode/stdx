@@ -152,11 +152,16 @@ fn writeQuery(
     options: Options,
 ) Error!void {
     var canvas: Canvas = .of(area.row(0));
-    try canvas.text(options.prompt, .{});
-    _ = try safe.writeCut(&canvas, query, area.columns, .{}, .{ .cut = .start });
     var buffer: [48]u8 = undefined;
-    const text = std.fmt.bufPrint(&buffer, "{d} of {d}", .{ filter.count, filter.total }) catch return;
-    if (text.len >= area.columns) return;
+    // Two numbers of a `usize` fit.
+    const text = std.fmt.bufPrint(&buffer, "{d} of {d}", .{ filter.count, filter.total }) catch unreachable;
+    const prompt_width = safe.safeWidth(options.prompt);
+    const shows_count = text.len + prompt_width < area.columns;
+    // The count has its own cells, and a space before it.
+    const taken = prompt_width + if (shows_count) text.len + 1 else 0;
+    try canvas.text(options.prompt, .{});
+    _ = try safe.writeCut(&canvas, query, area.columns -| taken, .{}, .{ .cut = .start });
+    if (!shows_count) return;
     try canvas.moveTo(.{ .column = area.columns - @as(u16, @intCast(text.len)) });
     try canvas.text(text, options.count_style);
 }

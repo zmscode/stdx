@@ -10,6 +10,14 @@ is a **sketch** of each API.
 It has not been compiled. Each "How it looks" block is a drawing of the target,
 not output from real code. It shows shape without colour.
 
+Built on 2027-01-01: parts 1 to 10, 17 to 19, 21 to 23, 27 and 29. The others
+wait until a command of `toolsx` uses them. The built names can differ from the
+sketches below. `src/Io/Terminal/terminal.md` lists them.
+
+- Prompts are `stdx.Io.select` and `selectMany`, beside `ask`, `confirm` and
+  `password`.
+- The inline view is `draw.InlineView`, not an option of `Session`.
+
 ## Contents
 
 - [Rules for every widget](#rules-for-every-widget)

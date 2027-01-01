@@ -40,7 +40,7 @@ pub const SelectOptions = struct {
 ///
 /// ```zig
 /// var picker: stdx.Io.Picker = .{ .question = "Level", .items = &.{ .{ .label = "reject" } } };
-/// try picker.write(terminal, 80);
+/// try picker.write(terminal, .{ .rows = 24, .columns = 80 });
 /// const is_done = try picker.take(.{ .key = .enter });
 /// ```
 pub const Picker = struct {
@@ -100,16 +100,19 @@ pub const Picker = struct {
         picker: *Picker,
         /// A terminal with escape codes.
         terminal: Io.Terminal,
-        /// The cells of the window.
-        width: u16,
+        /// The size of the window. The list must be shorter than it, because
+        /// the cursor cannot go back above the top of the window.
+        window: terminal_module.Size,
     ) terminal_module.StyleError!void {
         try picker.erase(terminal);
         var canvas: Canvas = .of(terminal);
-        const max: usize = width -| 1;
+        const max: usize = window.columns -| 1;
+        // The question, the keys and the line of the cursor.
+        const rows = @max(1, @min(picker.options.rows, window.rows -| 3));
         try canvas.text("? ", .{ .bold = true });
         _ = try safe.writeCut(&canvas, picker.question, max -| 2, .{ .bold = true }, .{});
         try canvas.newline();
-        const range = picker.list.view(picker.items.len, @max(1, picker.options.rows));
+        const range = picker.list.view(picker.items.len, rows);
         for (range.start..range.end) |index| {
             try picker.writeItem(&canvas, index, max);
             try canvas.newline();
@@ -288,26 +291,24 @@ fn run(
     var buffer: [256]u8 = undefined;
     var input: Input = .init(stdin, &buffer);
     var is_done = false;
-    var width = windowWidth(io);
+    var window = windowSize(io);
     while (!is_done) {
-        picker.write(terminal, width) catch return error.WriteFailed;
+        picker.write(terminal, window) catch return error.WriteFailed;
         const event = input.next(io) catch |err| switch (err) {
             error.Canceled => return error.Canceled,
             // lint:allow switch_else: each other read error has one cause here.
             else => return error.ReadFailed,
         };
         is_done = try picker.take(event orelse return error.EndOfInput);
-        width = windowWidth(io);
+        window = windowSize(io);
     }
-    picker.finish(terminal, width) catch return error.WriteFailed;
+    picker.finish(terminal, window.columns) catch return error.WriteFailed;
 }
 
-/// The width of the window, or a usual one.
-fn windowWidth(
+/// The size of the window, or a usual one.
+fn windowSize(
     /// Does the requests.
     io: Io,
-) u16 {
-    const size = terminal_module.windowSizeOr(io, .stderr(), .standard) catch return 80;
-
-    return size.columns;
+) terminal_module.Size {
+    return terminal_module.windowSizeOr(io, .stderr(), .standard) catch .standard;
 }

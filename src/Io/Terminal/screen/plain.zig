@@ -71,12 +71,14 @@ pub fn writeRow(
     var buffer: [run_len_max]u8 = undefined;
     var len: usize = 0;
     var first: ?*const Cell = null;
-    for (line) |*cell| {
-        if (cell.shape.width == 0) continue;
-        // A large character shows as its text only.
-        if (cell.scale.factor != 0 and (cell.scale.row != 0 or cell.scale.column != 0)) continue;
+    for (line, 0..) |*cell, column| {
+        // A large character shows as its text, and the other cells that it
+        // covers as spaces, so that the text beside it keeps its column.
+        const is_covered = isCovered(line, column);
+        if (cell.shape.width == 0 and !is_covered) continue;
+        const bytes = if (is_covered) " " else cell.bytes();
         if (first) |start| {
-            if (!looksSame(start, cell) or len + cell.shape.len > buffer.len) {
+            if (!looksSame(start, cell) or len + bytes.len > buffer.len) {
                 try terminal_module.writeStyled(terminal, styleOf(screen, start), buffer[0..len]);
                 len = 0;
                 first = cell;
@@ -84,10 +86,23 @@ pub fn writeRow(
         } else {
             first = cell;
         }
-        @memcpy(buffer[len..][0..cell.shape.len], cell.bytes());
-        len += cell.shape.len;
+        @memcpy(buffer[len..][0..bytes.len], bytes);
+        len += bytes.len;
     }
     if (first) |start| try terminal_module.writeStyled(terminal, styleOf(screen, start), buffer[0..len]);
+}
+
+/// Tells if a cell is under a large character, and is not its text.
+fn isCovered(
+    /// The cells of one row.
+    line: []const Cell,
+    /// The column of the cell.
+    column: usize,
+) bool {
+    const part = line[column].scale;
+    if (part.factor == 0 or (part.row == 0 and part.column == 0)) return false;
+    // The second column of a large wide character has no text of its own.
+    return !(part.row == 0 and part.column == 1 and column > 0 and line[column - 1].shape.width == 2);
 }
 
 /// Tells if two cells have the same style and link.
