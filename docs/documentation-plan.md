@@ -13,14 +13,14 @@ completes `stdx.Io`, which includes `stdx.Io.Terminal`.
 Most public declarations have a comment. The large gaps are in parameters,
 private functions and examples.
 
-| Rule                                            | Done  | Missing |
-| ----------------------------------------------- | ----- | ------- |
-| Public declaration has a `///` comment          | 1,765 | 57      |
-| Parameter has a `///` comment                   | 1,350 | 1,105   |
-| Private function has a `///` comment            | 332   | 188     |
-| Public function or type has a `zig` example     | 648   | 183     |
-| Module has a correct overview                   | 15    | 8       |
-| Root file of a module has an example in `//!`   | 15    | 8       |
+| Rule                                          | Done  | Missing |
+| --------------------------------------------- | ----- | ------- |
+| Public declaration has a `///` comment        | 1,765 | 57      |
+| Parameter has a `///` comment                 | 1,350 | 1,105   |
+| Private function has a `///` comment          | 332   | 188     |
+| Public function or type has a `zig` example   | 648   | 183     |
+| Module has a correct overview                 | 15    | 8       |
+| Root file of a module has an example in `//!` | 15    | 8       |
 
 More facts:
 
@@ -39,32 +39,32 @@ More facts:
 
 The last four columns count what is missing.
 
-| Phase | Module              | Lines | Overview       | Parameters | Private functions | Public items | Examples |
-| ----- | ------------------- | ----- | -------------- | ---------- | ----------------- | ------------ | -------- |
-| 1     | `sort`              | 106   | none           | 18         | 1                 | 0            | 2        |
-| 1     | `simd`              | 91    | none           | 8          | 0                 | 0            | 3        |
-| 1     | `debug`             | 52    | notes only     | 14         | 1                 | 0            | 4        |
-| 2     | `zon`               | 1,536 | correct        | 0          | 0                 | 0            | 0        |
-| 2     | `Uuid`              | 495   | correct        | 0          | 0                 | 1            | 0        |
-| 2     | `time`              | 417   | correct        | 0          | 0                 | 0            | 2        |
-| 2     | `log`               | 717   | correct        | 0          | 0                 | 0            | 1        |
-| 2     | `config`            | 491   | correct        | 0          | 0                 | 0            | 0        |
-| 3     | `colour`            | 501   | correct        | 9          | 0                 | 0            | 4        |
-| 3     | `env`               | 437   | correct        | 21         | 0                 | 0            | 3        |
-| 3     | `csv`               | 562   | correct        | 23         | 0                 | 0            | 5        |
-| 3     | `vcs`               | 395   | correct        | 37         | 3                 | 2            | 3        |
-| 3     | `fmt`               | 411   | none           | 16         | 3                 | 5            | 1        |
-| 3     | `bench`             | 560   | correct        | 38         | 11                | 9            | 5        |
-| 3     | `math`              | 6,218 | has a table    | 32         | 3                 | 1            | 7        |
-| 3     | `Io` without terminal | 1,132 | correct      | 28         | 4                 | 0            | 2        |
-| 4     | `mem`               | 794   | none           | 61         | 5                 | 16           | 14       |
-| 4     | `testing`           | 667   | none           | 69         | 10                | 3            | 11       |
-| 4     | `shell`             | 688   | correct        | 36         | 11                | 0            | 5        |
-| 4     | `heap`              | 1,283 | correct        | 91         | 22                | 1            | 7        |
-| 4     | `os`                | 1,392 | correct        | 104        | 29                | 4            | 18       |
-| 4     | `json`              | 1,208 | correct        | 99         | 23                | 1            | 12       |
-| 4     | `flags`             | 1,391 | other headings | 186        | 32                | 3            | 15       |
-| 5     | `Io.Terminal`       | 6,732 | correct        | 215        | 30                | 11           | 59       |
+| Phase | Module                | Lines | Overview       | Parameters | Private functions | Public items | Examples |
+| ----- | --------------------- | ----- | -------------- | ---------- | ----------------- | ------------ | -------- |
+| 1     | `sort`                | 106   | none           | 18         | 1                 | 0            | 2        |
+| 1     | `simd`                | 91    | none           | 8          | 0                 | 0            | 3        |
+| 1     | `debug`               | 52    | notes only     | 14         | 1                 | 0            | 4        |
+| 2     | `zon`                 | 1,536 | correct        | 0          | 0                 | 0            | 0        |
+| 2     | `Uuid`                | 495   | correct        | 0          | 0                 | 1            | 0        |
+| 2     | `time`                | 417   | correct        | 0          | 0                 | 0            | 2        |
+| 2     | `log`                 | 717   | correct        | 0          | 0                 | 0            | 1        |
+| 2     | `config`              | 491   | correct        | 0          | 0                 | 0            | 0        |
+| 3     | `colour`              | 501   | correct        | 9          | 0                 | 0            | 4        |
+| 3     | `env`                 | 437   | correct        | 21         | 0                 | 0            | 3        |
+| 3     | `csv`                 | 562   | correct        | 23         | 0                 | 0            | 5        |
+| 3     | `vcs`                 | 395   | correct        | 37         | 3                 | 2            | 3        |
+| 3     | `fmt`                 | 411   | none           | 16         | 3                 | 5            | 1        |
+| 3     | `bench`               | 560   | correct        | 38         | 11                | 9            | 5        |
+| 3     | `math`                | 6,218 | has a table    | 32         | 3                 | 1            | 7        |
+| 3     | `Io` without terminal | 1,132 | correct        | 28         | 4                 | 0            | 2        |
+| 4     | `mem`                 | 794   | none           | 61         | 5                 | 16           | 14       |
+| 4     | `testing`             | 667   | none           | 69         | 10                | 3            | 11       |
+| 4     | `shell`               | 688   | correct        | 36         | 11                | 0            | 5        |
+| 4     | `heap`                | 1,283 | correct        | 91         | 22                | 1            | 7        |
+| 4     | `os`                  | 1,392 | correct        | 104        | 29                | 4            | 18       |
+| 4     | `json`                | 1,208 | correct        | 99         | 23                | 1            | 12       |
+| 4     | `flags`               | 1,391 | other headings | 186        | 32                | 3            | 15       |
+| 5     | `Io.Terminal`         | 6,732 | correct        | 215        | 30                | 11           | 59       |
 
 "Correct" means that the file has the parts that the guide asks for. It does not
 mean that each statement in it is true.

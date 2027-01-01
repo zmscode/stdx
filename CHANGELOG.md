@@ -110,7 +110,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
-- The link on the text page of the gallery opens when you click it.
+- The link on the text page of the gallery opens when you click it, and changes
+  the shape of the pointer.
 - `LogView.draw` gives the spaces after the time and the level the style of the
   text, so that they keep its background.
 - `stdx.json.parse` compiles for a packed struct.

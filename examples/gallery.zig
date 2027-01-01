@@ -231,6 +231,7 @@ const Gallery = struct {
     /// Where the last frame put the link, and if the user clicked it.
     link_place: ?Region.Rect = null,
     is_link_wanted: bool = false,
+    is_over_link: bool = false,
     copied: [16 * 1024]u8 = undefined,
     copied_len: usize = 0,
 
@@ -348,6 +349,8 @@ const Gallery = struct {
             .text => try gallery.textPage(body),
         }
         gallery.selection.draw(area.screen);
+        // A terminal that cannot change the shape of the pointer keeps its own.
+        area.screen.pointer = if (gallery.is_over_link and gallery.page == .text) .pointer else .default;
         if (gallery.is_copying) {
             gallery.is_copying = false;
             gallery.copied_len = gallery.selection.read(area.screen, &gallery.copied).len;
@@ -908,6 +911,7 @@ const Gallery = struct {
 
     /// Returns `false` to end the program.
     fn handle(gallery: *Gallery, event: Terminal.Event) bool {
+        if (event == .mouse) gallery.is_over_link = gallery.isOverLink(event.mouse.position);
         if (gallery.clicksLink(event)) return true;
         switch (gallery.selection.handle(event)) {
             .ignored => {},
@@ -948,11 +952,16 @@ const Gallery = struct {
         if (gallery.dialog != null or gallery.menu != null) return false;
         const mouse = event.mouse;
         if (mouse.action != .press or mouse.button != .left) return false;
-        const place = gallery.link_place orelse return false;
-        if (!place.contains(.{ .x = mouse.position.column, .y = mouse.position.row })) return false;
+        if (!gallery.isOverLink(mouse.position)) return false;
         gallery.is_link_wanted = true;
 
         return true;
+    }
+
+    fn isOverLink(gallery: *const Gallery, at: Terminal.Position) bool {
+        const place = gallery.link_place orelse return false;
+
+        return place.contains(.{ .x = at.column, .y = at.row });
     }
 
     /// Opens the clicked link in the browser.
@@ -1071,6 +1080,7 @@ pub fn main(init: std.process.Init) !void {
 
     const session = Terminal.Session.start(init.io, init.gpa, .{
         .mouse = true,
+        .hover = true,
         .environ = init.environ_map,
     }) catch |err| switch (err) {
         error.NotATerminal => return std.log.err("the gallery needs a terminal", .{}),
