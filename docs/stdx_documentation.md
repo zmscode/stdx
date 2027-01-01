@@ -30,31 +30,46 @@ write a comment, and it does not describe what is built now.
 4. Each public function must name its error set, so that a reader and a tool can
    list the errors.
 
+## Module files
+
+Each module has these files in its directory. A page shows each one as a tab. A
+module leaves out a file that has no content.
+
+| File           | Contents                                                |
+| -------------- | ------------------------------------------------------- |
+| `<module>.md`  | The overview. Each module must have one.                |
+| `examples.md`  | Examples that join the parts of the module. Required.   |
+| `visual.md`    | Diagrams in Mermaid.                                    |
+| `benchmark.md` | Measured speed. Required where speed is important.      |
+| `config.zon`   | Each `config.zon` key of the module, with its default.  |
+
+A nested namespace that is large, such as `Io.Terminal`, must have its own files.
+
 ## Module overview
 
-Each module must have an overview, `<module>.md`, in its directory. A nested
-namespace that is large, such as `Io.Terminal`, must have its own overview. All
-modules use the same headings in the same order. Leave out a heading that has no
-content.
+All modules use these headings in this order: purpose (under the title), "When to
+use it", "What is in it", "Defaults", "Configuration", "Behaviour", "Design" and
+"Limits".
 
-1. Purpose.
-2. When to use it, and when `std` is enough.
-3. Capabilities.
-4. Examples: at least one example that joins the main parts of the module. A large
-   module may have more than one.
-5. Defaults: each value that the module uses when the caller gives none.
-6. Configuration: each `config.zon` key and each build option, with its section,
-   type, default and effect.
-7. Behaviour: allocation and ownership, thread safety, platform support, panics
-   and preconditions, and cost, where they apply.
-8. Design.
-9. Limitations.
+- "Configuration" gives each `config.zon` key and each build option.
+- "Behaviour" gives allocation and ownership, thread safety, platform support,
+  panics and preconditions, and cost, where they apply.
+
+## Examples
+
+A large module may have more than one example. The build must compile and run
+each example of `examples.md`.
 
 ## Benchmarks
 
-A module where speed is important, such as `json`, must have a `benchmarks.md` in
-its directory. It must give the numbers, the machine, the version of Zig, the
+A `benchmark.md` must give the numbers, the computer, the version of Zig, the
 build mode, the date and the command that repeats the run.
+
+## Diagrams
+
+Write a diagram by hand only for what the code cannot show, such as a data flow,
+a lifecycle, a sequence of calls or a choice between types. Generate a diagram of
+types or imports, and do not keep it in the repository.
 
 ## Lists
 
@@ -79,13 +94,6 @@ A reader must be able to tell these apart:
 | Public       | A user of `stdx` can reach it            | Normal                           |
 | Internal     | `pub`, but only the module uses it       | Marked, in a part of its own     |
 | File-private | No `pub`                                 | Hidden until the reader asks     |
-
-## Diagrams
-
-A module may have Mermaid diagrams in `.mmd` files in its directory. Write a
-diagram by hand only for what the code cannot show, such as a flow or a
-lifecycle. Generate a diagram of types or imports, and do not keep it in the
-repository.
 
 ## Checks
 

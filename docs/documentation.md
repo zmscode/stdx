@@ -12,28 +12,47 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
 
 1. Start each file with a `//!` comment.
 2. In the first line, tell what the file is for. Use one sentence.
-3. Give each module an overview in `<module>.md`, beside its root file
-   (`src/math/math.md`). `toolsx docs` shows it when a reader selects the
-   module. Give these items, in this order:
-    - what the module is for, after the `# stdx.<module>` title
-    - "When to use it": the problems that the module solves
+3. Give each module these files, beside its root file. `toolsx docs` can show
+   each file as a tab. Leave out a file that has no content.
+
+   | File           | Contents                                              |
+   | -------------- | ----------------------------------------------------- |
+   | `<module>.md`  | The overview. Each module has one.                    |
+   | `examples.md`  | Examples of whole tasks. Each module has one.         |
+   | `visual.md`    | Diagrams, as `mermaid` code blocks.                   |
+   | `benchmark.md` | Measured speed, for a module where speed is important |
+   | `config.zon`   | Each `config.zon` key of the module, with its default |
+
+4. In `<module>.md`, put the `# stdx.<module>` title, then one or two sentences
+   about what the module is for. Then give these parts, in this order, with these
+   `##` headings. Leave out a part that has no content.
+    - "When to use it": the problems that the module solves, and when `std` is
+      enough
     - "What is in it": each main declaration, and when to use it
-    - "Example": one realistic task in a `zig` code block, with comments
-    - "Defaults": each default value that the module uses (refer to rule 6)
+    - "Defaults": each default value (refer to rule 8)
+    - "Configuration": each `config.zon` key and build option, with its type,
+      default and effect
+    - "Behaviour": allocation and ownership, threads, platforms, panics and cost
     - "Design": why the module is as it is
     - "Limits": what the module does not do
-4. Use a `##` heading for each item after the first. In "What is in it", a `###`
-   heading and its list make one card on the page. The card shows the names, and
-   each name has its line as a tooltip. Use only headings,
-   paragraphs, lists, links, inline code and code blocks. `src/math/math.md` is
-   the model.
-5. In the `//!` comment of the root file, give the first line of the overview and
-   the name of the `.md` file.
-6. Declare each default value that the module uses in the "Defaults" part of the
+5. In "What is in it", a `###` heading and its list make one card on the page.
+   Each name has its line as a tooltip. Use only headings, paragraphs, lists,
+   links, tables, inline code and code blocks. `src/math/math.md` is the model.
+6. In `examples.md`, put one `##` heading for each task, then a sentence, then a
+   `zig` block. Each block is a complete file: its imports and at least one
+   `test`. `zig build test` compiles and runs it, so it must not use the network,
+   a real terminal or the files of the user. A large module has more than one.
+7. In `visual.md`, put one `##` heading for each diagram, then a sentence, then a
+   `mermaid` block. Draw what the code cannot show: a data flow, a lifecycle, a
+   sequence of calls or a choice between types. Do not draw a list of names.
+8. Declare each default value that the module uses in the "Defaults" part of the
    overview. A default value is a value that the module uses when the caller
    gives none. Examples are an option, a limit, a timeout and a setting of
-   `config.zon`. Give its name, its value, its unit and how to change it. If the
-   module has no default values, do not add the part.
+   `config.zon`. Give its name, its value, its unit and how to change it.
+9. In the `//!` comment of the root file, give the first line of the overview and
+   the name of the `.md` file.
+10. In `benchmark.md`, give only numbers that you measured. Give the computer, the
+    version of Zig, the build mode, the date and the command.
 
 ## Declarations
 

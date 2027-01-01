@@ -35,6 +35,7 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&tests.step);
 
+    addExampleTests(b, test_step, module, target, optimize);
     addBenchRunnerTest(b, test_step, bench, target, optimize);
     addTraceTests(b, test_step, bench, target, optimize, settings);
 
@@ -150,6 +151,36 @@ fn addTraceTest(
     });
     const run_api_test = b.addRunArtifact(b.addTest(.{ .root_module = api_test }));
     test_step.dependOn(&run_api_test.step);
+}
+
+/// Compiles and runs the code blocks of each `examples.md`.
+fn addExampleTests(
+    b: *std.Build,
+    test_step: *std.Build.Step,
+    module: *std.Build.Module,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) void {
+    const extract = b.addExecutable(.{
+        .name = "doc-examples",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/doc_examples.zig"),
+            .target = b.graph.host,
+        }),
+    });
+    const run = b.addRunArtifact(extract);
+    run.addDirectoryArg(b.path("src"));
+    const files = run.addOutputDirectoryArg("doc-examples");
+    // The build does not track the Markdown files in the directory.
+    run.has_side_effects = true;
+    const tests = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = files.path(b, "root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "stdx", .module = module }},
+    }) });
+    const run_tests = b.addRunArtifact(tests);
+    test_step.dependOn(&run_tests.step);
 }
 
 /// Runs the benchmark runner on the example benchmarks, so that it cannot go out
