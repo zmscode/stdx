@@ -89,6 +89,9 @@ Use the level `.warn` until phase 6, then `.reject`.
 
 ### Phase 1: pilot
 
+Done on 2027-01-01, in commits `81c5c9eb`, `a6ee4a04` and `cd6934d8`. Read
+"Conventions from the pilot" before phase 2.
+
 Do `sort`, `simd` and `debug`. They are small, and they need each type of work.
 Move the notes in `src/debug/debug.md` to `docs/ideas.md` first. You review the
 pilot before phase 2. It sets the length of a comment, the form of an example and
@@ -128,8 +131,7 @@ Do `Io.Terminal`, with one commit for each part:
 
 ### Phase 6: close
 
-- In `README.md`, link the overview of `fmt`, `mem`, `simd`, `sort`, `testing`
-  and `Uuid`.
+- In `README.md`, link the overview of `fmt`, `mem`, `testing` and `Uuid`.
 - Change the rules of phase 0 to `.reject`.
 - Decide if CI must run `toolsx lint`.
 - Optional: add `//!` to the 53 test files and to `build.zig`.
@@ -162,6 +164,20 @@ Obey these rules when you write:
 - Do not change code in a documentation commit. If you find a bug, report it.
 - Keep each "Adapted from" line, because `THIRD_PARTY.md` depends on it.
 
+## Conventions from the pilot
+
+- The generated pages do not list an `anytype` parameter, so its comment does not
+  show there. Keep the comment, and also say in the function comment what the
+  caller must know.
+- In a card, each code span of a list line becomes a name. Use one code span in
+  each line of a card.
+- Use a plain list in "What is in it" for one group, as in `sort.md`. Use cards
+  for two groups or more, as in `debug.md`.
+- A helper that passes parameters on can say "as for `nth`" in its function
+  comment. Each parameter still has its own comment.
+- Test each claim about a panic, an overflow or a build mode before you write it.
+  The pilot found that `simd.sum` can wrap an integer with no panic.
+
 ## Work in parallel
 
 No two modules share a source file, so several agents can work at one time.
@@ -180,8 +196,9 @@ Each agent uses its own jj workspace. It rebases on `main` before it moves
 
 The plan uses these choices. Tell me if you want others.
 
-1. Private functions get full comments, as the guide asks. They hold 982 of the
-   1,105 missing parameter comments. Relax this rule if the work is too large.
+1. Private functions get full comments, their parameters included, as the guide
+   asks. They hold 982 of the 1,105 missing parameter comments. You decided this
+   on 2027-01-01.
 2. The notes in `debug.md` move to `docs/ideas.md`.
 3. `flags.md` keeps all its text, under the headings of the guide.
 4. The check goes into `toolsx`, not into `stdx`.
