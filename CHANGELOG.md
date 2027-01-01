@@ -20,6 +20,15 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 - `draw.writeRange` and `draw.writeAxis`, the box and whisker plot.
 
+#### Added
+
+- `graph.View` has zoom levels (`graph.Zoom`, the wheel and `+` `-`), fit to the
+  screen (`f`), view only (`is_locked`), clickable controls, and a map over the
+  graph that you can click or drag. It selects many nodes with a box or a click,
+  moves them together, resizes a node, moves the head of an edge, removes the
+  selection, and pans at the border (`step`). `graph.Node.is_pinned` keeps a node.
+- `graph.DrawOptions` has `zoom`, `chosen` and `selected_edge`.
+
 ### Added
 
 - The gallery copies selected text with `y`, and on selection only when asked.

@@ -65,7 +65,24 @@ const first_edges = [_]graph.Edge{
     .{ .from = 5, .to = 2, .label = "retry", .style = muted, .line = .dotted },
 };
 
-const groups = [_]graph.Group{.{ .title = "compiler", .members = &.{ 2, 3 }, .style = fg(grey) }};
+const group_title = "compiler";
+const group_members = [_]u16{ 2, 3 };
+const chart_node = 1;
+
+const flow_keys = [_][2][]const u8{
+    .{ "wheel + -", "zoom" },
+    .{ "f  0", "fit, 100%" },
+    .{ "drag", "pan or move" },
+    .{ "ctrl+drag", "box select" },
+    .{ "ctrl+click", "add to it" },
+    .{ "m", "box mode" },
+    .{ "ctrl+a  esc", "all, none" },
+    .{ "drag ● ▼", "connect" },
+    .{ "drag ◢", "resize" },
+    .{ "del", "remove" },
+    .{ "i", "view only" },
+    .{ "c  r", "centre/reset" },
+};
 
 // The forms page.
 
@@ -161,8 +178,14 @@ const Gallery = struct {
 
     edges: [edges_max]graph.Edge = undefined,
     edge_count: usize = 0,
+    nodes: [calls_nodes.len]graph.Node = calls_nodes,
+    node_count: usize = calls_nodes.len,
     places: [calls_nodes.len]graph.Place = undefined,
-    view: graph.View = .{},
+    members: [group_members.len]u16 = group_members,
+    groups: [1]graph.Group = undefined,
+    /// The node with the line chart, until the user removes it.
+    chart: ?u16 = chart_node,
+    view: graph.View = .{ .has_controls = true, .minimap = .{ .rows = 6, .columns = 20 } },
 
     code: Terminal.CodeBlock = .{},
     json: Terminal.CodeBlock = .{},
@@ -216,9 +239,7 @@ const Gallery = struct {
 
     /// Sets the parts that point into the gallery itself.
     fn setUp(gallery: *Gallery, gpa: std.mem.Allocator) !void {
-        @memcpy(gallery.edges[0..first_edges.len], &first_edges);
-        gallery.edge_count = first_edges.len;
-        try graph.layout(gallery.calls(), &gallery.places, .{ .rank_gap = 4, .node_gap = 11 });
+        try gallery.resetGraph();
         gallery.lines = try Terminal.diff.compute(gpa, old_code, new_code);
 
         gallery.filter = .{ .matches = &gallery.matches };
@@ -261,8 +282,20 @@ const Gallery = struct {
         _ = gallery.toasts.push(gallery.tick * step_ms, .warn, "disk is 91% full", .{ .duration_ms = 8000 });
     }
 
+    fn resetGraph(gallery: *Gallery) !void {
+        @memcpy(gallery.edges[0..first_edges.len], &first_edges);
+        gallery.edge_count = first_edges.len;
+        gallery.nodes = calls_nodes;
+        gallery.node_count = calls_nodes.len;
+        gallery.members = group_members;
+        gallery.groups = .{.{ .title = group_title, .members = &gallery.members, .style = fg(grey) }};
+        gallery.chart = chart_node;
+        gallery.view.deselect();
+        try graph.layout(gallery.calls(), &gallery.places, .{ .rank_gap = 4, .node_gap = 11 });
+    }
+
     fn calls(gallery: *const Gallery) graph.Graph {
-        return .{ .nodes = &calls_nodes, .edges = gallery.edges[0..gallery.edge_count], .groups = &groups };
+        return .{ .nodes = gallery.nodes[0..gallery.node_count], .edges = gallery.edges[0..gallery.edge_count], .groups = &gallery.groups };
     }
 
     /// Moves each animation by one step.
@@ -278,6 +311,8 @@ const Gallery = struct {
         gallery.link.set(done -| 240);
         gallery.link.setState(if (done >= 240) .running else .waiting);
         gallery.toasts.update(now_ms);
+        // A drag that stays at the border of the canvas keeps the view moving.
+        if (gallery.page == .flow) _ = gallery.view.step(gallery.calls(), gallery.places[0..gallery.node_count]);
     }
 
     /// Puts the text that the last frame read on the clipboard.
@@ -314,7 +349,7 @@ const Gallery = struct {
         }
         gallery.toasts.draw(body, gallery.tick * step_ms, .{ .corner = .bottom_right });
         foot.print(switch (gallery.page) {
-            .flow => "arrows/Tab select · Esc or a click on the background deselects · drag to move or pan · drag a lower ● to connect · q quit",
+            .flow => "wheel zooms · drag moves or pans · ctrl+drag selects · drag ● to connect · del removes · Esc deselects · q quit",
             .spinners, .charts => "PageUp/PageDown or 1-9 change the page · q quit",
             .code => "drag to select · y copies · o copies on select · n/p next change · f fold · q quit",
             .forms => "Tab move · Space/arrows change · Ctrl+T moves to the tree · PageUp/PageDown page · Ctrl-C quit",
@@ -328,20 +363,79 @@ const Gallery = struct {
     fn flowPage(gallery: *Gallery, body: Region) void {
         const parts = body.splitColumns([_]Terminal.Length{ .fill, .{ .fixed = 28 } });
         const canvas = parts[0];
-        gallery.view.draw(canvas, gallery.calls(), &gallery.places, .{ .grid = true, .tick = gallery.tick });
-        if (graph.inner(canvas, gallery.places[1], gallery.view.offset)) |inside| {
-            const chart = inside.sub(.{ .column = 1 }, .{ .rows = inside.rows, .columns = inside.columns -| 2 });
-            draw.writeLineChart(chart, &.{.{ .values = &ratesAsFloats(gallery.rates), .style = fg(green) }}, .{ .axes = false });
+        const places = gallery.places[0..gallery.node_count];
+        gallery.view.draw(canvas, gallery.calls(), places, .{ .grid = true, .tick = gallery.tick });
+        if (gallery.chart) |at| gallery.flowChart(canvas, places[at]);
+        gallery.flowLegend(draw.panel(parts[1], .{ .title = "Call graph" }));
+    }
+
+    /// A line chart in a node.
+    fn flowChart(gallery: *Gallery, canvas: Region, place: graph.Place) void {
+        const inside = gallery.view.inner(canvas, place) orelse return;
+        const chart = inside.sub(.{ .column = 1 }, .{ .rows = inside.rows, .columns = inside.columns -| 2 });
+        draw.writeLineChart(chart, &.{.{ .values = &ratesAsFloats(gallery.rates), .style = fg(green) }}, .{ .axes = false });
+    }
+
+    fn flowLegend(gallery: *Gallery, side: Region) void {
+        for (flow_keys, 0..) |key, at| {
+            const line = side.row(@intCast(at));
+            line.print(key[0], .{ .bold = true, .foreground = blue });
+            line.sub(.{ .column = 12 }, .{ .rows = 1, .columns = line.columns -| 12 }).print(key[1], muted);
         }
-        const side = draw.panel(parts[1], .{ .title = "Call graph" });
-        const help = [_][]const u8{ "Titles, groups, widgets", "and animated edges.", "", "Map:" };
-        for (help, 0..) |line, at| side.row(@intCast(at)).print(line, muted);
-        gallery.view.drawMap(side.sub(.{ .row = 5 }, .{ .rows = 10, .columns = side.columns }), &gallery.places);
-        if (gallery.view.selected) |index| {
-            side.row(17).print("Selected:", muted);
-            const node = calls_nodes[index];
-            side.row(18).print(if (node.title.len > 0) node.title else node.label, .{ .bold = true, .foreground = blue });
+        const status = side.row(flow_keys.len + 1);
+        status.print(if (gallery.view.is_locked) "view only" else "editing", fg(if (gallery.view.is_locked) yellow else green));
+        var buffer: [48]u8 = undefined;
+        const count = gallery.view.chosen.count();
+        const index = gallery.view.selected orelse {
+            if (gallery.view.selected_edge != null) side.row(flow_keys.len + 2).print("1 edge selected", muted);
+
+            return;
+        };
+        if (index >= gallery.node_count) return;
+        const node = gallery.nodes[index];
+        const name = if (node.title.len > 0) node.title else node.label;
+        const text = if (count > 1) std.fmt.bufPrint(&buffer, "{d} nodes selected", .{count}) catch name else name;
+        side.row(flow_keys.len + 2).print(text, .{ .bold = true, .foreground = blue });
+    }
+
+    fn flowEvent(gallery: *Gallery, event: Terminal.Event) void {
+        if (event == .key and event.key.is(.char('r'))) {
+            // The graph of the program is within the limits of `layout`.
+            gallery.resetGraph() catch unreachable;
+            gallery.view.fit();
+
+            return;
         }
+        const places = gallery.places[0..gallery.node_count];
+        switch (gallery.view.handle(event, gallery.calls(), places)) {
+            .connected => gallery.connect(),
+            .reconnected => {
+                const edge = &gallery.edges[gallery.view.reconnected];
+                edge.from, edge.to = gallery.view.connection;
+            },
+            .delete => gallery.removeSelected(),
+            .ignored, .changed, .activated => {},
+        }
+    }
+
+    fn connect(gallery: *Gallery) void {
+        if (gallery.edge_count == edges_max) return;
+        const ends = gallery.view.connection;
+        gallery.edges[gallery.edge_count] = .{ .from = ends[0], .to = ends[1], .style = fg(yellow), .animated = true };
+        gallery.edge_count += 1;
+    }
+
+    fn removeSelected(gallery: *Gallery) void {
+        const left = gallery.view.remove(gallery.nodes[0..gallery.node_count], gallery.places[0..gallery.node_count], gallery.edges[0..gallery.edge_count]);
+        gallery.node_count = left.node_count;
+        gallery.edge_count = left.edge_count;
+        if (gallery.chart) |old| gallery.chart = left.new_index[old];
+        var count: usize = 0;
+        for (gallery.groups[0].members) |old| {
+            gallery.members[count] = left.new_index[old] orelse continue;
+            count += 1;
+        }
+        gallery.groups[0].members = gallery.members[0..count];
     }
 
     fn spinnerPage(gallery: *Gallery, body: Region) void {
@@ -825,7 +919,7 @@ const Gallery = struct {
             if (key.is(.page_down)) return gallery.show((@backingInt(gallery.page) + 1) % pages.len);
             if (key.is(.page_up)) return gallery.show((@backingInt(gallery.page) + pages.len - 1) % pages.len);
             if (gallery.page != .forms and gallery.page != .text) {
-                const deselects = gallery.page == .flow and gallery.view.selected != null;
+                const deselects = gallery.page == .flow and gallery.view.hasSelection();
                 if (key.is(.char('q')) or (key.is(.escape) and !deselects)) return false;
                 for (0..pages.len) |at| {
                     if (key.is(.char(@intCast('1' + at)))) return gallery.show(at);
@@ -864,13 +958,7 @@ const Gallery = struct {
 
     fn pageEvent(gallery: *Gallery, event: Terminal.Event) void {
         switch (gallery.page) {
-            .flow => {
-                if (gallery.view.handle(event, gallery.calls(), &gallery.places) != .connected) return;
-                if (gallery.edge_count == edges_max) return;
-                const ends = gallery.view.connection;
-                gallery.edges[gallery.edge_count] = .{ .from = ends[0], .to = ends[1], .style = fg(yellow), .animated = true };
-                gallery.edge_count += 1;
-            },
+            .flow => gallery.flowEvent(event),
             .code => {
                 if (event == .key) _ = gallery.diff_view.handle(event);
                 _ = gallery.code.handle(event);

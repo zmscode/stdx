@@ -21,6 +21,7 @@ const paint = @import("paint.zig");
 const Style = terminal_module.Style;
 
 pub const View = @import("View.zig");
+pub const Zoom = @import("zoom.zig").Zoom;
 pub const layout = layout_module.layout;
 pub const measure = layout_module.measure;
 pub const draw = paint.draw;
@@ -110,6 +111,8 @@ pub const Node = struct {
     width_min: u16 = 0,
     /// The fewest lines inside the outline.
     height_min: u16 = 0,
+    /// A `View` does not move, resize or remove a node that is pinned.
+    is_pinned: bool = false,
 };
 
 /// How the line of an edge looks.

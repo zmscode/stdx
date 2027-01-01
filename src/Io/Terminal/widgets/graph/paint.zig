@@ -8,6 +8,7 @@ const glyph_module = @import("../../screen/glyph.zig");
 const safe = @import("../text/safe.zig");
 const graph_module = @import("graph.zig");
 const route_module = @import("route.zig");
+const Zoom = @import("zoom.zig").Zoom;
 const Direction = @import("layout.zig").Direction;
 
 const Style = terminal_module.Style;
@@ -55,6 +56,38 @@ pub const DrawOptions = struct {
     grid_style: Style = .{ .foreground = .{ .basic = .bright_black } },
     /// A count that moves the dots of animated edges.
     tick: u64 = 0,
+    /// The level. At a level other than `full`, `offset` counts zoomed cells.
+    zoom: Zoom = .full,
+    /// More nodes that show as selected, such as a group that the user moves.
+    chosen: Chosen = .empty,
+    /// The index of an edge to mark.
+    selected_edge: ?usize = null,
+
+    /// A set of node indices.
+    ///
+    /// ```zig
+    /// var chosen: stdx.Io.Terminal.graph.DrawOptions.Chosen = .empty;
+    /// chosen.set(2);
+    /// ```
+    pub const Chosen = std.bit_set.Static(graph_module.nodes_max);
+
+    /// Tells if a node shows as selected.
+    ///
+    /// ```zig
+    /// if (options.isSelected(index)) count += 1;
+    /// ```
+    ///
+    /// Returns `true` for `selected` and for a node of `chosen`.
+    pub fn isSelected(
+        /// The settings.
+        options: DrawOptions,
+        /// The index of a node.
+        index: usize,
+    ) bool {
+        if (options.selected == index) return true;
+
+        return index < graph_module.nodes_max and options.chosen.isSet(index);
+    }
 
     /// A cell of the graph.
     ///
@@ -499,7 +532,9 @@ const Pen = struct {
         const title: u16 = @intCast(@min(safe.safeWidth(node.title), place.width));
         const is_title = title > 0 and cell.row == place.row and cell.column <= place.column +| title +| 2;
         if (is_title) return;
-        const is_selected = pen.options.selected == index;
+        // A node that is one or two lines high is a solid bar with no outline.
+        if (place.height < 3) return;
+        const is_selected = pen.options.isSelected(index);
         var look = if (is_selected) pen.options.selected_style else node.style;
         if (!pen.options.handles) {
             const border = borderOf(node.shape, pen.options.glyphs, is_selected);
@@ -697,8 +732,8 @@ fn drawLines(
     marked: bool,
 ) void {
     const direction = pen.options.direction;
-    for (routes, graph.edges[0..routes.len]) |route, edge| {
-        if (route.len == 0 or isMarked(edge, pen.options) != marked) continue;
+    for (routes, graph.edges[0..routes.len], 0..) |route, edge, index| {
+        if (route.len == 0 or isMarked(edge, index, pen.options) != marked) continue;
         const style = if (marked) pen.options.selected_edge_style else edge.style;
         if (edge.path == .straight) {
             pen.slant(cellOf(route.points[0], direction), cellOf(route.points[route.len - 1], direction), style);
@@ -718,9 +753,12 @@ fn drawLines(
 fn isMarked(
     /// The edge.
     edge: Edge,
+    /// Its index.
+    index: usize,
     /// The settings.
     options: DrawOptions,
 ) bool {
+    if (options.selected_edge == index) return true;
     const selected = options.selected orelse return false;
 
     return edge.from == selected or edge.to == selected;
@@ -741,9 +779,9 @@ fn isShared(
 ) bool {
     if (from >= graph.nodes.len) return false;
     var first: ?Style = null;
-    for (graph.edges[0..count]) |edge| {
+    for (graph.edges[0..count], 0..) |edge, index| {
         if (edge.from != from) continue;
-        if (isMarked(edge, options)) return false;
+        if (isMarked(edge, index, options)) return false;
         const style = first orelse {
             first = edge.style;
             continue;
@@ -790,6 +828,7 @@ fn drawNode(
     /// `true` for the selected node.
     is_selected: bool,
 ) void {
+    if (place.height < 3) return drawBar(pen, node, place, is_selected);
     const border = borderOf(node.shape, pen.options.glyphs, is_selected);
     var style = if (is_selected) pen.options.selected_style else node.style;
     // Many fonts draw a bold arc apart from its lines. The marks show the selection.
@@ -818,6 +857,36 @@ fn drawNode(
     drawTitle(pen, node.title, place, style);
     drawLabel(pen, node, place);
     drawMarks(pen, node.shape, place, is_selected, style);
+}
+
+/// Draws a node of a small zoom level: a solid bar in the colour of its outline,
+/// with the first line of its label or its title.
+fn drawBar(
+    /// The pen.
+    pen: Pen,
+    /// The node.
+    node: Node,
+    /// Its place, one or two lines high.
+    place: Place,
+    /// `true` for a selected node.
+    is_selected: bool,
+) void {
+    const outline = if (is_selected) pen.options.selected_style else node.style;
+    var style: Style = .{ .foreground = .{ .basic = .black }, .background = outline.foreground, .bold = is_selected };
+    if (outline.foreground == .default) style.background = .{ .basic = .white };
+    const right = place.column +| place.width;
+    for (0..place.height) |line| {
+        const row = place.row +| @as(i32, @intCast(line));
+        var column = place.column;
+        while (column < right) : (column += 1) pen.put(.{ .column = column, .row = row }, " ", 1, style);
+    }
+    if (pen.options.zoom == .far or place.width < 5) return;
+    const name = if (node.label.len > 0) node.label else node.title;
+    const first = name[0 .. std.mem.findScalar(u8, name, '\n') orelse name.len];
+    var buffer: [safe.line_len_max]u8 = undefined;
+    const short = safe.truncate(&buffer, first, @min(place.width - 2, graph_module.label_width_max), .{});
+    const width: u16 = @intCast(safe.safeWidth(short));
+    pen.text(.{ .column = place.column +| (place.width -| width) / 2, .row = place.row }, short, style);
 }
 
 /// Writes a title in the top line of a frame.
@@ -853,7 +922,8 @@ fn drawLabel(
     /// Its place.
     place: Place,
 ) void {
-    const room = place.width -| 4;
+    // A zoomed node has no space beside its text, so that the text fits.
+    const room = place.width -| @as(u16, if (pen.options.zoom == .full) 4 else 2);
     var count: u16 = 1;
     for (node.label) |byte| count +|= @intFromBool(byte == '\n');
     count = @min(count, graph_module.label_lines_max, place.height -| 2);
@@ -885,9 +955,9 @@ fn drawEnds(
 ) void {
     const options = pen.options;
     const is_down = options.direction == .top_down;
-    for (routes, graph.edges[0..routes.len]) |route, edge| {
+    for (routes, graph.edges[0..routes.len], 0..) |route, edge, index| {
         if (route.len == 0) continue;
-        const style = if (isMarked(edge, options)) options.selected_edge_style else edge.style;
+        const style = if (isMarked(edge, index, options)) options.selected_edge_style else edge.style;
         const head = cellOf(route.points[route.len - 1], options.direction);
         const heading = headingOf(route, options.direction);
         if (edge.animated and edge.path == .step) pen.flow(route);
@@ -900,11 +970,12 @@ fn drawEnds(
         };
         if (options.handles) pen.handle(graph, places, edge.to, behind, style);
     }
-    for (routes, graph.edges[0..routes.len]) |route, edge| {
+    if (options.zoom == .far) return;
+    for (routes, graph.edges[0..routes.len], 0..) |route, edge, index| {
         if (route.len == 0 or edge.label.len == 0) continue;
         var buffer: [safe.line_len_max]u8 = undefined;
         const label, const text = labelOf(edge, route, options.direction, &buffer);
-        const style = if (isMarked(edge, options)) options.selected_edge_style else edge.style;
+        const style = if (isMarked(edge, index, options)) options.selected_edge_style else edge.style;
         if (!is_down) {
             pen.put(label.cell, " ", 1, style);
             pen.put(.{ .column = label.cell.column + label.width + 1, .row = label.cell.row }, " ", 1, style);
@@ -1051,6 +1122,21 @@ pub fn draw(
 ) void {
     area.clear();
     if (area.rows == 0 or area.columns == 0) return;
+    var scaled: [graph_module.nodes_max]Place = undefined;
+    drawZoomed(area, graph, options.zoom.applyAll(places, &scaled), options);
+}
+
+/// Draws a graph with places in zoomed cells.
+fn drawZoomed(
+    /// Where it goes, not empty.
+    area: Region,
+    /// The nodes and edges.
+    graph: Graph,
+    /// The zoomed place of each node.
+    places: []const Place,
+    /// The part that shows, and how it looks.
+    options: DrawOptions,
+) void {
     const pen: Pen = .{ .area = area, .options = options };
     var buffer: [graph_module.edges_max]Route = undefined;
     const routes = routeAll(graph, places, options.direction, &buffer);
@@ -1062,13 +1148,51 @@ pub fn draw(
 
     const count = @min(graph.nodes.len, places.len);
     for (graph.nodes[0..count], places[0..count], 0..) |node, place, index| {
-        if (options.selected != index) drawNode(pen, node, place, false);
+        if (!options.isSelected(index)) drawNode(pen, node, place, false);
     }
-    // The selected node is on top of the others.
+    // The selected nodes are on top of the others.
+    for (graph.nodes[0..count], places[0..count], 0..) |node, place, index| {
+        if (options.isSelected(index) and options.selected != index) drawNode(pen, node, place, true);
+    }
     if (options.selected) |index| {
         if (index < count) drawNode(pen, graph.nodes[index], places[index], true);
     }
     drawEnds(pen, graph, places, routes);
+}
+
+/// Finds the edge with a line in a cell, the last one first.
+pub fn edgeAt(
+    /// The nodes and edges.
+    graph: Graph,
+    /// The zoomed place of each node.
+    places: []const Place,
+    /// The direction of the flow.
+    direction: Direction,
+    /// A column of the zoomed graph.
+    column: i32,
+    /// A row of the zoomed graph.
+    row: i32,
+) ?struct { index: usize, is_head: bool } {
+    var buffer: [graph_module.edges_max]Route = undefined;
+    const routes = routeAll(graph, places, direction, &buffer);
+    var found: ?usize = null;
+    var index = routes.len;
+    while (index > 0) {
+        index -= 1;
+        const route = routes[index];
+        if (route.len == 0) continue;
+        const head = cellOf(route.points[route.len - 1], direction);
+        if (head.column == column and head.row == row) return .{ .index = index, .is_head = true };
+        for (route.points[1..route.len], route.points[0 .. route.len - 1]) |to, from| {
+            const one = cellOf(from, direction);
+            const two = cellOf(to, direction);
+            const is_in_columns = column >= @min(one.column, two.column) and column <= @max(one.column, two.column);
+            const is_in_rows = row >= @min(one.row, two.row) and row <= @max(one.row, two.row);
+            if (is_in_columns and is_in_rows) found = found orelse index;
+        }
+    }
+
+    return if (found) |line| .{ .index = line, .is_head = false } else null;
 }
 
 /// The smallest and the largest cells of a drawing.
@@ -1108,7 +1232,21 @@ pub fn bounds(
     graph: Graph,
     /// The place of each node.
     places: []const Place,
-    /// The settings of the drawing. Only `direction` has an effect.
+    /// The settings of the drawing. Only `direction` and `zoom` have an effect.
+    options: DrawOptions,
+) Extent {
+    var scaled: [graph_module.nodes_max]Place = undefined;
+
+    return boundsZoomed(graph, options.zoom.applyAll(places, &scaled), options);
+}
+
+/// Finds the rectangle around a graph with places in zoomed cells.
+fn boundsZoomed(
+    /// The nodes and edges.
+    graph: Graph,
+    /// The zoomed place of each node.
+    places: []const Place,
+    /// The settings of the drawing.
     options: DrawOptions,
 ) Extent {
     const count = @min(graph.nodes.len, places.len);
