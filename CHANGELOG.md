@@ -9,6 +9,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.flags` reads flags before a command: give a struct a `command` field
+  with a union.
+- `help <command>` shows the help text of a command in `stdx.flags`.
+- `stdx.flags.Flag.count` makes a flag that counts, as in `-vvv`.
 - `stdx.time.Date.parse` reads `YYYY-MM-DD`, so `stdx.flags`, `stdx.env` and
   `stdx.csv` read a date field.
 - `stdx.time.Date.addDays` and `weekday`, with `stdx.time.Weekday`.

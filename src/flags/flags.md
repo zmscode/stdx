@@ -53,6 +53,7 @@ Use 'greet --help' for more.
 | `timeout: std.Io.Duration`                | `--timeout=1m30s`                               |
 | `memory: stdx.mem.ByteSize`               | `--memory=64MiB`                                |
 | `bind: std.Io.net.IpAddress`              | `--bind=127.0.0.1:8080`, `--bind=[::1]:80`      |
+| `since: stdx.time.Date`                   | `--since=2027-01-31`                            |
 | `positional: struct { path: []const u8 }` | arguments without a name, in field order        |
 
 A `bool` value is one that [`stdx.fmt.parseBool`](../fmt/fmt.zig) accepts, such
@@ -67,6 +68,8 @@ After `--`, each argument is positional.
 
 A `std.Io.net.IpAddress` value is one that `stdx.fmt.parseIpAddress` accepts.
 The port is 0 when the value has none.
+
+A `stdx.time.Date` value is one that `Date.parse` accepts.
 
 A type with `parse` can also give two optional declarations. `value_hint` is the
 text for a wrong value. `format` gives the default in `--help`.
@@ -95,8 +98,25 @@ const Args = struct {
 | `short`   | The short name, as in `-p`                                   |
 | `help`    | The text in `--help` and in completions                      |
 | `confirm` | A guess of this name always asks. See [Settings](#settings) |
+| `count`   | The flag counts how often it occurs. See [below](#counts)   |
 
 The name of a positional argument can be in `flags` too. It takes only `help`.
+
+## Counts
+
+A flag with `count` takes no value, and its field is an unsigned whole number.
+
+```zig
+const Args = struct {
+    verbose: u8 = 0,
+
+    pub const flags = .{ .verbose = stdx.flags.Flag{ .short = 'v', .count = true } };
+};
+```
+
+`-vvv`, `-v -v -v` and `--verbose -vv` each give 3. `-vvv` does not need
+`group_short`. The default applies only when the flag does not occur, and a count
+that is too large for the field gives its largest value.
 
 ## Commands
 
@@ -114,12 +134,37 @@ const Args = union(enum) {
 };
 ```
 
+### Flags before a command
+
+Give a struct a `command` field with a union. The other fields are the flags that
+come before the name of the command.
+
+```zig
+const Args = struct {
+    verbose: bool = false,
+    command: union(enum) {
+        serve: struct { port: u16 = 8080 },
+        version,
+    },
+};
+```
+
+`tool --verbose serve --port=80` sets `verbose` and `command.serve.port`. A flag
+of `Args` after the command is an error, with a hint to move it. The command is
+necessary, unless the field has a default. Such a struct cannot have
+`positional`. A command can have the same form, so the levels can go deeper.
+
+### Help for a command
+
+`tool help serve` shows the same text as `tool serve --help`. A command with the
+name `help` in your union replaces this.
+
 ## Rules
 
 - A value follows its name: `--port=8080`, not `--port 8080`. Thus a value
   cannot be confused with the next argument. `Options.assignment_separator`
   changes the `=`.
-- A flag that is not a list occurs one time at most.
+- A flag that is not a list or a count occurs one time at most.
 - Short names do not group: `-v -x`, not `-vx`, unless `group_short` is on.
 - `-h` and `--help` are reserved.
 
@@ -194,4 +239,4 @@ name, and the parser needs `=`.
 
 ## Not included
 
-Flags before a command, and completion for bash and zsh.
+Completion for bash and zsh.

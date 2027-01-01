@@ -41,6 +41,22 @@ pub fn dashed(
     }
 }
 
+/// True for a struct whose `command` field is a set of commands. Its flags come
+/// before the name of the command.
+pub inline fn hasCommand(
+    /// A struct of flags, or any other type.
+    comptime T: type,
+) bool {
+    if (@typeInfo(T) != .@"struct") return false;
+    if (!@hasField(T, "command")) return false;
+
+    // A union with `parse` is one value, such as an IP address.
+    const Field = @FieldType(T, "command");
+    if (@typeInfo(Field) != .@"union") return false;
+
+    return !@hasDecl(Field, "parse");
+}
+
 /// The names of the fields that are flags.
 pub fn flagNames(
     /// The struct of flags.
@@ -49,7 +65,8 @@ pub fn flagNames(
     comptime {
         var names: []const []const u8 = &.{};
         for (@typeInfo(T).@"struct".field_names) |name| {
-            if (!std.mem.eql(u8, name, "positional")) names = names ++ .{name};
+            const is_command = hasCommand(T) and std.mem.eql(u8, name, "command");
+            if (!is_command and !std.mem.eql(u8, name, "positional")) names = names ++ .{name};
         }
 
         return names;
@@ -70,6 +87,9 @@ pub const Flag = struct {
     help: []const u8 = "",
     /// Whether a guess of this name always asks first. See `Settings.closest`.
     confirm: bool = false,
+    /// Whether the flag counts how often it occurs, as in `-vvv`. The field must
+    /// be an unsigned whole number, and the flag takes no value.
+    count: bool = false,
 };
 
 /// What the parser knows about one command of a union.
@@ -115,6 +135,26 @@ pub fn shortName(
     comptime name: []const u8,
 ) ?u8 {
     return entry(T, name).short;
+}
+
+/// Whether a flag counts how often it occurs.
+pub fn isCount(
+    /// The struct of flags.
+    comptime T: type,
+    /// The name of the field.
+    comptime name: []const u8,
+) bool {
+    return entry(T, name).count;
+}
+
+/// Whether a flag stands alone, with no value after it.
+pub fn isBare(
+    /// The struct of flags.
+    comptime T: type,
+    /// The name of the field.
+    comptime name: []const u8,
+) bool {
+    return Scalar(@FieldType(T, name)) == bool or isCount(T, name);
 }
 
 /// The help text of a field or a command, or nothing.
@@ -166,9 +206,17 @@ fn checkEntry(comptime T: type, comptime name: []const u8, comptime Given: type)
             const wanted = if (Entry(T) == Flag) "Flag" else "CommandInfo";
             @compileError("flags: write stdx.flags." ++ wanted ++ "{ ... } for " ++ name);
         }
+        if (is_field and Given == Flag) {
+            if (@field(@field(T, decl), name).count) {
+                const info = @typeInfo(@FieldType(T, name));
+                if (info != .int or info.int.signedness != .unsigned) {
+                    @compileError("flags: a count needs an unsigned whole number: " ++ name);
+                }
+            }
+        }
         if (is_positional) {
             const given = @field(@field(T, decl), name);
-            if (given.short != null or given.confirm) {
+            if (given.short != null or given.confirm or given.count) {
                 @compileError("flags: an argument without a name takes only 'help': " ++ name);
             }
         }

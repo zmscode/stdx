@@ -8,6 +8,7 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const fmt = @import("../fmt/fmt.zig");
 const ByteSize = @import("../mem/mem.zig").ByteSize;
+const Date = @import("../time/Date.zig");
 const field_shape = @import("shape.zig");
 const guess = @import("guess.zig");
 const completions = @import("completions.zig");
@@ -15,6 +16,9 @@ const Scalar = field_shape.Scalar;
 const dashed = field_shape.dashed;
 const description = field_shape.description;
 const flagNames = field_shape.flagNames;
+const hasCommand = field_shape.hasCommand;
+const isBare = field_shape.isBare;
+const isCount = field_shape.isCount;
 const isList = field_shape.isList;
 const shortName = field_shape.shortName;
 
@@ -111,6 +115,8 @@ const Parser = struct {
     index: usize = 0,
     /// The commands that led here, each one after a space.
     path: []const u8 = "",
+    /// The long names of the flags that must come before a command.
+    outer: []const []const u8 = &.{},
 
     fn next(parser: *Parser) ?[:0]const u8 {
         if (parser.index == parser.argv.len) return null;
@@ -156,26 +162,62 @@ const Parser = struct {
 
         switch (@typeInfo(T)) {
             .@"union" => {
-                comptime field_shape.checkEntries(T);
                 const name = parser.next() orelse return parser.noCommand(T);
-                if (isHelp(name)) return parser.help(T, path);
-
-                if (try parser.dispatch(T, path, name)) |result| return result;
-
-                const names = comptime commandNames(T);
-                if (closest(name, names)) |near| {
-                    const confirm = guess.needsConfirm(T, near);
-                    if (try parser.accept("the command", name, near, confirm)) {
-                        return (try parser.dispatch(T, path, near)).?;
-                    }
-                }
-
-                return parser.unknownCommand(T, name);
+                return parser.named(T, T, path, name);
             },
             .@"struct" => return parser.flags(T, path),
             // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
             else => @compileError("flags: expected a struct or a union, found " ++ @typeName(T)),
         }
+    }
+
+    /// Reads the command with the name `name`, and all that follows it. `Shown`
+    /// is the type whose help text belongs to `path`: `T`, or the struct with the
+    /// `command` field.
+    fn named(
+        parser: *Parser,
+        comptime T: type,
+        comptime Shown: type,
+        comptime path: []const u8,
+        name: []const u8,
+    ) ParseError!T {
+        comptime field_shape.checkEntries(T);
+        if (isHelp(name)) return parser.help(Shown, path);
+
+        if (try parser.dispatch(T, path, name)) |result| return result;
+        // A command of the program with the name `help` comes first.
+        if (std.mem.eql(u8, name, "help")) return parser.helpFor(Shown, path);
+
+        const names = comptime commandNames(T);
+        if (closest(name, names)) |near| {
+            const confirm = guess.needsConfirm(T, near);
+            if (try parser.accept("the command", name, near, confirm)) {
+                return (try parser.dispatch(T, path, near)).?;
+            }
+        }
+
+        return parser.unknownCommand(T, name);
+    }
+
+    /// `help serve` shows the text of `serve --help`. Always returns an error.
+    fn helpFor(parser: *Parser, comptime T: type, comptime path: []const u8) ParseError {
+        parser.path = path;
+        const name = parser.next() orelse return parser.help(T, path);
+
+        const Commands = if (hasCommand(T)) @FieldType(T, "command") else T;
+        if (@typeInfo(Commands) != .@"union") return parser.unexpected(struct {}, name);
+
+        const info = @typeInfo(Commands).@"union";
+        inline for (info.field_names, info.field_types) |field_name, Payload| {
+            const command_name = comptime dashed(field_name);
+
+            if (std.mem.eql(u8, name, command_name)) {
+                const Child = if (Payload == void) struct {} else Payload;
+                return parser.helpFor(Child, path ++ " " ++ command_name);
+            }
+        }
+
+        return parser.unknownCommand(Commands, name);
     }
 
     /// Runs the command with this name, or returns null when there is none.
@@ -280,8 +322,15 @@ const Parser = struct {
         var values: [names.len]std.ArrayList([:0]const u8) = @splat(.empty);
         var positionals: std.ArrayList([:0]const u8) = .empty;
         var only_positionals = false;
+        var chosen: if (hasCommand(T)) ?@FieldType(T, "command") else void = if (hasCommand(T)) null else {};
 
         while (parser.next()) |arg| {
+            if (hasCommand(T) and !isFlag(arg)) {
+                // The command takes all the arguments that remain.
+                parser.outer = try std.mem.concat(parser.arena, []const u8, &.{ parser.outer, comptime longNames(T) });
+                chosen = try parser.named(@FieldType(T, "command"), T, path, arg);
+                break;
+            }
             if (only_positionals or !isFlag(arg)) {
                 try positionals.append(parser.arena, arg);
                 continue;
@@ -306,6 +355,11 @@ const Parser = struct {
 
         if (@hasField(T, "positional")) {
             result.positional = try parser.positional(@FieldType(T, "positional"), positionals.items);
+        }
+        if (hasCommand(T)) {
+            parser.path = path;
+            result.command = chosen orelse defaultOf(T, "command") orelse
+                return parser.noCommand(@FieldType(T, "command"));
         }
 
         return result;
@@ -358,9 +412,12 @@ const Parser = struct {
 
             if (is_short or std.mem.eql(u8, written, long)) {
                 const Value = Scalar(@FieldType(T, name));
+                if (comptime isCount(T, name)) {
+                    if (separator != null) return parser.extraValue(written);
+                }
                 const text: [:0]const u8 = if (separator) |at|
                     arg[at + 1 ..]
-                else if (Value == bool)
+                else if (comptime isBare(T, name))
                     "true"
                 else
                     "";
@@ -397,8 +454,10 @@ const Parser = struct {
         arg: []const u8,
         values: []std.ArrayList([:0]const u8),
     ) ParseError!bool {
-        if (!parser.options.settings.group_short) return false;
         if (arg.len < 3 or arg[1] == '-') return false;
+        // One letter again and again needs no setting when it counts, as in `-vvv`.
+        const is_count = std.mem.allEqual(u8, arg[1..], arg[1]) and isCounter(T, arg[1]);
+        if (!parser.options.settings.group_short and !is_count) return false;
         // All the letters must be correct before one of them counts.
         for (arg[1..]) |byte| {
             if (!isSwitch(T, byte)) return false;
@@ -411,6 +470,14 @@ const Parser = struct {
         }
 
         return true;
+    }
+
+    fn extraValue(parser: *Parser, written: []const u8) ParseError {
+        const failure = parser.fail("{s} takes no value", .{written});
+        try parser.hint("write {s} one time for each step", .{written});
+        try parser.more();
+
+        return failure;
     }
 
     /// The hint repeats the next argument if it can be the value, as in `--port 80`.
@@ -429,7 +496,10 @@ const Parser = struct {
         const failure = parser.fail("unknown flag '{s}'", .{written});
         const names = comptime longNames(T);
 
-        if (closest(std.mem.trimStart(u8, written, "-"), names)) |near| {
+        const long = std.mem.trimStart(u8, written, "-");
+        if (isOneOf(parser.outer, long) and std.mem.startsWith(u8, written, "--")) {
+            try parser.hint("write {s} before the command", .{written});
+        } else if (closest(long, names)) |near| {
             try parser.hint("did you mean '--{s}'?", .{near});
         } else if (areShortNames(T, written)) {
             try parser.hint("write each short name alone, as in -{c} -{c}", .{ written[1], written[2] });
@@ -462,6 +532,10 @@ const Parser = struct {
         const Field = @FieldType(T, name);
         const long = "--" ++ comptime dashed(name);
 
+        if (comptime isCount(T, name)) {
+            if (texts.len == 0) return defaultOf(T, name) orelse 0;
+            return std.math.cast(Field, texts.len) orelse std.math.maxInt(Field);
+        }
         if (texts.len == 0) {
             return defaultOf(T, name) orelse parser.missingFlag(long, comptime example(Scalar(Field)));
         }
@@ -696,10 +770,27 @@ fn longNames(comptime T: type) []const []const u8 {
     }
 }
 
+fn isOneOf(names: []const []const u8, name: []const u8) bool {
+    for (names) |each| {
+        if (std.mem.eql(u8, each, name)) return !std.mem.eql(u8, name, "help");
+    }
+
+    return false;
+}
+
+/// True when `byte` is the short name of a flag that counts.
+fn isCounter(comptime T: type, byte: u8) bool {
+    inline for (comptime flagNames(T)) |name| {
+        if (shortName(T, name) == byte) return isCount(T, name);
+    }
+
+    return false;
+}
+
 /// True when `byte` is the short name of a flag with no value.
 fn isSwitch(comptime T: type, byte: u8) bool {
     inline for (comptime flagNames(T)) |name| {
-        if (shortName(T, name) == byte) return Scalar(@FieldType(T, name)) == bool;
+        if (shortName(T, name) == byte) return isBare(T, name);
     }
 
     return false;
@@ -739,6 +830,9 @@ fn check(comptime T: type) void {
         }
 
         if (@hasField(T, "positional")) checkPositional(@FieldType(T, "positional"));
+        if (@hasField(T, "positional") and hasCommand(T)) {
+            @compileError("flags: a type with commands cannot have 'positional'");
+        }
     }
 }
 
@@ -778,23 +872,31 @@ fn writeCommandHelp(
     try writer.print("Usage: {s}{s}", .{ options.program, path });
     switch (@typeInfo(T)) {
         .@"union" => try writer.writeAll(" <command>\n"),
-        .@"struct" => try writeUsage(T, writer),
+        .@"struct" => if (hasCommand(T))
+            try writer.writeAll(" [flags] <command>\n")
+        else
+            try writeUsage(T, writer),
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
         else => comptime unreachable,
     }
     if (@hasDecl(T, "about")) try writer.print("\n{s}\n", .{T.about});
 
     switch (@typeInfo(T)) {
-        .@"union" => |info| {
-            try writer.writeAll("\nCommands:\n");
-            inline for (info.field_names) |name| {
-                try writeRow(writer, "  " ++ comptime dashed(name), description(T, name));
-                try writer.writeByte('\n');
-            }
+        .@"union" => try writeCommands(T, writer),
+        .@"struct" => {
+            if (hasCommand(T)) try writeCommands(@FieldType(T, "command"), writer);
+            try writeRows(T, writer, options.assignment_separator);
         },
-        .@"struct" => try writeRows(T, writer, options.assignment_separator),
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
         else => comptime unreachable,
+    }
+}
+
+fn writeCommands(comptime T: type, writer: *Io.Writer) Io.Writer.Error!void {
+    try writer.writeAll("\nCommands:\n");
+    inline for (@typeInfo(T).@"union".field_names) |name| {
+        try writeRow(writer, "  " ++ comptime dashed(name), description(T, name));
+        try writer.writeByte('\n');
     }
 }
 
@@ -836,13 +938,15 @@ fn writeRows(comptime T: type, writer: *Io.Writer, separator: u8) Io.Writer.Erro
         var buffer: [128]u8 = undefined;
         var label: Io.Writer = .fixed(&buffer);
         try label.writeAll(short ++ "--" ++ comptime dashed(name));
-        if (Value != bool) {
+        if (comptime !isBare(T, name)) {
             const Item = if (comptime isList(Value)) @typeInfo(Value).pointer.child else Value;
             try label.print("{c}{s}", .{ separator, comptime placeholder(Item) });
         }
 
         try writeRow(writer, label.buffered(), description(T, name));
-        try writeDefault(T, name, writer);
+        if (comptime isCount(T, name)) {
+            try writer.writeByte('\n');
+        } else try writeDefault(T, name, writer);
     }
     try writeRow(writer, "  -h, --help", "Show this text");
     try writer.writeByte('\n');
@@ -896,6 +1000,7 @@ fn placeholder(comptime T: type) []const u8 {
         if (T == Io.Duration) return "<duration>";
         if (T == ByteSize) return "<size>";
         if (T == Io.net.IpAddress) return "<address>";
+        if (T == Date) return "<date>";
         if (hasParse(T)) return "<value>";
 
         return switch (@typeInfo(T)) {

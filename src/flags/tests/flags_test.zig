@@ -518,3 +518,120 @@ test "parse reads an IP address and names it in the help text" {
     try flags.writeHelp(Listen, &output.writer, options);
     try testing.expect(std.mem.indexOf(u8, output.written(), "--bind=<address>") != null);
 }
+
+const Global = struct {
+    verbose: u8 = 0,
+    profile: []const u8 = "dev",
+    command: union(enum) {
+        serve: struct { port: u16 = 80 },
+        db: union(enum) { migrate },
+        version,
+    },
+
+    pub const flags = .{ .verbose = Flag{ .short = 'v', .count = true, .help = "Say more" } };
+};
+
+fn expectFailure(comptime T: type, argv: []const [:0]const u8, expected: []const u8) !void {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var output: std.Io.Writer.Allocating = .init(arena.allocator());
+
+    const result = flags.parseSlice(T, arena.allocator(), argv, .{ .output = &output.writer });
+    try testing.expectError(error.InvalidArguments, result);
+    try testing.expect(std.mem.indexOf(u8, output.written(), expected) != null);
+}
+
+fn expectHelp(argv: []const [:0]const u8, start: []const u8) !void {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var output: std.Io.Writer.Allocating = .init(arena.allocator());
+
+    const result = flags.parseSlice(Global, arena.allocator(), argv, .{ .output = &output.writer });
+    try testing.expectError(error.Help, result);
+    try testing.expectStringStartsWith(output.written(), start);
+}
+
+test "parse reads flags before a command" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+
+    const args = try parse(Global, arena.allocator(), &.{ "--profile=prod", "serve", "--port=9" });
+    try testing.expectEqualStrings("prod", args.profile);
+    try testing.expectEqual(9, args.command.serve.port);
+
+    const nested = try parse(Global, arena.allocator(), &.{ "db", "migrate" });
+    try testing.expectEqual(.migrate, std.meta.activeTag(nested.command.db));
+
+    try expectFailure(Global, &.{"-v"}, "a command is necessary");
+    try expectFailure(Global, &.{ "version", "--profile=a" }, "write --profile before the command");
+    try expectFailure(Global, &.{"sreve"}, "did you mean 'serve'?");
+}
+
+test "parse uses the default command" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const Args = struct { command: union(enum) { list, clear } = .list };
+
+    const args = try parse(Args, arena.allocator(), &.{});
+    try testing.expectEqual(.list, std.meta.activeTag(args.command));
+}
+
+test "parse counts a flag" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+
+    const cases = [_]struct { []const [:0]const u8, u8 }{
+        .{ &.{"version"}, 0 },
+        .{ &.{ "-v", "version" }, 1 },
+        .{ &.{ "-vvv", "version" }, 3 },
+        .{ &.{ "-vv", "--verbose", "version" }, 3 },
+    };
+    for (cases) |case| {
+        const args = try parse(Global, arena.allocator(), case[0]);
+        try testing.expectEqual(case[1], args.verbose);
+    }
+    try expectFailure(Global, &.{ "--verbose=2", "version" }, "--verbose takes no value");
+}
+
+test "help before a command shows its help text" {
+    try expectHelp(&.{"--help"}, "Usage: program [flags] <command>\n");
+    try expectHelp(&.{"help"}, "Usage: program [flags] <command>\n");
+    try expectHelp(&.{ "help", "serve" }, "Usage: program serve [flags]\n");
+    try expectHelp(&.{ "help", "db" }, "Usage: program db <command>\n");
+    try expectHelp(&.{ "help", "db", "migrate" }, "Usage: program db migrate [flags]\n");
+    try expectHelp(&.{ "db", "help", "migrate" }, "Usage: program db migrate [flags]\n");
+    try expectFailure(Global, &.{ "help", "nope" }, "unknown command 'nope'");
+}
+
+test "help lists the commands and the flags before them" {
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+
+    try flags.writeHelp(Global, &output.writer, .{});
+    for ([_][]const u8{ "Commands:", "  serve", "Flags:", "  -v, --verbose", "Say more", "--profile=<text>" }) |part| {
+        try testing.expect(std.mem.indexOf(u8, output.written(), part) != null);
+    }
+    try testing.expect(std.mem.indexOf(u8, output.written(), "--verbose=") == null);
+}
+
+test "fish completes the flags before a command, and the commands" {
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+
+    try flags.writeFishCompletions(Global, &output.writer, .{ .program = "tool" });
+    for ([_][]const u8{ "-s v -l verbose", "-a serve", "--profile=", "--port=" }) |part| {
+        try testing.expect(std.mem.indexOf(u8, output.written(), part) != null);
+    }
+}
+
+test "help and dates as a program reads them" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const Date = @import("../../time/Date.zig");
+    const Report = struct { since: Date };
+
+    const args = try parse(Report, arena.allocator(), &.{"--since=2027-01-31"});
+    try testing.expectEqual(31, args.since.day);
+    try expectFailure(Report, &.{"--since=31/01/2027"}, "use a date, such as 2027-01-31");
+    try expectFailure(Report, &.{}, "--since=<date>");
+}

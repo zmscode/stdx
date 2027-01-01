@@ -94,7 +94,9 @@ const Script = struct {
     fn node(script: Script, comptime T: type, comptime path: []const u8) Io.Writer.Error!void {
         const is_union = @typeInfo(T) == .@"union";
         // A struct at the top needs no test: its flags are always correct.
-        const suffix: ?[]const u8 = if (is_union) "_at" else if (path.len > 0) "_under" else null;
+        // Flags that come before a command are correct only until its name.
+        const has_command = field_shape.hasCommand(T);
+        const suffix: ?[]const u8 = if (is_union or has_command) "_at" else if (path.len > 0) "_under" else null;
 
         const takes_files = !is_union and @hasField(T, "positional");
         if (!takes_files) {
@@ -107,6 +109,7 @@ const Script = struct {
         try script.end("Show the help text");
 
         if (is_union) return script.commands(T, path);
+        if (has_command) try script.commands(@FieldType(T, "command"), path);
         inline for (comptime field_shape.flagNames(T)) |name| {
             try script.flag(T, name, suffix, path);
         }
@@ -146,7 +149,7 @@ const Script = struct {
         const long = "--" ++ comptime plain(field_shape.dashed(name));
         const text = field_shape.description(T, name);
 
-        if (Value == bool) {
+        if (Value == bool or comptime field_shape.isCount(T, name)) {
             try script.begin(suffix, path);
             if (field_shape.shortName(T, name)) |byte| try script.out.print(" -s {c}", .{byte});
             try script.out.print(" -l {s}", .{long[2..]});
