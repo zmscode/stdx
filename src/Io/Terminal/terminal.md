@@ -43,6 +43,8 @@ task, with the `.wake` event. Send the news in a `std.Io.Queue`, then call it.
 Start the session with `.wake = true`. `Session.setTitle` and `notify` change
 the title of the window, and show a notification.
 
+`zig build gallery` shows [each widget](../../../examples/gallery.zig), on nine
+pages.
 `zig build demo` runs [a small program](../../../examples/tui.zig).
 `zig build browse` runs [a file browser](../../../examples/browse.zig).
 `zig build live` runs

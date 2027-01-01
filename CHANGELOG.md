@@ -9,6 +9,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `zig build gallery`: a program that shows the terminal widgets.
 - Widgets for reports: `draw.Columns`, `draw.fitWidths`, `draw.writeBars`,
   `draw.Tree`, `draw.writeFields`, `draw.LiveLine` and `draw.truncate`.
 - `Terminal.writeSafe`, `Terminal.Lines` with a hanging indent, `Screen.writeLines`,
