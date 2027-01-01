@@ -323,6 +323,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   docs pages show an overview of `stdx.uuid`.
 - The doc comments and examples of `stdx.sort` follow the style guide, and
   `sort.md` is its overview.
+- The doc comments and examples of `stdx.simd` follow the style guide, and
+  `simd.md` is its overview. They say when an integer `sum` overflows with no
+  panic.
 - The doc comments and examples of `stdx.time`, and its overview, follow the
   style guide.
 - The doc comments and examples of `stdx.log`, and its overview, follow the

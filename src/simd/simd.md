@@ -1,0 +1,64 @@
+# stdx.simd
+
+SIMD for work on whole slices that `std` does one item at a time.
+
+## When to use it
+
+- You add a long list of numbers in a hot loop.
+- You compute a dot product of two float slices.
+- You look for one of a few bytes in a long text.
+
+## What is in it
+
+- `sum`: the sum of the values of a slice. Use it for a long list of numbers.
+- `dot`: the sum of the products of two float slices. Use it for weights, energy
+  or the likeness of two vectors.
+- `findAny`: the index of the first byte that is in a set. Use it to find the
+  next separator in a long text.
+
+## Example
+
+A program reads samples of a signal, and wants their mean and their energy.
+
+```zig
+const samples = [_]f32{ 1, 2, 3, 4 };
+
+// The mean is the sum, divided by the number of samples.
+const mean = stdx.simd.sum(f32, &samples) / samples.len;
+// The energy is the sum of the squares: the samples times themselves.
+const energy = stdx.simd.dot(f32, &samples, &samples);
+
+std.debug.assert(mean == 2.5 and energy == 30);
+```
+
+## Design
+
+SIMD (single instruction, multiple data) does one operation on several values at
+the same time. In a loop that adds floats, the compiler keeps the order of the
+additions, so it adds one value at a time.
+
+`sum` and `dot` keep four totals, so that the CPU can do four additions at the same
+time. Thus the order of the additions is not that of a simple loop.
+
+One measurement on an Apple M6 with `-O fast` and 65,536 items, the median of 2,000
+runs:
+
+- `f32` sum: about 33 µs for a loop, and 2.5 µs for `sum`.
+- `u32` sum: about 15 µs for a loop, and 2.3 µs for `sum`.
+- `f32` dot product: about 35 µs for a loop, and 4 µs for `dot`.
+- One of 4 bytes, no match: about 29 µs for `std.mem.findAny`, and 2 µs for
+  `findAny`.
+
+`std.mem.findScalar` and `std.mem.countScalar` already use SIMD, so the module has
+no copy of them.
+
+## Limits
+
+- `dot` takes floats only.
+- `sum` does not find each integer overflow: it can return a wrong number with
+  no panic.
+- With signed integers, `sum` can panic although the final sum fits in `T`.
+- The last digits of a float result can differ between targets.
+- `findAny` needs a set that is known at compile time.
+- There is no minimum, maximum, square root or number parsing. Measure such a loop
+  before you add one.
