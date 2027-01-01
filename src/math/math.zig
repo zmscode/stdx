@@ -26,6 +26,7 @@ const cast = @import("cast.zig");
 const ratio = @import("ratio.zig");
 const id = @import("id.zig");
 const units = @import("units.zig");
+const bounds = @import("bounds.zig");
 
 pub const Summary = stats.Summary;
 /// The middle, spread and outliers of a list of measurements.
@@ -49,6 +50,11 @@ pub const Percent = ratio.Percent;
 pub const Probability = ratio.Probability;
 
 pub const Id = id.Id;
+
+pub const BigInt = @import("BigInt.zig");
+
+pub const Limit = bounds.Limit;
+pub const Bounded = bounds.Bounded;
 
 pub const Angle = units.Angle;
 pub const Distance = units.Distance;

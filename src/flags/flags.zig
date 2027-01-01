@@ -380,6 +380,9 @@ const Parser = struct {
         if (T == Io.Duration) return parser.hint("use a duration, such as 30s or 1h30m", .{});
         if (T == ByteSize) return parser.hint("use a size, such as 512B or 64KiB", .{});
         if (comptime hasParse(T)) {
+            // A type can say which values are correct.
+            if (@hasDecl(T, "value_hint")) return parser.hint("{s}", .{@as([]const u8, T.value_hint)});
+
             return parser.hint("the value is not correct ({s})", .{@errorName(err)});
         }
 
@@ -440,6 +443,14 @@ fn convert(comptime T: type, text: [:0]const u8) !T {
         .@"enum" => std.meta.stringToEnum(T, text) orelse error.UnknownName,
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
         else => @compileError("flags: unsupported type " ++ @typeName(T)),
+    };
+}
+
+fn hasFormat(comptime T: type) bool {
+    return switch (@typeInfo(T)) {
+        .@"struct", .@"union", .@"enum" => @hasDecl(T, "format"),
+        // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
+        else => false,
     };
 }
 
@@ -722,11 +733,13 @@ fn writeValue(writer: *Io.Writer, shown: anytype) Io.Writer.Error!void {
 
     if (T == []const u8 or T == [:0]const u8) return writer.print(" (default: {s})", .{shown});
     if (T == Io.Duration or T == ByteSize) return writer.print(" (default: {f})", .{shown});
+    // Before the switch, because an enum with no named tags has no `@tagName`.
+    if (comptime hasFormat(T)) return writer.print(" (default: {f})", .{shown});
 
     switch (@typeInfo(T)) {
         .int, .float => try writer.print(" (default: {d})", .{shown}),
         .@"enum" => try writer.print(" (default: {s})", .{@tagName(shown)}),
-        // A type with its own `parse` has no text form that the parser knows.
+        // A type with no `format` has no text form that the parser knows.
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
         else => {},
     }

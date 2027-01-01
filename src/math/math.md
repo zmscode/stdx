@@ -26,6 +26,7 @@ Use it when `std.math` is not enough:
 
 ### Calculations
 
+- `BigInt`: a whole number of any size, which you change in place.
 - `exactCast`: a cast between number types that gives `null` when the value would change.
 - `mulDiv`, `powMod`, `inverseMod`, `isPrime`: whole numbers without overflow.
 - `select`, `prefixSums`, `Fenwick`, `reduce`: ranks, sums of ranges and indexes.
@@ -39,6 +40,8 @@ Use it when `std.math` is not enough:
 - `Percent` and `Probability`: 25 % and 0.25 cannot be mixed by accident.
 - `Id`: one ID type for each kind of thing.
 - `Angle` and `Distance`: a value that knows its unit.
+- `Limit`: a maximum that can be `.unlimited`.
+- `Bounded`: a whole number that stays in a range.
 
 ### Graphics
 
@@ -85,7 +88,7 @@ The checked types are plain structs and enums, so they cost nothing at run time.
 Zig has no operator overloading, so arithmetic is a method call. `Angle` holds
 radians and `Distance` holds metres, and the unit is a choice at input and output.
 
-No function allocates, and no type has a lock. Each type has a size that the
+Only `BigInt` allocates, and no type has a lock. Each other type has a size that the
 compiler knows, so it can live in a global or on the stack. With many threads,
 give each thread its own value and merge them at the end.
 

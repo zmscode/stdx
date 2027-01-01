@@ -26,6 +26,11 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.math.Limit`, a maximum that can be `.unlimited`, and `Bounded`, a whole
+  number that stays in a range.
+- `stdx.math.BigInt`, a whole number of any size that you change in place.
+- `stdx.flags` shows the default of a type with `format`, and the `value_hint`
+  of a type for a wrong value.
 - `stdx.math.exactCast`, which casts between number types and gives `null` when
   the value would change.
 - `stdx.math.Percent`, `Probability`, `Id`, `Angle` and `Distance`.

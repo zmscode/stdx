@@ -42,6 +42,8 @@ test {
     _ = @import("Io/tests/path_test.zig");
     _ = @import("log/tests/log_test.zig");
     _ = @import("log/tests/throttle_test.zig");
+    _ = @import("math/tests/big_int_test.zig");
+    _ = @import("math/tests/bounds_test.zig");
     _ = @import("math/tests/cast_test.zig");
     _ = @import("math/tests/id_test.zig");
     _ = @import("math/tests/math_test.zig");

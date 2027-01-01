@@ -48,6 +48,7 @@ Use 'greet --help' for more.
 | `mode: enum { fast, safe }`               | `--mode=safe`                                   |
 | `header: []const []const u8 = &.{}`       | `--header=a --header=b`                         |
 | `version: std.SemanticVersion`            | each type with `parse([]const u8)`              |
+| `port: stdx.math.Bounded(u16, 1, 65535)`  | `--port=80`, and the message gives the range    |
 | `dry_run: bool = false`                   | `--dry-run`                                     |
 | `timeout: std.Io.Duration`                | `--timeout=1m30s`                               |
 | `memory: stdx.mem.ByteSize`               | `--memory=64MiB`                                |
@@ -62,6 +63,9 @@ A `stdx.mem.ByteSize` value is one that `stdx.fmt.parseByteSize` accepts.
 
 A list in `positional` must be last, and it takes all the arguments that remain.
 After `--`, each argument is positional.
+
+A type with `parse` can also give two optional declarations. `value_hint` is the
+text for a wrong value. `format` gives the default in `--help`.
 
 ## Help text and short names
 
