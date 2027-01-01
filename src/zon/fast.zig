@@ -49,13 +49,13 @@ const Number = struct {
 
 /// Tells if this parser can read a `T`.
 ///
-/// Returns `true` for a boolean, an integer, a float, and for a slice or struct
-/// of types that it can read.
+/// Returns `true` for a boolean, an integer, a float and an enum, and for a
+/// slice, array, optional, struct, tuple or union of types that it can read.
 ///
 /// ```zig
-/// // A struct of plain fields goes to this parser. An enum does not, yet.
-/// comptime std.debug.assert(fast.supports(struct { port: u16 }));
-/// comptime std.debug.assert(!fast.supports(enum { on, off }));
+/// // A struct of plain fields goes to this parser. A single pointer does not.
+/// comptime std.debug.assert(fast.supports(struct { port: ?u16 }));
+/// comptime std.debug.assert(!fast.supports(*const u16));
 /// ```
 pub fn supports(
     /// The type of the result.
@@ -79,11 +79,14 @@ fn supportsSeen(
     const next = seen ++ .{T};
 
     return switch (@typeInfo(T)) {
-        .bool, .int, .float => true,
+        .bool, .int, .float, .@"enum" => true,
+        .array => |array| supportsSeen(array.child, next),
+        .optional => |optional| supportsSeen(optional.child, next),
         .pointer => |pointer| pointer.size == .slice and pointer.sentinel() == null and
             pointer.attrs.@"align" == null and !pointer.attrs.@"volatile" and
             supportsSeen(pointer.child, next),
-        .@"struct" => |info| !info.is_tuple and info.layout == .auto and supportsFields(T, next),
+        .@"struct" => |info| info.layout == .auto and supportsFields(T, next),
+        .@"union" => |info| info.field_names.len > 0 and supportsVariants(T, next),
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
         else => false,
     };
@@ -100,6 +103,20 @@ fn supportsFields(
     const info = @typeInfo(T).@"struct";
     for (info.field_types, info.field_attrs) |Field, attributes| {
         if (attributes.@"comptime" or !supportsSeen(Field, seen)) return false;
+    }
+
+    return true;
+}
+
+/// Returns `true` when the parser can read the value of each variant of a union.
+fn supportsVariants(
+    /// The union type.
+    comptime T: type,
+    /// The types that the function already examines.
+    comptime seen: []const type,
+) bool {
+    for (@typeInfo(T).@"union".field_types) |Field| {
+        if (Field != void and !supportsSeen(Field, seen)) return false;
     }
 
     return true;
@@ -310,6 +327,22 @@ const Parser = struct {
             },
             .int => out.* = try self.integer(T),
             .float => out.* = try self.float(T),
+            .@"enum" => out.* = try self.literal(T),
+            .optional => |optional| {
+                self.space();
+                if (self.word("null")) {
+                    out.* = null;
+                } else {
+                    var some: optional.child = undefined;
+                    try self.value(optional.child, &some);
+                    out.* = some;
+                }
+            },
+            .array => |array| {
+                try self.fixed(array.child, out);
+                // A sentinel is after the last item.
+                if (array.sentinel()) |sentinel| out[array.len] = sentinel;
+            },
             .pointer => |pointer| {
                 // ZON reads a string only into constant bytes. A `[]u8` is a list
                 // of numbers.
@@ -319,7 +352,12 @@ const Parser = struct {
                     out.* = try self.slice(pointer.child);
                 }
             },
-            .@"struct" => try self.object(T, out),
+            .@"struct" => |info| if (info.is_tuple) {
+                try self.tuple(T, out);
+            } else {
+                try self.object(T, out);
+            },
+            .@"union" => try self.variant(T, out),
             // lint:allow switch_else: `supports` refuses each other type.
             else => comptime unreachable,
         }
@@ -518,6 +556,140 @@ const Parser = struct {
         return items.toOwnedSlice(self.arena);
     }
 
+    /// Reads exactly as many items as an array has.
+    ///
+    /// Errors: as for `parse`.
+    fn fixed(
+        /// The parser.
+        self: *Parser,
+        /// The type of one item.
+        comptime Child: type,
+        /// The array that gets the items.
+        out: []Child,
+    ) FastError!void {
+        try self.open();
+        var count: usize = 0;
+        var more = !self.take('}');
+        // Each turn reads one item.
+        while (more) {
+            if (count == out.len) return error.Fallback;
+            try self.value(Child, &out[count]);
+            count += 1;
+            more = try self.another();
+        }
+        if (count != out.len) return error.Fallback;
+    }
+
+    /// Reads a tuple, which has each of its items.
+    ///
+    /// Errors: as for `parse`.
+    fn tuple(
+        /// The parser.
+        self: *Parser,
+        /// The tuple type.
+        comptime T: type,
+        /// Gets the value.
+        result: *T,
+    ) FastError!void {
+        try self.open();
+        var more = !self.take('}');
+        inline for (@typeInfo(T).@"struct".field_types, 0..) |Field, index| {
+            if (!more) return error.Fallback;
+            try self.value(Field, &result[index]);
+            more = try self.another();
+        }
+        if (more) return error.Fallback;
+    }
+
+    /// Reads a name after its `.`, such as the name of an enum value.
+    ///
+    /// Returns the field of `Tag` that has the name, or `error.Fallback`.
+    fn named(
+        /// The parser. `index` is after the `.`.
+        self: *Parser,
+        /// An enum type.
+        comptime Tag: type,
+    ) FastError!Tag {
+        self.space();
+        const key = self.identifier();
+        // ZON writes a keyword only with quotes, such as `.@"error"`.
+        if (!std.zig.isValidId(key)) return error.Fallback;
+
+        return std.meta.stringToEnum(Tag, key) orelse error.Fallback;
+    }
+
+    /// Reads an enum value, such as `.red`.
+    ///
+    /// Returns the value. Errors: as for `parse`.
+    fn literal(
+        /// The parser.
+        self: *Parser,
+        /// The enum type.
+        comptime T: type,
+    ) FastError!T {
+        try self.expect('.');
+
+        return self.named(T);
+    }
+
+    /// Reads a union. A variant with no value is `.name`, and only a tagged
+    /// union can have that form. Each other variant is `.{ .name = value }`.
+    ///
+    /// Errors: as for `parse`.
+    fn variant(
+        /// The parser.
+        self: *Parser,
+        /// The union type.
+        comptime T: type,
+        /// Gets the value.
+        result: *T,
+    ) FastError!void {
+        const Tag = std.meta.FieldEnum(T);
+        try self.expect('.');
+        if (!self.take('{')) {
+            switch (try self.named(Tag)) {
+                inline else => |tag| {
+                    if (@typeInfo(T).@"union".tag_type == null or @FieldType(T, @tagName(tag)) != void) {
+                        return error.Fallback;
+                    }
+                    result.* = @unionInit(T, @tagName(tag), {});
+                },
+            }
+
+            return;
+        }
+        try self.expect('.');
+        switch (try self.named(Tag)) {
+            inline else => |tag| {
+                const Field = @FieldType(T, @tagName(tag));
+                if (Field == void) return error.Fallback;
+                try self.expect('=');
+                var payload: Field = undefined;
+                try self.value(Field, &payload);
+                result.* = @unionInit(T, @tagName(tag), payload);
+            },
+        }
+        // A union has one field, which can have a comma after it.
+        if (try self.another()) return error.Fallback;
+    }
+
+    /// Reads the bytes that a name can have.
+    ///
+    /// Returns them. The result is empty when none is next.
+    fn identifier(
+        /// The parser.
+        self: *Parser,
+    ) []const u8 {
+        const start = self.index;
+        // Each turn moves `index` forward.
+        while (self.index < self.text.len) : (self.index += 1) {
+            const byte = self.text[self.index];
+            if (!std.ascii.isAlphanumeric(byte) and byte != '_') break;
+        }
+
+        return self.text[start..self.index];
+    }
+
     /// Reads a struct. A field that the text does not have gets its default.
     ///
     /// Errors: as for `parse`. An unknown field, a field two times, and a field
@@ -603,13 +775,7 @@ const Parser = struct {
         /// Gets the index of the field after this one.
         expected: *usize,
     ) FastError!void {
-        const start = self.index;
-        // Each turn moves `index` forward.
-        while (self.index < self.text.len) : (self.index += 1) {
-            const byte = self.text[self.index];
-            if (!std.ascii.isAlphanumeric(byte) and byte != '_') break;
-        }
-        const key = self.text[start..self.index];
+        const key = self.identifier();
         const info = @typeInfo(T).@"struct";
         inline for (info.field_names, info.field_types, 0..) |name, Field, index| {
             if (comptime isPlainName(name)) {

@@ -113,6 +113,94 @@ test "the fast parser leaves wrong and rare texts to std.zon" {
     }
 }
 
+const Colour = enum(u8) { red, green, null, true, @"error" };
+const Shape = union(enum) { none, dot: void, radius: f32, box: Inner, colour: Colour, next: ?u8, @"error": u8 };
+const Rich = struct {
+    colour: Colour = .red,
+    shape: Shape = .none,
+    shapes: []const Shape = &.{},
+    limit: ?u16 = 3,
+    inner: ?Inner = null,
+    pair: struct { u8, []const u8 } = .{ 0, "" },
+    triple: [3]i16 = @splat(0),
+    ended: [2:7]u8 = @splat(0),
+    empty: [0]u8 = .{},
+    optionals: []const ?Colour = &.{},
+};
+
+const rich_accepted = [_][]const u8{
+    ".{}",
+    ".{ .colour = .green, .shape = .none, .limit = null }",
+    ".{ .colour = .\t\r\n red }",
+    ".{ .colour = . // c\n null, .shape = .{ .colour = .true } }",
+    ".{ .shape = .dot, .inner = .{}, .limit = 65535, }",
+    ".{ .shape = .{ .radius = 2.5, }, .shapes = .{ .none, .{ .box = .{ .a = \"z\" } }, .{ .next = null } } }",
+    ". { . shape = . { . next = 4 } , . pair = . { 1 , \"a\" , } }",
+    ".{ .triple = .{ 1, -2, 3 }, .ended = .{ 4, 5 }, .empty = .{} }",
+    ".{ .optionals = .{ null, .red, null } }",
+};
+
+const rich_refused = [_][]const u8{
+    ".{ .colour = .blue }",
+    ".{ .colour = red }",
+    ".{ .colour = .error }",
+    ".{ .colour = 1 }",
+    ".{ .shape = .radius }",
+    ".{ .shape = .{ .none = {} } }",
+    ".{ .shape = .{ .dot = .{} } }",
+    ".{ .shape = .{} }",
+    ".{ .shape = .{ .error = 1 } }",
+    ".{ .shape = .{ .radius = 1, .next = 2 } }",
+    ".{ .limit = nul }",
+    ".{ .limit = nullx }",
+    ".{ .pair = .{ 1 } }",
+    ".{ .pair = .{ 1, \"a\", 2 } }",
+    ".{ .pair = .{} }",
+    ".{ .triple = .{ 1, 2 } }",
+    ".{ .triple = .{ 1, 2, 3, 4 } }",
+    ".{ .triple = .{ .a = 1 } }",
+    ".{ .empty = .{ 1 } }",
+};
+
+/// Pieces that damage the text of a `Rich`.
+const rich_pieces = [_][]const u8{
+    ".red",  ".none", ".dot", ".radius", ".next",  ".box",   ".error", ".null", ".true",
+    "null",  ".@",    ".{}",  ".{",      "}",      ",",      "=",      ".",     " ",
+    "// \n", "\"x\"", "1",    "-",       ".shape", ".limit", "{",      "x",     "_",
+};
+
+test "the fast parser reads enums, unions, optionals, tuples and arrays as std.zon does" {
+    for (rich_accepted) |source| try testing.expect(try check(Rich, source));
+    for (rich_refused) |source| try testing.expect(!try check(Rich, source));
+}
+
+test "damaged texts of these types give the same result with both parsers" {
+    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
+    const random = prng.random();
+    var buffer: [512]u8 = undefined;
+    for (0..20_000) |turn| {
+        const seed = rich_accepted[turn % rich_accepted.len];
+        var text: std.ArrayList(u8) = .initBuffer(&buffer);
+        text.appendSliceAssumeCapacity(seed);
+        for (0..1 + random.uintLessThan(usize, 3)) |_| {
+            const at = random.uintAtMost(usize, text.items.len);
+            const piece = rich_pieces[random.uintLessThan(usize, rich_pieces.len)];
+            const cut = @min(random.uintLessThan(usize, 5), text.items.len - at);
+            try text.replaceRangeBounded(at, cut, piece);
+        }
+        _ = try check(Rich, text.items);
+    }
+}
+
+test "the fast parser reads a union with no tag" {
+    const Value = union { int: u8, flag: bool };
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const found = try fast.parse(Value, arena.allocator(), ".{ .int = 4 }");
+    try testing.expectEqual(4, found.int);
+    try testing.expectError(error.Fallback, fast.parse(Value, arena.allocator(), ".int"));
+}
+
 test "parse keeps unknown fields and errors as std.zon does" {
     const source = ".{ .name = \"a\", .other = 1 }";
     const parsed = try zon.parse(Outer, testing.allocator, source, .{ .ignore_unknown_fields = true });

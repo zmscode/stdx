@@ -19,6 +19,15 @@ const Config = struct {
 
 const Record = struct { id: u64, name: []const u8, score: f64, active: bool };
 
+/// A record of the other kinds of type.
+const Shape = struct {
+    colour: enum { red, green, blue },
+    form: union(enum) { none, radius: f64 },
+    parent: ?u32,
+    size: struct { u16, u16 },
+    origin: [3]i16,
+};
+
 /// The number of times that each case runs. The shortest time counts.
 const rounds = 7;
 
@@ -46,9 +55,22 @@ pub fn main(init: std.process.Init) !void {
         record.* = .{ .id = index, .name = name, .score = @floatFromInt(index % 100), .active = true };
     }
 
+    const shapes = try arena.alloc(Shape, record_count);
+    for (shapes, 0..) |*shape, index| {
+        const odd = index % 2 == 1;
+        shape.* = .{
+            .colour = if (odd) .red else .blue,
+            .form = if (odd) .none else .{ .radius = 2.5 },
+            .parent = if (odd) null else @intCast(index),
+            .size = .{ 640, 480 },
+            .origin = .{ 1, -2, 3 },
+        };
+    }
+
     try out.print("{s:<16}{s:>12}{s:>12}{s:>10}\n", .{ "text", "std.zon", "parse", "faster" });
     try one(init.io, arena, out, "Small config", Config, config, 100_000);
     try one(init.io, arena, out, "5000 records", []const Record, records, 100);
+    try one(init.io, arena, out, "5000 shapes", []const Shape, shapes, 100);
     try out.flush();
 }
 
