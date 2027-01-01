@@ -1,5 +1,5 @@
-//! Text styles, links, the clipboard, the screen, raw mode and the window size of
-//! a terminal. See terminal.md.
+//! Text styles, lines and boxes, links, the clipboard, the screen, raw mode and
+//! the window size of a terminal. See terminal.md.
 //!
 //! The functions that write take a `std.Io.Terminal`, which holds the writer and
 //! tells if it can read escape codes.
@@ -69,6 +69,11 @@ pub const BasicColour = colour_module.BasicColour;
 pub const Rgb = colour_module.Rgb;
 
 /// The colour of text, or of the space behind it.
+///
+/// ```zig
+/// const red: stdx.Io.Terminal.Colour = .{ .basic = .red };
+/// const orange: stdx.Io.Terminal.Colour = .{ .rgb = .{ .r = 255, .g = 136, .b = 0 } };
+/// ```
 pub const Colour = union(enum) {
     /// The colour that the terminal uses without a style.
     default,
@@ -81,6 +86,11 @@ pub const Colour = union(enum) {
 };
 
 /// How text looks. The default changes nothing.
+///
+/// ```zig
+/// const heading: stdx.Io.Terminal.Style = .{ .bold = true, .underline = true };
+/// try stdx.Io.Terminal.writeStyled(terminal, heading, "Results");
+/// ```
 pub const Style = struct {
     /// The colour of the text.
     foreground: Colour = .default,
@@ -107,6 +117,11 @@ pub const Style = struct {
 };
 
 /// The shape of an underline.
+///
+/// ```zig
+/// // A wave below a wrong word.
+/// const wrong: stdx.Io.Terminal.Style = .{ .underline = true, .underline_style = .curly };
+/// ```
 pub const UnderlineStyle = enum {
     /// One straight line.
     single,
@@ -121,6 +136,11 @@ pub const UnderlineStyle = enum {
 };
 
 /// The size of a terminal window, in character cells.
+///
+/// ```zig
+/// const size = try stdx.Io.Terminal.windowSizeOr(io, .stdout(), .standard);
+/// const half = size.columns / 2;
+/// ```
 pub const Size = struct {
     /// The number of lines.
     rows: u16,
@@ -132,6 +152,11 @@ pub const Size = struct {
 };
 
 /// A cell of the screen. The first row and the first column are 0.
+///
+/// ```zig
+/// // The third line, the fifth cell.
+/// try stdx.Io.Terminal.moveCursor(terminal, .{ .row = 2, .column = 4 });
+/// ```
 pub const Position = struct {
     /// The line, from the top.
     row: u16 = 0,
@@ -140,6 +165,10 @@ pub const Position = struct {
 };
 
 /// Where `moveCursorBy` goes.
+///
+/// ```zig
+/// try stdx.Io.Terminal.moveCursorBy(terminal, .up, 1);
+/// ```
 pub const Direction = enum {
     /// To the line above.
     up,
@@ -152,6 +181,10 @@ pub const Direction = enum {
 };
 
 /// What `clear` removes.
+///
+/// ```zig
+/// try stdx.Io.Terminal.clear(terminal, .line_end);
+/// ```
 pub const Area = enum {
     /// All of the screen.
     screen,
@@ -164,6 +197,11 @@ pub const Area = enum {
 };
 
 /// If the output of a program has colour.
+///
+/// ```zig
+/// // The user gave `--colour=always`.
+/// stdx.Io.Terminal.setColourMode(.always);
+/// ```
 pub const ColourMode = enum(u8) {
     /// Colour on a terminal. `NO_COLOR` and `CLICOLOR_FORCE` change that.
     auto,
@@ -260,7 +298,7 @@ pub const ClipboardError = Io.Writer.Error || error{
 };
 
 /// The longest text for `copyToClipboard`, in bytes. Its escape code is then
-/// less than 100,000 bytes, which is a limit of some terminals.
+/// at most 100,000 bytes, which is a limit of some terminals.
 pub const clipboard_size_max = 74_994;
 
 /// Writes `text` with a style, and then removes all styles.
@@ -402,7 +440,10 @@ pub fn writeHyperlink(
 }
 
 /// Tells if `uri` can go into the escape code of a link.
-fn isUri(uri: []const u8) bool {
+fn isUri(
+    /// The URI of a link. All bytes are permitted.
+    uri: []const u8,
+) bool {
     for (uri) |byte| {
         if (!std.ascii.isPrint(byte)) return false;
     }
@@ -509,7 +550,12 @@ pub fn notify(
 }
 
 /// Writes `text` without the bytes that could end an escape code.
-fn writeClean(out: *Io.Writer, text: []const u8) Io.Writer.Error!void {
+fn writeClean(
+    /// Gets the text.
+    out: *Io.Writer,
+    /// Text from the caller.
+    text: []const u8,
+) Io.Writer.Error!void {
     for (text) |byte| {
         if (byte >= ' ' and byte != 0x7f) try out.writeByte(byte);
     }
@@ -874,7 +920,12 @@ pub fn disableFeature(
 }
 
 /// Writes an escape code that has no text, if the terminal reads it.
-fn writeControl(terminal: Io.Terminal, code: []const u8) Io.Writer.Error!void {
+fn writeControl(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+    /// The whole escape code.
+    code: []const u8,
+) Io.Writer.Error!void {
     if (terminal.mode == .escape_codes) try terminal.writer.writeAll(code);
 }
 
@@ -926,7 +977,13 @@ pub fn windowSize(
     };
 }
 
-fn posixSize(io: Io, file: Io.File) Io.Cancelable!?Size {
+/// `windowSize` for a POSIX system.
+fn posixSize(
+    /// Does the request.
+    io: Io,
+    /// The file of the terminal.
+    file: Io.File,
+) Io.Cancelable!?Size {
     var winsize: std.posix.winsize = .{ .row = 0, .col = 0, .xpixel = 0, .ypixel = 0 };
     const result = (try io.operate(.{ .device_io_control = .{
         .file = file,
@@ -939,7 +996,13 @@ fn posixSize(io: Io, file: Io.File) Io.Cancelable!?Size {
     return .{ .rows = winsize.row, .columns = winsize.col };
 }
 
-fn windowsSize(io: Io, file: Io.File) Io.Cancelable!?Size {
+/// `windowSize` for the Windows console.
+fn windowsSize(
+    /// Does the request.
+    io: Io,
+    /// The file of the console.
+    file: Io.File,
+) Io.Cancelable!?Size {
     var request = std.os.windows.CONSOLE.USER_IO.GET_SCREEN_BUFFER_INFO;
     switch (try request.operate(io, file)) {
         .SUCCESS => {},

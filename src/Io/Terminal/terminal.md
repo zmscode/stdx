@@ -15,100 +15,154 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 
 ## What is in it
 
+### Full screen
+
+- [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in one call.
+- [`Screen`](screen/Screen.zig): a frame in memory, which writes only the cells that changed.
+- [`Region`](screen/Region.zig): a rectangle of a screen, to print, fill and split.
+- [`splitRows`](screen/Region.zig): panels one above the other, from a list of lengths.
+- [`splitColumns`](screen/Region.zig): panels side by side, from a list of lengths.
+- [`Length`](../../math/layout.zig): the size of one panel of a split.
+- [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of each part.
+- [`panic`](terminal.zig): puts the terminal of a session back before the message of a panic.
+
+Use a `Session` for a program that takes the full screen. Use a `Screen`
+alone when you do the setup yourself. Each `draw` function also takes a
+`Region` in the place of a terminal.
+
+`Session.pause`, `unpause` and `runProgram` give the terminal to an editor or
+a pager, and come back. `Session.wake` ends the wait of `next` from another
+task, with the `.wake` event. Send the news in a `std.Io.Queue`, then call it.
+Start the session with `.wake = true`. `Session.setTitle` and `notify` change
+the title of the window, and show a notification.
+
+`zig build demo` runs [a small program](../../../examples/tui.zig).
+`zig build browse` runs [a file browser](../../../examples/browse.zig).
+`zig build live` runs
+[a program that shows the output of a command](../../../examples/live.zig).
+
+### Widgets
+
+- [`ListState`](widgets/ListState.zig): the selected item of a list or a table, and where its view starts.
+- [`draw.listRows`](draw/list.zig): the visible lines of a list, for items that are not plain text.
+- [`Hits`](widgets/hits.zig): which part the mouse is on.
+- [`TextField`](widgets/TextField.zig): one line of text that the user edits.
+- [`TextView`](widgets/TextView.zig): long text that wraps at words and scrolls.
+- [`StyledText`](screen/StyledText.zig): text with more than one style, also from the colour codes of a program.
+- [`Focus`](widgets/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
+- [`Tabs`](widgets/Tabs.zig): a row of titles.
+- [`Dialog`](widgets/Dialog.zig): a question with buttons over the screen.
+- [`Menu`](widgets/Menu.zig): a list of actions at the pointer, such as for a right click.
+- [`Splitter`](widgets/Splitter.zig): a region in two parts, with a border that the user drags.
+
+Name each part for `Hits` as you draw it. A drag stays with the part where the
+button went down. `Region.locate` finds the cell of a mouse click, and
+`Region.centred` gives the place of a popup. `draw.writeList` and
+`draw.writeTable` use a `ListState`. Set its `padding` to keep items in sight
+around the selected one. For source code, a `TextView` has line numbers, a line
+that stands out, and a sideways scroll with `.wrap = false`.
+
+A terminal gives the right click to the program only with the mouse on. Many
+terminals then show their own menu with Shift and a right click.
+
 ### Text
 
-- [`writeStyled`](terminal.zig): text with a `Style`.
+- [`writeStyled`](terminal.zig): text with a style.
+- [`Style`](terminal.zig): the colours and the shapes of text.
 - [`writeHyperlink`](terminal.zig): text that is a link.
+- [`writeFileUri`](terminal.zig): the link of a file.
+- [`writeWithoutEscapes`](escape/strip.zig): text without its colour and other codes.
+
+For a curly or coloured underline, set `.underline_style` and
+`.underline_colour` of a `Style`. For a link in a `Screen`, set `.link`. With
+the mouse on, many terminals open a link only with Shift also down.
 
 ### Drawing
 
-- [`writeWithoutEscapes`](escape/strip.zig): text without its colour and other codes.
 - [`draw.writeRule`](draw/draw.zig): a line across the output, with an optional title.
-- [`draw.writeBox` and `draw.Box`](draw/draw.zig): a box around rows of text, all at
-  once or one row at a time.
+- [`draw.writeBox`](draw/draw.zig): a box around rows of text, all at once.
+- [`draw.Box`](draw/draw.zig): the same box, one row at a time.
+- [`draw.writeList`](draw/list.zig): a list with one selected item.
+- [`draw.writeTable`](draw/list.zig): a table with one selected row.
+- [`draw.writeScrollbar`](draw/scrollbar.zig): the bar for a view of your own.
 - [`draw.writeProgressBar`](draw/draw.zig): a bar in steps of an eighth of a cell.
-- [`draw.writeGradient` and `draw.Gradient`](draw/draw.zig): a colour for each cell.
+- [`draw.writeGradient`](draw/draw.zig): text with a colour for each cell.
+- [`draw.Gradient`](draw/draw.zig): the colours of a gradient.
 - [`draw.writeSparkline`](draw/draw.zig): a chart in one line.
 - [`draw.Spinner`](draw/draw.zig): frames that show that work continues.
-- [`draw.Line` and `draw.Fill`](draw/draw.zig): the sets of characters, each with an
-  ASCII form.
-- [`draw.writeRepeated` and `draw.textWidth`](draw/draw.zig): parts to make your own.
+- [`draw.Line`](draw/draw.zig): a set of characters for lines, which also has an ASCII form.
+- [`draw.Fill`](draw/draw.zig): a set of characters for bars, which also has an ASCII form.
+- [`draw.writeRepeated`](draw/draw.zig): one text many times, for parts of your own.
+- [`draw.textWidth`](screen/glyph.zig): the number of cells of a text.
 
-### Full screen
+### Colour
 
-- [`Screen`](screen/Screen.zig): a frame in memory. `render` writes only the cells that
-  changed.
-- [`Region`](screen/Region.zig): a rectangle of a screen, with `print`, `printAt`,
-  `fill`, `row`, `sub` and `inset`.
-- [`splitRows` and `splitColumns`](screen/Region.zig): panels from a list of
-  [`Length`](../../math/layout.zig) values.
-- Each `draw` function takes a `Region` in the place of a terminal.
-- [`ListState`](widgets/ListState.zig): which item of a list or a table is selected, and
-  where the view starts. `draw.writeList` and `draw.writeTable` use it. Set
-  `padding` to keep items in sight around the selected one.
-- [`draw.listRows`](draw/list.zig): the visible lines of a list, one at a time, for
-  items that are not plain text.
-- [`Hits`](widgets/hits.zig): which part the mouse is on. Name each part as you
-  draw it. A drag stays with the part where the button went down.
-- [`TextField`](widgets/TextField.zig): one line of text that the user edits.
-- `Region.locate` finds the cell of a mouse click, and `Region.centred` gives the
-  place of a popup.
-- [`Pointer`](escape/pointer.zig): the shape of the mouse pointer, such as a hand above a
-  button. With `.hover = true`, a `Session` also gives `.move` events. Set
-  `session.screen.pointer` in each frame. A terminal without OSC 22 keeps its
-  usual shape, so show the hover in the cells too.
-- [`Splitter`](widgets/Splitter.zig): a region in two parts, with a border that the user
-  drags. `areas` gives the parts, `handle` takes the mouse events, and `pointer`
-  gives the shape for the border.
-- [`Feature`](escape/feature.zig): focus events, light or dark reports, resize reports
-  and grapheme clustering, with `enableFeature`. A `Session` asks for the last two
-  itself, and for the first two with `.focus` and `.colour_scheme`.
-- [`TextView`](widgets/TextView.zig): long text that wraps at words and scrolls, with a
-  scrollbar and a mode that follows a log. It shows tabs up to the next tab stop.
-  For source code, it also has line numbers, a line that stands out, `show` to
-  move to a line, and a sideways scroll with `.wrap = false`.
-- [`StyledText`](screen/StyledText.zig): text with more than one style, for a
-  `TextView`. `appendAnsi` reads the colour codes of a program.
-  `draw.writeScrollbar` draws the bar for a view of your own.
-- [`Focus`](widgets/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
-- [`Tabs`](widgets/Tabs.zig): a row of titles, and [`Dialog`](widgets/Dialog.zig): a question
-  with buttons over the screen.
-- [`Menu`](widgets/Menu.zig): a list of actions at the pointer, such as for a right
-  click. A terminal gives the right click to the program only with the mouse on.
-  Many terminals then show their own menu with Shift and a right click.
-- Links, curly and coloured underlines: `.link`, `.underline_style` and
-  `.underline_colour` of a `Style`. `writeFileUri` makes the link of a file. With
-  the mouse on, many terminals open a link only with Shift also down.
-- `Session.setTitle` and `notify`: the title of the window, and a notification.
-- [`Capabilities`](escape/Capabilities.zig): what the terminal can do. `Session`
-  guesses from the environment, asks the terminal, and waits at most
-  `query_timeout`. A terminal that does not answer keeps the guess.
-- `Session.pause`, `unpause` and `runProgram`: give the terminal to an editor or
-  a pager, and come back.
-- [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of
-  each part. `fromPalette` makes one from your colours, which `Theme.Palette.parse`
-  reads from hex text. `check` finds a part that is hard to read.
-- [`ColourDepth`](escape/colour_depth.zig): how many colours a terminal shows. Give
-  a `Session` the environment, and it writes the nearest colour that the terminal
-  shows.
-- [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
-  one call. `zig build demo` runs [a small program](../../../examples/tui.zig), and
-  `zig build browse` runs [a file browser](../../../examples/browse.zig).
-- `Session.wake`: ends the wait of `next` from another task, with the `.wake`
-  event. Send the news in a `std.Io.Queue`, then call it. Start the session with
-  `.wake = true`. `zig build live` runs
-  [a program that shows the output of a command](../../../examples/live.zig).
+- [`setColourMode`](terminal.zig): `.auto`, `.always` or `.never`, for the whole program.
+- [`getColourMode`](terminal.zig): the mode of the program.
+- [`detectMode`](terminal.zig): the mode of a file, to make a `std.Io.Terminal`.
+- [`ColourDepth`](escape/colour_depth.zig): how many colours a terminal shows.
+
+A `Session` with the environment writes the nearest colour that the terminal
+shows. `Theme.fromPalette` makes a theme from your colours, and
+`Theme.Palette.parse` reads them from hex text. `Theme.check` finds a part
+that is hard to read.
+
+### Screen codes
+
+- [`moveCursor`](terminal.zig): puts the cursor at a cell.
+- [`moveCursorBy`](terminal.zig): moves the cursor from where it is.
+- [`hideCursor`](terminal.zig): hides the cursor.
+- [`showCursor`](terminal.zig): shows it again.
+- [`clear`](terminal.zig): removes the screen or a line, all of it or from the cursor.
+- [`enterAlternateScreen`](terminal.zig): changes to a second screen, so that the text of the user stays.
+- [`leaveAlternateScreen`](terminal.zig): goes back to the first screen.
+- [`setPointer`](terminal.zig): changes the shape of the mouse pointer.
+- [`Pointer`](escape/pointer.zig): the shapes, such as a hand above a button.
+
+With a `Screen`, set its `pointer` field in each frame. With `.hover = true`, a
+`Session` also gives `.move` events. A terminal without OSC 22 keeps its usual
+shape, so show the hover in the cells too.
+
+### Input
+
+- [`RawMode`](input/RawMode.zig): each key at once, with no echo.
+- [`Input`](input/Input.zig): waits for events, with or without a time limit.
+- [`Event`](input/input_parser.zig): a key, a mouse action, a paste or a report.
+- [`Key`](input/input_parser.zig): a key with its modifiers.
+- [`Modifiers`](input/input_parser.zig): Shift, Alt, Ctrl and Super.
+- [`Parser`](input/input_parser.zig): reads events from bytes, with no system calls.
+- [`enableMouse`](terminal.zig): asks for mouse buttons, drags and the wheel.
+- [`disableMouse`](terminal.zig): stops these reports.
+- [`enableMouseMotion`](terminal.zig): asks also for a pointer with no button down.
+- [`enablePaste`](terminal.zig): makes pasted text differ from keys.
+- [`disablePaste`](terminal.zig): stops the marks around pasted text.
+- [`enableExtendedKeys`](terminal.zig): the kitty keyboard protocol, for Super and keys that look the same.
+- [`disableExtendedKeys`](terminal.zig): puts the keys back.
+- [`enableFeature`](terminal.zig): asks for a feature.
+- [`Feature`](escape/feature.zig): focus events, light or dark reports, resize reports and grapheme clusters.
 
 A fast wheel or drag sends many events. To keep up, handle all events that wait
-before the next frame: call `session.next(.fromNanoseconds(0))` until it gives
-`null`, as the two examples do.
+before the next frame. Call `session.next(.fromNanoseconds(0))` until it gives
+`null`. A `Session` asks for resize reports and grapheme clusters itself, and
+for the other features with `.focus` and `.colour_scheme`.
 
-Put this line in the root file of a program with a `Session`, so that you can read
-the message of a panic:
+### System
 
-```zig
-pub const panic = stdx.Io.Terminal.panic;
-```
+- [`copyToClipboard`](terminal.zig): asks the terminal to copy some bytes.
+- [`windowSize`](terminal.zig): the rows and columns, or `null`.
+- [`windowSizeOr`](terminal.zig): the same, with a size for a pipe.
+- [`setTitle`](terminal.zig): changes the title of the window.
+- [`notify`](terminal.zig): asks the terminal to show a notification.
+- [`Capabilities`](escape/Capabilities.zig): what the terminal can do.
+
+A `Session` guesses the capabilities from the environment, then asks the
+terminal. It waits at most `query_timeout`. A terminal that does not answer
+keeps the guess.
+
+## Example
+
+A program that takes the full screen, with a spinner that can move while the user
+presses no key:
 
 ```zig
 const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{ .environ = init.environ_map });
@@ -126,6 +180,15 @@ while (is_open) {
 }
 ```
 
+Put this line in the root file of a program with a `Session`, so that you can read
+the message of a panic:
+
+```zig
+pub const panic = stdx.Io.Terminal.panic;
+```
+
+A `Screen` without a `Session`:
+
 ```zig
 var screen: stdx.Io.Terminal.Screen = try .init(gpa, size);
 defer screen.deinit(gpa);
@@ -138,41 +201,7 @@ try stdx.Io.Terminal.draw.writeBox(body, files, .{ .width = body.columns, .heigh
 try screen.render(terminal);
 ```
 
-### Colour
-
-- [`setColourMode` and `getColourMode`](terminal.zig): `.auto`, `.always` or
-  `.never`, for the whole program.
-- [`detectMode`](terminal.zig): the mode of a file, to make a `std.Io.Terminal`.
-
-### Screen
-
-- [`moveCursor` and `moveCursorBy`](terminal.zig): put the cursor at a cell, or
-  move it.
-- [`hideCursor` and `showCursor`](terminal.zig).
-- [`clear`](terminal.zig): the screen or a line, all of it or from the cursor.
-- [`enterAlternateScreen` and `leaveAlternateScreen`](terminal.zig): a second
-  screen, so that the text of the user stays.
-
-### Input
-
-- [`RawMode`](input/RawMode.zig): each key at once, with no echo.
-- [`Input`](input/Input.zig): waits for keys, mouse actions and pasted text, with or
-  without a time limit.
-- [`Key` and `Modifiers`](input/input_parser.zig): a key with Shift, Alt, Ctrl and
-  Super.
-- [`Parser`](input/input_parser.zig): reads events from bytes, with no system calls.
-- [`enableMouse` and `disableMouse`](terminal.zig).
-- [`enablePaste` and `disablePaste`](terminal.zig): pasted text is not keys.
-- [`enableExtendedKeys` and `disableExtendedKeys`](terminal.zig): the kitty
-  keyboard protocol, for Super and keys that look the same.
-
-### System
-
-- [`copyToClipboard`](terminal.zig): asks the terminal to copy some bytes.
-- [`windowSize`](terminal.zig): the rows and columns, or `null`.
-- [`windowSizeOr`](terminal.zig): the same, with a size for a pipe.
-
-## Example
+Styles and links at the cursor:
 
 ```zig
 var buffer: [256]u8 = undefined;
@@ -227,6 +256,49 @@ while (try input.next(io)) |event| switch (event) {
 };
 ```
 
+## Defaults
+
+Change each default with the argument or the field that has the same name.
+
+`Session.Options`, the third argument of `Session.start`:
+
+- `mouse`, `hover`, `extended_keys`, `focus`, `colour_scheme` and `wake`: `false`.
+- `paste` and `graphemes`: `true`.
+- `environ` and `colour_depth`: `null`. Without both, the session gives all colours.
+- `query_timeout`: 200 milliseconds.
+- `interrupt_keys`: `.bytes`, so the program reads Ctrl-C. `RawMode.Options` has the same default.
+- `input`: standard input. `output`: standard output.
+
+Input and the terminal:
+
+- `Input.escape_timeout`: 50 milliseconds.
+- `Input.resize` and `Input.wake_flag`: `null`.
+- `setColourMode`: `.auto`.
+- `Size.standard`: 24 rows of 80 columns. A `Session` uses it when the system gives no size.
+- `Style`: the colours of the terminal, no shapes and no link.
+- `Capabilities`: all colours, and OSC 9 notifications, before the guess and the answers.
+- `Screen.colour_depth`: all colours. `Screen.styled_underlines`: `true`.
+
+Drawing:
+
+- `Line` of a box: `.rounded`. `Line` of a rule: `.light`.
+- `padding` of a box: 1 cell.
+- `fill` of a progress bar: `.blocks`, with no percentage.
+- `levels` of a sparkline: `.blocks`. Its `max`: the largest value.
+- `marker` of a list: empty.
+- `selected_style` of a list, a table, a dialog and a menu: bold black on cyan.
+- `gap` of a table and of tabs: 1 cell.
+- `header_style` of a table: bold with an underline.
+
+Widgets:
+
+- `ListState.padding`: 0 lines.
+- `TextView.DrawOptions`: `wrap` is `true`, `tab_width` is 4 cells, and a scrollbar shows.
+- `TextView.wheel_lines`: 1 line.
+- `Splitter`: two columns, at 50 percent, with at least 3 cells in each part.
+- `Dialog.DrawOptions.width`: 48 cells. Its `buttons`: one `OK` button.
+- `Theme.fromPalette`: `muted` mixes 0.3 and `border` 0.55 of the background into the text colour.
+
 ## Design
 
 The drawing functions write at the cursor, one line at a time. Thus they work in
@@ -250,8 +322,9 @@ screen functions count rows and columns from 0.
 time limit of the Escape key. Arrow keys also start with the Escape byte, so only
 time tells them apart.
 
-A `.resize` event comes only when you set `Input.resize` to a
-`stdx.os.ResizeWatcher`, because it takes a signal for the whole process. A
+A `.resize` event comes from a `stdx.os.ResizeWatcher` that you put in
+`Input.resize`, or from a terminal that has the `.resize_reports` feature. The
+watcher is optional, because it takes a signal for the whole process. A
 `stdx.os.TerminalGuard` puts the terminal back when a signal or a crash ends the
 program.
 
@@ -259,37 +332,41 @@ A full terminal interface does not belong in `stdx`. The parts to make one do.
 
 ## Limits
 
-- A cell holds at most 14 bytes of one character. A longer one becomes a space.
-- A `Screen` holds no links.
-- A cell holds 14 bytes of one character. A longer joined emoji, such as a family
-  of four, shows as its first parts.
+- A cell holds at most 14 bytes of one character. A longer one is cut between code
+  points, so a family of four shows as its first parts.
+- A `Screen` holds at most 1024 links, of 64 KiB together. A link that has no room
+  does not show.
+- A screen has at most 262,144 cells.
+- A table has at most 32 columns, a `Tabs` 16 titles, and a `Dialog` 8 buttons.
+  More fail an assertion.
+- `Hits` keeps at most 64 parts.
+- `copyToClipboard` takes at most 74,994 bytes.
+- `Session.setTitle` cuts a title after 128 bytes.
+- An escape code from the terminal has at most 32 bytes.
 - A terminal without mode 2027 shows a joined emoji as its parts, which can cover
   the cells after it.
 - `textWidth` follows the common rules of grapheme clusters, not all of Unicode.
+  Its tables are short. A rare character can get a wrong width, and the side of a
+  box then moves.
 - Only the terminal can change the pointer. The terminal of Zed does not.
 - A `TextField` has one line and no selection of text.
 - Each item of a list or a row of a table takes one line.
-- The message of a panic is lost with a `Session`, unless the root file declares
-  `pub const panic = stdx.Io.Terminal.panic;`.
-- A `Session` with `.interrupt_keys = .signals` does not draw again after Ctrl-Z.
-
-- `draw.textWidth` uses short tables. A rare character or a joined emoji can get
-  a wrong width, and the side of a box then moves.
 - A box does not wrap text. It cuts a row that is too long.
 - The width of a gradient text is in cells of one line. It does not wrap.
-
-- Text that you give can contain escape codes. The functions do not remove them.
+- `writeStyled` and `writeHyperlink` do not remove escape codes from your text.
 - The old Windows console shows the basic foreground colour, bold or dim only, and
-  no links.
-- It cannot read the clipboard.
-- It cannot change the size of text.
+  no links. The screen functions write nothing to it.
+- The module cannot read the clipboard.
+- The module cannot change the size of text.
 - Without extended keys, Ctrl-I is Tab, Ctrl-M is Enter, and Super does not come.
 - The system and the terminal take many shortcuts with Super.
 - With an `Io` that cannot wait with a time limit, an escape code must come in
   one read. On Windows, `Input` waits for the console itself.
-- On Windows, `RawMode` makes the console read UTF-8. Without it, the console can
-  show other characters for non-ASCII output.
+- On Windows, `RawMode` makes the console read output as UTF-8. Without it, the
+  console can show other characters for non-ASCII output.
 - A panic or `std.process.exit` does not run `defer`. `stdx.os.TerminalGuard`
-  covers signals, crashes and panics, but not `std.process.exit`.
-- The screen functions write nothing to the old Windows console.
+  covers signals and crashes. It covers a panic only when the root file declares
+  `pub const panic = stdx.Io.Terminal.panic;`. It does not cover
+  `std.process.exit`.
+- A `Session` with `.interrupt_keys = .signals` does not draw again after Ctrl-Z.
 - The tests compile for Windows and Linux, but did not run there.

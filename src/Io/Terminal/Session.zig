@@ -30,10 +30,19 @@ const Capabilities = @import("escape/Capabilities.zig");
 const TerminalGuard = @import("../../os/TerminalGuard.zig");
 const ResizeWatcher = @import("../../os/ResizeWatcher.zig");
 
+/// This file is the type itself.
 const Session = @This();
 
 /// What `start` sets up. Raw mode, the alternate screen and a hidden cursor are
 /// always on.
+///
+/// ```zig
+/// const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{
+///     .mouse = true,
+///     .environ = init.environ_map,
+/// });
+/// defer session.stop();
+/// ```
 pub const Options = struct {
     /// Reports mouse buttons, drags and the wheel. The user then cannot select text
     /// as usual.
@@ -131,8 +140,9 @@ wake_flag: std.atomic.Value(bool),
 /// Puts the terminal in raw mode, changes to the alternate screen and hides the
 /// cursor. A process can have only one session at a time. Call `stop` to end it.
 ///
-/// A signal such as `kill` also puts the terminal back. A panic does not, so the
-/// user must then type `reset`.
+/// A signal such as `kill` and a crash also put the terminal back. A panic does
+/// so only when the root file declares `pub const panic = stdx.Io.Terminal.panic;`.
+/// Without it, the user must type `reset`.
 ///
 /// ```zig
 /// const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{ .mouse = true });
@@ -181,7 +191,10 @@ pub fn start(
 }
 
 /// Changes the terminal. On an error it undoes what it did.
-fn setUp(session: *Session) StartError!void {
+fn setUp(
+    /// The session, with `io`, `options`, `mode`, `screen` and `title_len` set.
+    session: *Session,
+) StartError!void {
     const io = session.io;
     const options = session.options;
     session.raw = try .enable(io, options.input, .{ .interrupt_keys = options.interrupt_keys });
@@ -206,7 +219,10 @@ pub const title_len_max = 128;
 
 /// Asks the terminal what it can do, and sets the screen from it. A terminal that
 /// does not answer keeps the guess.
-fn askTerminal(session: *Session) (Io.Writer.Error || Io.Cancelable)!void {
+fn askTerminal(
+    /// A session after `setUp`.
+    session: *Session,
+) (Io.Writer.Error || Io.Cancelable)!void {
     if (session.options.query_timeout) |limit| {
         try session.writer.interface.writeAll(Capabilities.query);
         try session.writer.interface.flush();
@@ -221,7 +237,10 @@ fn askTerminal(session: *Session) (Io.Writer.Error || Io.Cancelable)!void {
 }
 
 /// Writes the codes that `start` needs.
-fn enterScreen(session: *Session) Io.Writer.Error!void {
+fn enterScreen(
+    /// The session.
+    session: *Session,
+) Io.Writer.Error!void {
     // These codes are not colour, so `NO_COLOR` does not stop them.
     const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
     try terminal_module.enterAlternateScreen(control);
@@ -242,7 +261,13 @@ fn enterScreen(session: *Session) Io.Writer.Error!void {
 
 const Feature = @import("escape/feature.zig").Feature;
 
-fn wants(options: Options, feature: Feature) bool {
+/// Tells if a session asks the terminal for `feature`.
+fn wants(
+    /// The options of the session.
+    options: Options,
+    /// The feature.
+    feature: Feature,
+) bool {
     return switch (feature) {
         .focus => options.focus,
         .colour_scheme => options.colour_scheme,
@@ -253,7 +278,10 @@ fn wants(options: Options, feature: Feature) bool {
 }
 
 /// Undoes `enterScreen`, in the opposite order.
-fn leaveScreen(session: *Session) void {
+fn leaveScreen(
+    /// The session. A write failure changes nothing.
+    session: *Session,
+) void {
     const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
     // A terminal that takes no more output has nothing that we can repair.
     for (std.enums.values(Feature)) |feature| {
@@ -335,7 +363,8 @@ pub fn unpause(
 }
 
 /// Runs a program that uses the terminal, such as an editor, and comes back. While
-/// it runs, Ctrl-C and Ctrl-\ go to that program, and do not end this one.
+/// it runs on a POSIX system, Ctrl-C and Ctrl-\ go to that program, and do not
+/// end this one.
 ///
 /// ```zig
 /// _ = try session.runProgram(&.{ "vim", "+12", "src/main.zig" });
@@ -360,7 +389,15 @@ pub fn runProgram(
     return term;
 }
 
-fn waitFor(io: Io, options: Options, argv: []const []const u8) RunProgramError!std.process.Child.Term {
+/// Runs `argv` with the files of the session, and waits for its end.
+fn waitFor(
+    /// Does the requests.
+    io: Io,
+    /// Gives the input and the output.
+    options: Options,
+    /// The program and its arguments.
+    argv: []const []const u8,
+) RunProgramError!std.process.Child.Term {
     // The keys that interrupt reach this program also. A handler, and not "ignore",
     // because the other program would keep "ignore".
     const signals = if (has_signals) [_]std.posix.SIG{ .INT, .QUIT } else [_]void{};
@@ -386,9 +423,15 @@ fn waitFor(io: Io, options: Options, argv: []const []const u8) RunProgramError!s
     return child.wait(io);
 }
 
+/// `true` on a system with POSIX signals.
 const has_signals = builtin.os.tag != .windows and builtin.os.tag != .wasi;
 
-fn onInterrupt(_: std.posix.SIG) callconv(.c) void {}
+/// Does nothing. A handler keeps this program alive, and the other program gets
+/// the default action.
+fn onInterrupt(
+    /// The signal, which the handler does not use.
+    _: std.posix.SIG,
+) callconv(.c) void {}
 
 /// Changes the title of the window. `stop` and `pause` put the old title back,
 /// and `unpause` sets this one again. A title longer than `title_len_max` is cut.
@@ -463,6 +506,8 @@ pub fn frame(
 /// try session.render();
 /// ```
 ///
+/// The session must not be paused, which the function asserts.
+///
 /// Errors: those of `Screen.render`.
 pub fn render(
     /// The session.
@@ -522,6 +567,11 @@ pub fn wake(
 }
 
 /// Gets the size of the window, with a size for a system that gives none.
-fn windowSize(io: Io, output: Io.File) Io.Cancelable!terminal_module.Size {
+fn windowSize(
+    /// Does the request.
+    io: Io,
+    /// The file of the terminal.
+    output: Io.File,
+) Io.Cancelable!terminal_module.Size {
     return try terminal_module.windowSize(io, output) orelse .standard;
 }

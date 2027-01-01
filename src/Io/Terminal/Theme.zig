@@ -20,12 +20,22 @@ const Dialog = @import("widgets/Dialog.zig");
 const Menu = @import("widgets/Menu.zig");
 const Region = @import("screen/Region.zig");
 
+/// This file is the type itself.
 const Theme = @This();
 const Style = terminal_module.Style;
 const Rgb = terminal_module.Rgb;
 const Colour = terminal_module.Colour;
 
 /// The colours of a theme of your own.
+///
+/// ```zig
+/// const palette: stdx.Io.Terminal.Theme.Palette = .{
+///     .text = .{ .r = 224, .g = 224, .b = 224 },
+///     .background = .{ .r = 16, .g = 20, .b = 24 },
+///     .accent = .{ .r = 255, .g = 136, .b = 0 },
+/// };
+/// const theme: stdx.Io.Terminal.Theme = .fromPalette(palette);
+/// ```
 pub const Palette = struct {
     /// Usual text.
     text: Rgb,
@@ -39,6 +49,15 @@ pub const Palette = struct {
     border: ?Rgb = null,
 
     /// A palette as a person writes it, such as in a `config.zon` file.
+    ///
+    /// ```zig
+    /// const hex: stdx.Io.Terminal.Theme.Palette.Hex = .{
+    ///     .text = "#e0e0e0",
+    ///     .background = "#101418",
+    ///     .accent = "#f80",
+    /// };
+    /// const palette: stdx.Io.Terminal.Theme.Palette = try .parse(hex);
+    /// ```
     pub const Hex = struct {
         /// See `Palette.text`.
         text: []const u8,
@@ -81,6 +100,12 @@ pub const Palette = struct {
 };
 
 /// A part of a theme that a person can have trouble to read.
+///
+/// ```zig
+/// if (theme.check(4.5)) |problem| {
+///     std.log.warn("{s}: contrast {d:.1}", .{ problem.part, problem.contrast });
+/// }
+/// ```
 pub const Problem = struct {
     /// The name of the field, such as `"muted"`.
     part: []const u8,
@@ -121,8 +146,9 @@ pub const light: Theme = .{
     .button = .{ .foreground = .{ .basic = .white }, .background = .{ .basic = .black } },
 };
 
-/// Makes a theme from your colours. Each style has the background of the palette,
-/// so fill the screen with `text` before you draw.
+/// Makes a theme from your colours. `text`, `muted`, `accent`, `border`,
+/// `border_focused` and `header` have the background of the palette. Thus, fill
+/// the screen with `text` before you draw.
 ///
 /// ```zig
 /// const theme: stdx.Io.Terminal.Theme = .fromPalette(palette);
@@ -157,9 +183,9 @@ pub fn fromPalette(
 }
 
 /// Finds the first part with too little contrast. Use it in a test, or when a user
-/// gives a theme. It checks RGB and indexed colours only, because the user of a
-/// terminal chooses how the others look. It does not check `border`, which is not
-/// text.
+/// gives a theme. It checks a part only when both colours are RGB or indexed
+/// colours from 16, because the user of a terminal chooses how the others look.
+/// It does not check `border`, which is not text.
 ///
 /// ```zig
 /// if (theme.check(4.5)) |problem| std.log.warn("{s} is hard to read", .{problem.part});
@@ -186,24 +212,49 @@ pub fn check(
     return null;
 }
 
-fn coloured(foreground: Rgb, background: Rgb) Style {
+/// Makes a style from two RGB colours.
+fn coloured(
+    /// The colour of the text.
+    foreground: Rgb,
+    /// The colour behind the text.
+    background: Rgb,
+) Style {
     return .{ .foreground = .{ .rgb = foreground }, .background = .{ .rgb = background } };
 }
 
 /// Gives the colour of text on `behind`: one of the palette if it has enough
 /// contrast, else black or white.
-fn readableOn(behind: Rgb, palette: Palette) Rgb {
+fn readableOn(
+    /// The background of the text.
+    behind: Rgb,
+    /// The colours of the theme.
+    palette: Palette,
+) Rgb {
     const own = higher(behind, palette.background, palette.text);
     if (own.contrast(behind) >= 4.5) return own;
 
     return higher(behind, .black, .white);
 }
 
-fn higher(behind: Rgb, one: Rgb, two: Rgb) Rgb {
+/// Gives the one of two colours with more contrast on `behind`, or `one` when
+/// they are equal.
+fn higher(
+    /// The background.
+    behind: Rgb,
+    /// The first colour.
+    one: Rgb,
+    /// The second colour.
+    two: Rgb,
+) Rgb {
     return if (one.contrast(behind) >= two.contrast(behind)) one else two;
 }
 
-fn rgbOf(colour: Colour) ?Rgb {
+/// Gives the parts of a colour, or `null` when the user of the terminal chooses
+/// how it looks.
+fn rgbOf(
+    /// The colour.
+    colour: Colour,
+) ?Rgb {
     return switch (colour) {
         .default, .basic => null,
         .indexed => |index| if (index < 16) null else .fromIndexed(index),
