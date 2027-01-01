@@ -69,29 +69,44 @@ text for a wrong value. `format` gives the default in `--help`.
 
 ## Help text and short names
 
-Add these declarations. Each is optional. A name that is not a field stops the
-build.
+Describe a flag with one `stdx.flags.Flag` in `flags`. Each entry and each part of
+it is optional. A name that is not a field stops the build, and so does a wrong
+part such as `.hlep`.
 
 ```zig
 const Args = struct {
     port: u16 = 8080,
+    force: bool = false,
 
     pub const about = "Serves a directory.";
-    pub const short = .{ .port = 'p' };
-    pub const help = .{ .port = "The port to listen on" };
+    pub const flags = .{
+        .port = stdx.flags.Flag{ .short = 'p', .help = "The port to listen on" },
+        .force = stdx.flags.Flag{ .help = "Replace files", .confirm = true },
+    };
 };
 ```
 
+| Part      | What it does                                                 |
+| --------- | ------------------------------------------------------------ |
+| `short`   | The short name, as in `-p`                                   |
+| `help`    | The text in `--help` and in completions                      |
+| `confirm` | A guess of this name always asks. See [Settings](#settings) |
+
+The name of a positional argument can be in `flags` too. It takes only `help`.
+
 ## Commands
 
-Use a union. Each field is a command, and a `void` field has no flags.
+Use a union. Each field is a command, and a `void` field has no flags. Describe a
+command with one `stdx.flags.CommandInfo` in `commands`: `help` and `confirm`.
 
 ```zig
 const Args = union(enum) {
     serve: struct { port: u16 = 8080 },
     version,
 
-    pub const help = .{ .serve = "Serve a directory" };
+    pub const commands = .{
+        .serve = stdx.flags.CommandInfo{ .help = "Serve a directory" },
+    };
 };
 ```
 
@@ -124,22 +139,22 @@ defer parsed.deinit();
 const args = stdx.flags.parse(Args, init, .{ .settings = parsed.value.command_line });
 ```
 
-| Setting       | Default | What it does                                           |
-| ------------- | ------- | ------------------------------------------------------ |
+| Setting       | Default | What it does                                             |
+| ------------- | ------- | -------------------------------------------------------- |
 | `closest`     | `.hint` | `.hint` stops, `.ask` asks, `.run` uses the closest name |
-| `group_short` | `false` | `-vx` means `-v -x`, for flags without a value         |
+| `group_short` | `false` | `-vx` means `-v -x`, for flags without a value           |
 
 ### A wrong name
 
-The guess is for command names and long flag names. Mark each one that changes or
-removes things in `confirm`. The parser then asks, also with `.run`.
+The guess is for command names and long flag names. Set `confirm` for each one
+that changes or removes things. The parser then asks, also with `.run`.
 
 ```zig
 const Args = union(enum) {
     delete: struct {},
     list: struct {},
 
-    pub const confirm = .{ .delete = true };
+    pub const commands = .{ .delete = stdx.flags.CommandInfo{ .confirm = true } };
 };
 ```
 

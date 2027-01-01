@@ -56,17 +56,65 @@ pub fn flagNames(
     }
 }
 
-/// The short name of a field, from the `short` declaration.
+/// What the parser knows about one flag or argument, beside its type.
+///
+/// ```zig
+/// pub const flags = .{
+///     .port = stdx.flags.Flag{ .short = 'p', .help = "The port to listen on" },
+/// };
+/// ```
+pub const Flag = struct {
+    /// The short name, as in `-p`.
+    short: ?u8 = null,
+    /// The text in `--help` and in completions.
+    help: []const u8 = "",
+    /// Whether a guess of this name always asks first. See `Settings.closest`.
+    confirm: bool = false,
+};
+
+/// What the parser knows about one command of a union.
+///
+/// ```zig
+/// pub const commands = .{
+///     .delete = stdx.flags.CommandInfo{ .help = "Remove a project", .confirm = true },
+/// };
+/// ```
+pub const CommandInfo = struct {
+    /// The text in `--help` and in completions.
+    help: []const u8 = "",
+    /// Whether a guess of this name always asks first. See `Settings.closest`.
+    confirm: bool = false,
+};
+
+/// The type that describes a field of `T`.
+fn Entry(comptime T: type) type {
+    return if (@typeInfo(T) == .@"union") CommandInfo else Flag;
+}
+
+/// The entry of a field or a command, with the defaults when there is none.
+pub fn entry(
+    /// The struct of flags, or the union of commands.
+    comptime T: type,
+    /// The name of the field.
+    comptime name: []const u8,
+) Entry(T) {
+    const decl = if (@typeInfo(T) == .@"union") "commands" else "flags";
+    if (!@hasDecl(T, decl)) return .{};
+
+    const entries = @field(T, decl);
+    if (!@hasField(@TypeOf(entries), name)) return .{};
+
+    return @field(entries, name);
+}
+
+/// The short name of a field.
 pub fn shortName(
     /// The struct of flags.
     comptime T: type,
     /// The name of the field.
     comptime name: []const u8,
 ) ?u8 {
-    if (!@hasDecl(T, "short")) return null;
-    if (!@hasField(@TypeOf(T.short), name)) return null;
-
-    return @field(T.short, name);
+    return entry(T, name).short;
 }
 
 /// The help text of a field or a command, or nothing.
@@ -76,8 +124,53 @@ pub fn description(
     /// The name of the field.
     comptime name: []const u8,
 ) []const u8 {
-    if (!@hasDecl(T, "help")) return "";
-    if (!@hasField(@TypeOf(T.help), name)) return "";
+    return entry(T, name).help;
+}
 
-    return @field(T.help, name);
+/// Stops the build for a mistake in the `flags` or `commands` declaration, such
+/// as a name that is not a field.
+pub fn checkEntries(
+    /// The struct of flags, or the union of commands.
+    comptime T: type,
+) void {
+    comptime {
+        const is_union = @typeInfo(T) == .@"union";
+        const decl = if (is_union) "commands" else "flags";
+        const wrong = if (is_union) "flags" else "commands";
+
+        for (.{ "help", "short", "confirm", wrong }) |old| {
+            if (@hasDecl(T, old)) {
+                @compileError("flags: write 'pub const " ++ decl ++ "' in the place of '" ++ old ++ "'");
+            }
+        }
+        if (!@hasDecl(T, decl)) return;
+
+        const entries = @field(T, decl);
+        for (@typeInfo(@TypeOf(entries)).@"struct".field_names) |name| {
+            checkEntry(T, name, @TypeOf(@field(entries, name)));
+        }
+    }
+}
+
+fn checkEntry(comptime T: type, comptime name: []const u8, comptime Given: type) void {
+    comptime {
+        const decl = if (@typeInfo(T) == .@"union") "commands" else "flags";
+        const is_field = @hasField(T, name);
+        const is_positional = !is_field and @hasField(T, "positional") and
+            @hasField(@FieldType(T, "positional"), name);
+
+        if (!is_field and !is_positional) {
+            @compileError("flags: '" ++ decl ++ "' names no field: " ++ name);
+        }
+        if (Given != Entry(T)) {
+            const wanted = if (Entry(T) == Flag) "Flag" else "CommandInfo";
+            @compileError("flags: write stdx.flags." ++ wanted ++ "{ ... } for " ++ name);
+        }
+        if (is_positional) {
+            const given = @field(@field(T, decl), name);
+            if (given.short != null or given.confirm) {
+                @compileError("flags: an argument without a name takes only 'help': " ++ name);
+            }
+        }
+    }
 }

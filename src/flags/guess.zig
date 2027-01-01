@@ -37,18 +37,17 @@ pub const Settings = struct {
     ;
 };
 
-/// Whether `confirm` of `T` marks a name. A guess of a marked name always asks.
+/// Whether the entry of a name has `confirm`. A guess of such a name always asks.
 pub fn needsConfirm(
     /// The struct of flags, or the union of commands.
     comptime T: type,
     /// The name as a user types it, without dashes.
     name: []const u8,
 ) bool {
-    if (!@hasDecl(T, "confirm")) return false;
-
-    inline for (@typeInfo(@TypeOf(T.confirm)).@"struct".field_names) |field| {
-        if (!@hasField(T, field)) @compileError("flags: 'confirm' names no field: " ++ field);
-        if (std.mem.eql(u8, name, comptime field_shape.dashed(field))) return @field(T.confirm, field);
+    inline for (comptime std.meta.fieldNames(T)) |field| {
+        if (std.mem.eql(u8, name, comptime field_shape.dashed(field))) {
+            return field_shape.entry(T, field).confirm;
+        }
     }
 
     return false;

@@ -9,6 +9,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `stdx.flags` describes each flag with one `Flag` in `pub const flags`, and
+  each command with a `CommandInfo` in `pub const commands`. They replace
+  `short`, `help` and `confirm`, which now stop the build.
 - Names use Australian English. These change, so code and `config.zon` files that
   use the old names must change too:
   - `ColorMode`, `setColorMode`, `getColorMode`, `BasicColor` and `Color` of

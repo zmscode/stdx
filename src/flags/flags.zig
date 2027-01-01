@@ -22,6 +22,8 @@ pub const writeFishCompletions = completions.writeFish;
 pub const CompletionError = completions.Error;
 pub const Closest = guess.Closest;
 pub const Settings = guess.Settings;
+pub const Flag = field_shape.Flag;
+pub const CommandInfo = field_shape.CommandInfo;
 
 pub const Options = struct {
     /// The name in the help text. `parse` uses the name of the executable.
@@ -154,6 +156,7 @@ const Parser = struct {
 
         switch (@typeInfo(T)) {
             .@"union" => {
+                comptime field_shape.checkEntries(T);
                 const name = parser.next() orelse return parser.noCommand(T);
                 if (isHelp(name)) return parser.help(T, path);
 
@@ -737,31 +740,19 @@ fn defaultOf(comptime T: type, comptime name: []const u8) ?@FieldType(T, name) {
     return info.field_attrs[index].defaultValue(@FieldType(T, name));
 }
 
-/// Stops the build for a mistake in the type, such as a name in `help` that is
+/// Stops the build for a mistake in the type, such as a name in `flags` that is
 /// not a field.
 fn check(comptime T: type) void {
     comptime {
         if (@hasField(T, "help")) @compileError("flags: 'help' is reserved");
 
-        for (.{ "help", "short", "confirm" }) |decl| {
-            if (!@hasDecl(T, decl)) continue;
-            for (@typeInfo(@TypeOf(@field(T, decl))).@"struct".field_names) |name| {
-                if (!@hasField(T, name) and !isPositionalName(T, name)) {
-                    @compileError("flags: '" ++ decl ++ "' names no field: " ++ name);
-                }
-            }
-        }
-
+        field_shape.checkEntries(T);
         for (flagNames(T)) |name| {
             if (shortName(T, name) == 'h') @compileError("flags: -h is reserved");
         }
 
         if (@hasField(T, "positional")) checkPositional(@FieldType(T, "positional"));
     }
-}
-
-fn isPositionalName(comptime T: type, comptime name: []const u8) bool {
-    return @hasField(T, "positional") and @hasField(@FieldType(T, "positional"), name);
 }
 
 fn checkPositional(comptime T: type) void {

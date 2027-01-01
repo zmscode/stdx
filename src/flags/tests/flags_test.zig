@@ -1,6 +1,8 @@
 const std = @import("std");
 const flags = @import("../flags.zig");
 const config = @import("../../config/config.zig");
+const Flag = flags.Flag;
+const CommandInfo = flags.CommandInfo;
 const testing = std.testing;
 
 const Serve = struct {
@@ -16,8 +18,11 @@ const Serve = struct {
     },
 
     pub const about = "Serves a directory.";
-    pub const short = .{ .port = 'p', .verbose = 'v' };
-    pub const help = .{ .port = "The port to listen on", .root = "The directory" };
+    pub const flags = .{
+        .port = Flag{ .short = 'p', .help = "The port to listen on" },
+        .verbose = Flag{ .short = 'v' },
+        .root = Flag{ .help = "The directory" },
+    };
 };
 
 const Tool = union(enum) {
@@ -25,7 +30,7 @@ const Tool = union(enum) {
     dry_run: struct { count: i32 },
     version,
 
-    pub const help = .{ .serve = "Serve a directory" };
+    pub const commands = .{ .serve = CommandInfo{ .help = "Serve a directory" } };
 };
 
 fn parse(comptime T: type, arena: std.mem.Allocator, argv: []const [:0]const u8) !T {
@@ -267,13 +272,18 @@ const Site = union(enum) {
         verbose: bool = false,
         log_level: enum { info, warn } = .info,
 
-        pub const short = .{ .verbose = 'v' };
-        pub const help = .{ .port = "The port to listen on" };
+        pub const flags = .{
+            .port = Flag{ .help = "The port to listen on" },
+            .verbose = Flag{ .short = 'v' },
+        };
     },
     remote: union(enum) { add: struct { url: []const u8 }, list },
     version,
 
-    pub const help = .{ .serve = "Serve a directory", .version = "Print the user's version" };
+    pub const commands = .{
+        .serve = CommandInfo{ .help = "Serve a directory" },
+        .version = CommandInfo{ .help = "Print the user's version" },
+    };
 };
 
 /// What fish offers for a command line, or null when there is no fish.
@@ -336,7 +346,7 @@ const Store = union(enum) {
     delete: struct { dry_run: bool = false },
     list: struct { verbose: bool = false, extra: bool = false, port: u16 = 80 },
 
-    pub const confirm = .{ .delete = true };
+    pub const commands = .{ .delete = CommandInfo{ .confirm = true } };
 };
 
 const Listing = struct {
@@ -344,7 +354,11 @@ const Listing = struct {
     extra: bool = false,
     port: u16 = 80,
 
-    pub const short = .{ .verbose = 'v', .extra = 'x', .port = 'p' };
+    pub const flags = .{
+        .verbose = Flag{ .short = 'v' },
+        .extra = Flag{ .short = 'x' },
+        .port = Flag{ .short = 'p' },
+    };
 };
 
 /// Parses with settings, and with `answer` as the reply to a question.
@@ -464,4 +478,22 @@ test "a new config file has the command line section" {
 
     try App.expectTemplate(testing.allocator);
     try testing.expect(std.mem.find(u8, App.default_text, ".closest = .hint") != null);
+}
+
+test "confirm on a flag asks before a guess of it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const Wipe = struct {
+        force: bool = false,
+
+        pub const flags = .{ .force = Flag{ .confirm = true } };
+    };
+    var buffer: [256]u8 = undefined;
+    var prompt: std.Io.Writer = .fixed(&buffer);
+    const run: flags.Settings = .{ .closest = .run };
+
+    try testing.expectError(error.InvalidArguments, parseWith(Wipe, a, &.{"--forse"}, run, "n\n", &prompt));
+    const args = try parseWith(Wipe, a, &.{"--forse"}, run, "y\n", &prompt);
+    try testing.expect(args.force);
 }
