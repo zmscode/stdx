@@ -100,6 +100,64 @@
         - [ ] mermaid
         - [ ] sql
 
+### bugs found while documenting the modules
+
+These were found on 2027-01-01. Most were not checked a second time, so reproduce
+each one before you fix it.
+
+- [ ] serious
+    - [ ] `Io.Terminal.Session.start`: can free the screen and the session twice when `askTerminal` fails (found by reading only)
+    - [ ] `heap.ScopeArenaAllocator.resize`: undefined behaviour in release builds when memory of an outer scope grows
+    - [ ] `os.TerminalGuard`: `install`, `restore`, `install` and then `SIGTERM` loops with no end
+    - [ ] `os.TerminalGuard`: swallows a `SIGSEGV` from `raise`, and from the code also `BUS`, `ILL` and `FPE`
+    - [ ] `env`: an unquoted value that starts with `#` is a comment, so `COLOUR=#ff8800` is empty
+    - [ ] `Io.Terminal.TextField.draw`: integer overflow panic when an inserted character joins its neighbour
+    - [ ] `Io.Terminal.TextField.insert`: panics when the text is part of the buffer of the field
+    - [ ] `Io.Terminal.Region.fill`: overflow panic with a wide character on a region of 65535 columns
+- [ ] `stdx.flags`
+    - [ ] a long enum flag makes `--help` fail after part of the output
+    - [ ] two flags with the same short name build with no error
+    - [ ] `--help=1` says that `--help` is an unknown flag
+    - [ ] a failed write to stderr is reported as "out of memory"
+- [ ] `stdx.Io`
+    - [ ] `BoundedWriter`: text can follow the truncation marker, after `writableSlice`
+    - [ ] `BoundedWriter`: `writableSlice` fails with `error.WriteFailed` on a full writer, and does not drop
+    - [ ] `BoundedWriter`: a `size_max` lowered below the text length panics
+    - [ ] `prompt`: `\r` counts against the buffer, so `abc\r\n` does not fit 3 bytes
+    - [ ] `Path.writeFile`: a symlink with no target gives `error.FileNotFound`
+    - [ ] `Path.move`: across drives, a symlink becomes a copy of its target (found by reading only)
+- [ ] `stdx.Io.Terminal`
+    - [ ] `glyph`: repeated equal regional letters all join into one character
+    - [ ] `glyph`: after a joiner, any character that is not a control joins a wide character
+    - [ ] `StyledText.appendAnsi`: leaves the tail of some codes in the text
+    - [ ] `StyledText`: misreads the colon form of a colour with colour space `0`
+    - [ ] input parser: `ESC` and an incomplete UTF-8 byte give a key, not `.unknown`
+    - [ ] `Input.readCapabilities`: `limit` is not strict (found by reading only)
+    - [ ] `strip`: leaves the last byte of an `ESC O` code
+    - [ ] `Splitter.highlight`: restyles a character outside its area when the second part is empty
+    - [ ] `Dialog`: with no buttons, Enter chooses button 0
+    - [ ] `Session.runProgram`: on Windows, Ctrl-C can end the parent (found by reading only)
+- [ ] `stdx.os`
+    - [ ] `runStreaming`: reports `.timed_out` when a background child holds the pipe of a program that ended
+    - [ ] `run`: an empty `argv` panics and does not return an error
+    - [ ] Windows console `read`: a buffer under 8 bytes never gets a key (found by reading only)
+    - [ ] Windows console: a repeated key gives one character (found by reading only)
+- [ ] `stdx.csv`
+    - [ ] `records`: the caller cannot learn which column is missing or duplicated
+    - [ ] `writeRecord`: `ValueTooLong` leaves part of a row in the output
+    - [ ] `Writer`: an enum value with no name panics
+    - [ ] `null` and `""` do not read back as they were written
+- [ ] other modules
+    - [ ] `vcs`: git and jj give a different `subject` for the same message
+    - [ ] `vcs.copyFiles`: a branch name such as `cafe` fails with `ToolFailed`
+    - [ ] `json.fromJson5`: the diagnostic of an unterminated comment points at an earlier token
+    - [ ] `zon.Document.set`: on an empty list, writes a struct field and not a list item
+    - [ ] `zon.ListFile.appendWith`: a failed append can leave bytes that break the file (found by reading only)
+    - [ ] `math` `Length.from`: a wrong enum literal compiles and then panics
+    - [ ] `testing.GuardAllocator`: `ReleaseFast` does not find a second free
+    - [ ] `shell.split`: `.bash` does not split `$'\?'` as bash does
+    - [ ] the test "a signal to the caller stops the program" sometimes panics at `process_test.zig:214`
+
 ---
 
 ## completed
