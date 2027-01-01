@@ -18,6 +18,10 @@ const Key = Terminal.Key;
 const Splitter = Terminal.Splitter;
 const DataTable = Terminal.DataTable;
 const LogView = Terminal.LogView;
+const TerminalPane = Terminal.TerminalPane;
+
+/// The key that leaves the terminal panel. Each other key goes to its program.
+const leave: Key = .ctrl(']');
 
 const step_ms = 250;
 const events_max = 256;
@@ -59,6 +63,7 @@ const Panel = enum {
     memory,
     profile,
     events,
+    terminal,
 
     fn title(panel: Panel) []const u8 {
         return switch (panel) {
@@ -68,6 +73,7 @@ const Panel = enum {
             .memory => "memory map",
             .profile => "profile",
             .events => "events",
+            .terminal => "terminal",
         };
     }
 };
@@ -97,9 +103,11 @@ const layout_default = [_]Node{
     .leaf(.system),
     .leaf(.memory),
     .leaf(.traffic),
-    .cut(.rows, 56, 7, 8),
+    .cut(.rows, 44, 7, 8),
     .leaf(.services),
-    .cut(.columns, 52, 9, 10),
+    .cut(.columns, 48, 9, 10),
+    .cut(.rows, 50, 11, 12),
+    .leaf(.terminal),
     .leaf(.profile),
     .leaf(.events),
 };
@@ -153,7 +161,8 @@ const functions_len = functions_start.len;
 
 const Binding = struct { key: []const u8, label: []const u8 };
 const bindings = [_]Binding{
-    .{ .key = "1-6 Tab", .label = "focus a panel" },
+    .{ .key = "1-7 Tab", .label = "focus a panel" },
+    .{ .key = "ctrl-]", .label = "leave the terminal" },
     .{ .key = "z", .label = "zoom the panel" },
     .{ .key = "x  0", .label = "hide a panel, show all" },
     .{ .key = "< >  - +", .label = "width and height" },
@@ -216,6 +225,8 @@ const Dashboard = struct {
     map_detail: [groups.len][16]u8 = undefined,
     child_detail: [groups.len][services_len][8]u8 = undefined,
     map_area: ?Region = null,
+    /// The shell of the terminal panel. A snapshot has none.
+    pane: ?*TerminalPane = null,
 
     fn setUp(dash: *Dashboard) void {
         dash.filter = .init(&dash.filter_buffer);
@@ -415,6 +426,11 @@ const Dashboard = struct {
         var buffer: [24]u8 = undefined;
         const name = std.fmt.bufPrint(&buffer, " {s} ", .{dash.focused.title()}) catch return;
         var column = line.printAt(.{}, name, chip) + 1;
+        if (dash.focused == .terminal) {
+            column = line.printAt(.{ .column = column }, "ctrl-]", key) + 1;
+            _ = line.printAt(.{ .column = column }, "leaves the terminal, each other key goes to the shell", band);
+            return;
+        }
         const hints = [_]Binding{ .{ .key = "?", .label = "help" }, .{ .key = "z", .label = if (dash.zoomed) "unzoom" else "zoom" }, .{ .key = "t", .label = "theme" }, .{ .key = "/", .label = "filter" }, .{ .key = "< > - +", .label = "resize" }, .{ .key = "x", .label = "hide" }, .{ .key = "0", .label = "reset" }, .{ .key = "space", .label = "pause" }, .{ .key = "q", .label = "quit" } };
         for (hints) |hint| {
             if (column + hint.key.len + hint.label.len + 3 > line.columns) break;
@@ -456,6 +472,7 @@ const Dashboard = struct {
             .memory => dash.memoryMap(area),
             .profile => dash.profileTable(area),
             .events => dash.drawEvents(area),
+            .terminal => dash.drawTerminal(area),
         }
     }
 
@@ -692,8 +709,21 @@ const Dashboard = struct {
         draw.writeTreemap(inside, &dash.map_items, .{ .selected = selected });
     }
 
-    /// The event log. This panel is the place for another widget, such as a
-    /// terminal: replace the body of this function and its keys in `panelKey`.
+    /// A live shell.
+    fn drawTerminal(dash: *Dashboard, area: Region) void {
+        const focused = dash.focused == .terminal;
+        const pane = dash.pane orelse {
+            const inside = dash.border(.terminal, area, "not running");
+            _ = inside.printAt(.{}, "a shell runs here in a real terminal", dash.fg(dash.theme().muted));
+            return;
+        };
+        const ended = pane.status() != null;
+        const summary = if (ended) "Enter restarts" else if (focused) "ctrl-] leaves" else pane.title();
+        const inside = dash.border(.terminal, area, summary);
+        pane.draw(inside, .{ .focused = focused });
+    }
+
+    /// The event log.
     fn drawEvents(dash: *Dashboard, area: Region) void {
         const t = dash.theme();
         const inside = dash.border(.events, area, if (dash.log.follow) "following" else "scrolled");
@@ -720,8 +750,37 @@ const Dashboard = struct {
         }
     }
 
+    /// Gives an event of the keyboard to the shell. Returns `true` if it took it.
+    fn typed(dash: *Dashboard, event: Terminal.Event) bool {
+        if (dash.focused != .terminal or dash.help) return false;
+        switch (event) {
+            .key => |key| if (key.is(leave)) {
+                dash.cycle(false);
+                return true;
+            },
+            .text => {},
+            .mouse, .resize, .focus, .colour_scheme, .unknown, .wake => return false,
+        }
+        dash.toPane(event);
+        return true;
+    }
+
+    /// Tells if the user asks for a new shell after the old one ended.
+    fn wantsShell(dash: *const Dashboard, event: Terminal.Event) bool {
+        const pane = dash.pane orelse return false;
+        if (dash.focused != .terminal or event != .key) return false;
+        return event.key.code == .enter and pane.status() != null;
+    }
+
+    fn toPane(dash: *Dashboard, event: Terminal.Event) void {
+        const pane = dash.pane orelse return;
+        const area = dash.areas[@backingInt(Panel.terminal)] orelse return;
+        _ = pane.handle(area.inset(1), event) catch return; // the shell ended
+    }
+
     /// Returns `false` to quit.
     fn handle(dash: *Dashboard, event: Terminal.Event) bool {
+        if (dash.typed(event)) return true;
         switch (event) {
             .key => |key| return dash.keyPress(key),
             .mouse => |mouse| dash.mouseEvent(mouse),
@@ -765,6 +824,8 @@ const Dashboard = struct {
             .services => dash.table.handle(key, service_columns.len, &dash.rows, dash.order[0..dash.shown]),
             .profile => dash.profile.handle(key, function_columns.len, &dash.function_rows, &dash.profile_order),
             .events => dash.log.handle(.{ .key = key }),
+            // `typed` has the keys of the terminal before each other handler.
+            .terminal => false,
             .system, .traffic, .memory => false,
         };
     }
@@ -772,7 +833,7 @@ const Dashboard = struct {
     fn command(dash: *Dashboard, char: u21) bool {
         switch (char) {
             'q' => return false,
-            '1'...'6' => dash.focus(panels[char - '1']),
+            '1'...'7' => dash.focus(panels[char - '1']),
             't' => dash.theme_index = (dash.theme_index + 1) % themes.len,
             '?' => dash.help = true,
             ' ' => dash.paused = !dash.paused,
@@ -861,6 +922,7 @@ const Dashboard = struct {
             .services => _ = dash.table.click(mouse, service_columns.len, &dash.rows, dash.order[0..dash.shown]),
             .profile => _ = dash.profile.click(mouse, function_columns.len, &dash.function_rows, &dash.profile_order),
             .events => _ = dash.log.handle(.{ .mouse = mouse }),
+            .terminal => dash.toPane(.{ .mouse = mouse }),
             .memory => if (mouse.action == .press) dash.mapClick(mouse.position),
             .system, .traffic => {},
         }
@@ -902,21 +964,34 @@ pub fn main(init: std.process.Init) !void {
     const session = Terminal.Session.start(init.io, init.gpa, .{
         .mouse = true,
         .hover = true,
+        .wake = true,
+        .extended_keys = false,
         .environ = init.environ_map,
     }) catch |err| switch (err) {
         error.NotATerminal => return std.log.err("the dashboard needs a terminal", .{}),
         else => |other| return other,
     };
     defer session.stop();
-    try run(init.io, session, dash);
+    defer if (dash.pane) |pane| pane.stop();
+    try run(init, session, dash);
 }
 
-fn run(io: Io, session: *Terminal.Session, dash: *Dashboard) !void {
+/// Starts a shell in the terminal panel. Without one, the panel says so.
+fn startShell(init: std.process.Init, session: *Terminal.Session, dash: *Dashboard) void {
+    const shell = init.environ_map.get("SHELL") orelse "/bin/sh";
+    if (dash.pane) |old| old.stop();
+    dash.pane = TerminalPane.start(init.io, init.gpa, .{ .argv = &.{shell}, .environ = init.environ_map, .session = session }) catch null;
+}
+
+fn run(init: std.process.Init, session: *Terminal.Session, dash: *Dashboard) !void {
+    const io = init.io;
+    startShell(init, session, dash);
     const step: Io.Duration = .fromMilliseconds(step_ms);
     var next_step = Io.Timestamp.now(io, .awake).addDuration(step);
     var pointer: Terminal.Position = .{};
     var is_open = true;
     while (is_open) {
+        if (dash.pane) |pane| try pane.update();
         const area = try session.frame();
         dash.frame(area);
         if (!dash.help) dash.highlight(area, pointer);
@@ -933,6 +1008,7 @@ fn run(io: Io, session: *Terminal.Session, dash: *Dashboard) !void {
         for (0..events_max) |_| {
             const found = event orelse break;
             if (found == .mouse) pointer = found.mouse.position;
+            if (dash.wantsShell(found)) startShell(init, session, dash);
             is_open = dash.handle(found);
             if (!is_open) break;
             event = try session.next(.fromNanoseconds(0));

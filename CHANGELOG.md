@@ -14,12 +14,6 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 ### 2027-01-01
 
-#
-
-#### Removed
-
-- `draw.writeRange` and `draw.writeAxis`, the box and whisker plot.
-
 #### Added
 
 - `graph.View` has zoom levels (`graph.Zoom`, the wheel and `+` `-`), fit to the
@@ -29,7 +23,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   selection, and pans at the border (`step`). `graph.Node.is_pinned` keeps a node.
 - `graph.DrawOptions` has `zoom`, `chosen` and `selected_edge`.
 - `zig build dashboard`: a dashboard with panels that the user resizes, zooms and
-  hides, three themes, and live made-up data.
+  hides, three themes, live made-up data and a panel with a real shell.
 - `Terminal.DataTable`: a table that sorts, filters and keeps its selected row.
 - `draw.writeTreemap`, `draw.writeMeter`, `draw.writeStackedMeter` and
   `draw.writeBanner`.
@@ -40,14 +34,6 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   program on a pseudo-terminal on macOS and Linux. `zig build shell` shows two
   panels.
 - `Style.reverse`: swaps the colour of the text and the colour behind it.
-
-#### Fixed
-
-- `LogView.draw` gives the spaces after the time and the level the style of the
-  text, so that they keep its background.
-
-### Added
-
 - The gallery copies selected text with `y`, and on selection only when asked.
 - `Terminal.Selection`: drag to select text of any widget, then copy it.
   `CodeBlock`, `DiffView` and `TextView` give `text_place` for it.
@@ -108,8 +94,14 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - The files of the terminal drawing parts are now in `widgets/`, in the groups
   `text`, `layout`, `charts`, `controls` and `live`. Public names do not change.
 
+#### Removed
+
+- `draw.writeRange` and `draw.writeAxis`, the box and whisker plot.
+
 #### Fixed
 
+- `LogView.draw` gives the spaces after the time and the level the style of the
+  text, so that they keep its background.
 - `stdx.json.parse` compiles for a packed struct.
 - `stdx.zon.parse` compiles again for a large type, such as the settings of a
   tool. The faster parser passed the compile-time branch limit.
