@@ -10,9 +10,10 @@ Selection of the n-th smallest item, which `std.sort` does not have.
 
 ## What is in it
 
-- `nth`: moves the items, so that the item at index `n` is the one that a sort
-  puts there. Use it when you want the `k` smallest items too.
-- `select`: as `nth`, and returns that item. Use it for a median or a percentile.
+### Selection
+
+- `nth`: puts one index in its sorted state. Use it for the smallest items.
+- `select`: does the same and returns the item. Use it for a median or a percentile.
 
 ## Example
 

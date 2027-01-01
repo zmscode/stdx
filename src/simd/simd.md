@@ -10,9 +10,14 @@ SIMD for work on whole slices that `std` does one item at a time.
 
 ## What is in it
 
+### Arithmetic
+
 - `sum`: the sum of the values of a slice. Use it for a long list of numbers.
 - `dot`: the sum of the products of two float slices. Use it for weights, energy
   or the likeness of two vectors.
+
+### Search
+
 - `findAny`: the index of the first byte that is in a set. Use it to find the
   next separator in a long text.
 

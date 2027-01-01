@@ -171,8 +171,7 @@ Obey these rules when you write:
   caller must know.
 - In a card, each code span of a list line becomes a name. Use one code span in
   each line of a card.
-- Use a plain list in "What is in it" for one group, as in `sort.md`. Use cards
-  for two groups or more, as in `debug.md`.
+- Use cards in "What is in it", as in `math.md`, also for one group.
 - A helper that passes parameters on can say "as for `nth`" in its function
   comment. Each parameter still has its own comment.
 - Test each claim about a panic, an overflow or a build mode before you write it.
