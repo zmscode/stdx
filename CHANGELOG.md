@@ -37,6 +37,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- [docs/stdx_widgets.md](docs/stdx_widgets.md): a list of the terminal widgets
+  that `toolsx` asks for.
 - A test draws random frames and checks them against a model of a terminal.
 - `stdx.Io.Terminal` writes large text with the text size code of kitty:
   `Region.printScaled`, `Screen.text_scaling` and
