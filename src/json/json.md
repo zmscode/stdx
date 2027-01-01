@@ -16,13 +16,21 @@ For JSON that a program writes, use `std.json`. For your own settings, ZON and
 
 - `parse`: JSON, JSONC or JSON5 text into a value of your type.
 - `parseBorrowed`: the same, without the copy of the text. Strings of the result
-  point into your text. Use it for many small texts.
+  can point into your text. Use it for many small texts.
 - `ParseOptions`: the dialect, unknown keys and the place of an error.
+- `Dialect`: JSON, JSONC or JSON5.
+- `ParseError`: each error of a parse.
 
 ### Text
 
 - `blankComments`: JSONC into JSON, in place, with each byte in its place.
 - `fromJson5`: JSON5 into JSON, in a new text.
+
+### Errors
+
+- `Diagnostic`: the line and column of an error.
+- `SyntaxError`: the error of `blankComments`.
+- `Json5Error`: the errors of `fromJson5`.
 
 ## Example
 
@@ -50,13 +58,22 @@ while (lines.next()) |line| {
 }
 ```
 
+## Defaults
+
+| Name | Value | How to change it |
+| --- | --- | --- |
+| `ParseOptions.dialect` | `.jsonc` | Set `.dialect`. |
+| `ParseOptions.ignore_unknown_fields` | `false` | Set it to `true`. |
+| `ParseOptions.diagnostic` | `null`, no place | Give a pointer to a `Diagnostic`. |
+
 ## Design
 
-`parse` first uses its own parser. That parser reads only a text that is well
-formed and fits the type, and reads many string bytes at a time. It reads the
-keys of a struct fastest when they are in the order of its fields. For each other
-text it stops, and `std.json` reads the text again. Thus each error and each rare
-form comes from `std`, and the result is the same as the result of `std`.
+For most types, `parse` first uses its own parser. That parser reads only a text
+that is well formed and fits the type, and reads many string bytes at a time. It
+reads the keys of a struct fastest when they are in the order of its fields. For
+each other text it stops, and `std.json` reads the text again. Thus each error of the JSON
+and each rare form comes from `std`, and the result is the same as the result of
+`std`.
 
 `parse` gives the fast parser a copy of the text, and the parser writes the
 characters of escapes over them. `parseBorrowed` does not change the text, so it
@@ -68,8 +85,8 @@ comma. Thus a line and column are correct for the original text.
 
 JSON5 has tokens that are longer in JSON, such as `.5` and `'a'`. Thus
 `fromJson5` writes a new text. It refuses each token that is not JSON5, and
-`std.json` checks the order of the tokens. For an error, the module reads the
-text again to find the line and column.
+`std.json` checks the order of the tokens. For an error of `std.json`, the module
+reads the JSON5 text again to find the line and column.
 
 The default dialect is JSONC. Select `.json5` for a JSON5 file.
 
@@ -77,17 +94,20 @@ The idea for JSONC comes from `jsonc.zig` of baskingspot/stdx.
 
 ## Limits
 
-- `Infinity` and `NaN` are `error.NonFiniteNumber`, because JSON cannot hold
-  them.
+- In JSON5, `Infinity` and `NaN` are `error.NonFiniteNumber`, because JSON
+  cannot hold them.
+- A number that is too large for its float type, such as `1e999`, gives
+  infinity, as `std.json` does.
 - A key without quotes can have each character that is not ASCII. JSON5 permits
   only letters and digits there.
 - A hexadecimal number has a maximum of 128 bits.
-- A text that `std.json` must read is parsed two times. An error is such a case.
-- A union, a tuple, a fixed array of bytes, `std.json.Value` and a type with
+- The module parses a text two times when `std.json` must read it. An error is
+  such a case.
+- A union, a tuple, a `[N]u8` array, `std.json.Value` and a type with
   `jsonParse` go to `std.json`, with no gain in speed.
 - `parse` makes a copy of the text. A result of `parseBorrowed` is valid only
   while the text stays as it is.
-- `std.json` does not limit the depth of a type that contains itself. Limit the
+- The parsers do not limit the depth of a type that contains itself. Limit the
   size of a text from a source that you do not trust.
 - `parse` does not give the name of a wrong key.
 

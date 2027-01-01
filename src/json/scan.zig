@@ -2,11 +2,20 @@
 
 const std = @import("std");
 
+/// The number of bytes in one block: the vector length that the target suggests,
+/// or 16.
 const width = std.simd.suggestVectorLength(u8) orelse 16;
+/// One block of text bytes.
 const Block = @Vector(width, u8);
+/// One bit for each byte of a block. Bit 0 is the first byte.
 const Mask = @Int(.unsigned, width);
 
 /// A run of string bytes that stand for themselves.
+///
+/// ```zig
+/// const run = scan.plainRun("lamp\" rest", 0);
+/// // run.end is 4, the index of the quote. run.ascii is true.
+/// ```
 pub const Run = struct {
     /// The index of the first `"`, `\` or control byte, or the length of the text.
     end: usize,
@@ -14,15 +23,24 @@ pub const Run = struct {
     ascii: bool,
 };
 
-/// Finds where the run of plain string bytes that starts at `start` stops. Use
-/// it at the start of a string, which is often short.
+/// Finds where the run of plain string bytes that starts at `start` stops. Use it
+/// at the start of a string, which is often short.
 ///
 /// It first reads eight bytes as one integer, which is faster than a block for
 /// most keys and many values.
+///
+/// Returns the end of the run, and whether each byte of the run is ASCII.
+///
+/// ```zig
+/// // The run of a key stops at its closing quote.
+/// const text = "\"name\": 1";
+/// const run = scan.plainRun(text, 1); // run.end == 5
+/// ```
 pub fn plainRun(
     /// The text.
     text: []const u8,
-    /// The first byte of the run. It can be the length of the text.
+    /// The first byte of the run. It can be the length of the text. A larger value
+    /// is an integer overflow, which panics in a build with safety checks.
     start: usize,
 ) Run {
     if (text.len - start < 8) return plainRunBlocks(text, start);
@@ -52,10 +70,19 @@ pub fn plainRun(
 
 /// Does what `plainRun` does, a block of bytes at a time from the first byte. Use
 /// it for a run that is probably long.
+///
+/// Returns the end of the run, and whether each byte of the run is ASCII.
+///
+/// ```zig
+/// // After an escape, the rest of a long string stops at the next quote.
+/// const text = "a long description\"";
+/// const run = scan.plainRunBlocks(text, 0); // run.end == text.len - 1
+/// ```
 pub fn plainRunBlocks(
     /// The text.
     text: []const u8,
-    /// The first byte of the run. It can be the length of the text.
+    /// The first byte of the run. It can be the length of the text. A larger value
+    /// is an integer overflow, which panics in a build with safety checks.
     start: usize,
 ) Run {
     var index = start;

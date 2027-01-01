@@ -3,6 +3,8 @@
 const std = @import("std");
 const scan = @import("scan.zig");
 
+/// The three bytes of the UTF-8 byte order mark. Some editors write them at the
+/// start of a file.
 pub const byte_order_mark = "\xEF\xBB\xBF";
 
 /// Why a text cannot be made into JSON.
@@ -12,6 +14,15 @@ pub const SyntaxError = error{
 };
 
 /// A place in a text.
+///
+/// ```zig
+/// // After an error of `parse`, print where the parse stopped.
+/// var diagnostic: stdx.json.Diagnostic = .{};
+/// _ = stdx.json.parse(Settings, arena, text, .{ .diagnostic = &diagnostic }) catch |err| {
+///     std.log.err("{t} at {d}:{d}", .{ err, diagnostic.line, diagnostic.column });
+///     return err;
+/// };
+/// ```
 pub const Diagnostic = struct {
     /// The line, from 1. It is 0 before an error.
     line: u64 = 0,
@@ -39,7 +50,7 @@ pub const Diagnostic = struct {
 pub fn blankComments(
     /// The JSONC text. The function changes it.
     text: []u8,
-    /// Gets the place of the `/*` that has no end, or `null`.
+    /// When it is not `null`, gets the place of the `/*` that has no end.
     diagnostic: ?*Diagnostic,
 ) SyntaxError!void {
     if (std.mem.startsWith(u8, text, byte_order_mark)) @memset(text[0..byte_order_mark.len], ' ');
@@ -75,9 +86,25 @@ pub fn blankComments(
     }
 }
 
-/// Returns the index after the comment that starts at `start`, or `null` when no
-/// comment starts there. A line comment stops before its line break.
-pub fn commentEnd(text: []const u8, start: usize) ?SyntaxError!usize {
+/// Finds the end of the comment that starts at `start`.
+///
+/// Returns the index after the comment, or `null` when no comment starts there. A
+/// line comment stops before its line break.
+///
+/// Errors:
+/// - `error.UnterminatedComment`: a block comment has no end.
+///
+/// ```zig
+/// // "// a" is a comment of four bytes.
+/// const end = try jsonc.commentEnd("// a\n1", 0).?; // 4
+/// ```
+pub fn commentEnd(
+    /// The text.
+    text: []const u8,
+    /// The byte where the comment can start. It must not be more than the length
+    /// of the text.
+    start: usize,
+) ?SyntaxError!usize {
     const rest = text[start..];
     if (std.mem.startsWith(u8, rest, "//")) {
         return std.mem.findAnyPos(u8, text, start, "\r\n") orelse text.len;
@@ -90,7 +117,12 @@ pub fn commentEnd(text: []const u8, start: usize) ?SyntaxError!usize {
 
 /// Returns the index after the string that starts at `start`, or the length of
 /// the text when the string has no end. The JSON parser reports that error.
-fn stringEnd(text: []const u8, start: usize) usize {
+fn stringEnd(
+    /// The text.
+    text: []const u8,
+    /// The index of the quote that opens the string.
+    start: usize,
+) usize {
     var index = start + 1;
     // Each turn moves `index` forward.
     while (index < text.len) {
@@ -109,7 +141,19 @@ fn stringEnd(text: []const u8, start: usize) usize {
 }
 
 /// Tells if a value can stop with `byte`, so that a comma can follow it.
-pub fn endsValue(byte: u8) bool {
+///
+/// Returns `false` for 0, `[`, `{`, `,` and `:`, and `true` for each other byte.
+///
+/// ```zig
+/// // `1,` can be a trailing comma, but `[,` cannot.
+/// const after_number = jsonc.endsValue('1'); // true
+/// const after_bracket = jsonc.endsValue('['); // false
+/// ```
+pub fn endsValue(
+    /// The last byte of JSON before the comma, not a space. 0 when there is no
+    /// byte before it.
+    byte: u8,
+) bool {
     return switch (byte) {
         0, '[', '{', ',', ':' => false,
         // lint:allow switch_else: a string, a number, a word or a closed list.
@@ -118,14 +162,31 @@ pub fn endsValue(byte: u8) bool {
 }
 
 /// Writes spaces over a comment, and keeps its line breaks.
-fn blank(comment: []u8) void {
+fn blank(
+    /// The bytes of one comment. The function changes them.
+    comment: []u8,
+) void {
     for (comment) |*byte| {
         if (byte.* != '\n' and byte.* != '\r') byte.* = ' ';
     }
 }
 
-/// Gives the line and column of byte `index`.
-pub fn placeOf(text: []const u8, index: usize) Diagnostic {
+/// Gives the line and column of byte `index`. Only `\n` starts a new line.
+///
+/// Returns the place. The line and the column start at 1, and the column counts
+/// bytes.
+///
+/// ```zig
+/// // Byte 4 is the first byte of the second line.
+/// const place = jsonc.placeOf("[1,\n2]", 4); // .{ .line = 2, .column = 1 }
+/// ```
+pub fn placeOf(
+    /// The text.
+    text: []const u8,
+    /// The index of the byte. It can be the length of the text. A larger value is
+    /// out of bounds, which panics in a build with safety checks.
+    index: usize,
+) Diagnostic {
     const before = text[0..index];
     const line_start = if (std.mem.findScalarLast(u8, before, '\n')) |at| at + 1 else 0;
 

@@ -18,11 +18,12 @@ pub const Json5Error = jsonc.SyntaxError || Allocator.Error || error{
 /// Translates JSON5 text into JSON text.
 ///
 /// ```zig
-/// const text = try stdx.json.fromJson5(arena, "{port: 0x50,}", null); // {"port":80 }
+/// const text = try stdx.json.fromJson5(arena, "{port: 0x50,}", null); // {"port": 80 }
 /// ```
 ///
-/// Returns JSON in `arena`. A wrong order of tokens stays wrong, and a JSON
-/// parser then refuses it. A JSON text does not change.
+/// Returns JSON in `arena`. On an error, the function does not free the memory
+/// that it used, so use an arena. A wrong order of tokens stays wrong, and a
+/// JSON parser then refuses it. A JSON text does not change.
 ///
 /// Errors:
 /// - `error.SyntaxError`: a token is not JSON5.
@@ -34,7 +35,8 @@ pub fn fromJson5(
     arena: Allocator,
     /// The JSON5 text.
     text: []const u8,
-    /// Gets the place of the wrong token, or `null`.
+    /// When it is not `null`, gets the place of the wrong token. For a block
+    /// comment with no end, this can be the place of the token before it.
     diagnostic: ?*jsonc.Diagnostic,
 ) Json5Error![]u8 {
     var translator: Translator = .{ .arena = arena, .text = text };
@@ -49,9 +51,27 @@ pub fn fromJson5(
     return translator.out.toOwnedSlice(arena);
 }
 
-/// Gives the index in `text` of the token that made byte `offset` of the JSON.
-/// `text` must be a text that `fromJson5` accepts.
-pub fn sourceIndex(arena: Allocator, text: []const u8, offset: u64) Json5Error!usize {
+/// Finds the token of the JSON5 text that made one byte of the JSON. `parse` uses
+/// it to give the place of an error.
+///
+/// Returns the index in `text` of that token, or the length of `text` when the
+/// JSON has no byte at `offset`.
+///
+/// Errors: as for `fromJson5`.
+///
+/// ```zig
+/// // The JSON is `{ "a": 1 }`. Byte 2 is the quote that the key `a` got.
+/// const index = try json5.sourceIndex(arena, "{ a: 1 }", 2); // 2
+/// ```
+pub fn sourceIndex(
+    /// Holds the JSON that the function makes again. The function does not free
+    /// it, so use an arena.
+    arena: Allocator,
+    /// The JSON5 text. It must be a text that `fromJson5` accepts.
+    text: []const u8,
+    /// The index of the byte in the JSON.
+    offset: u64,
+) Json5Error!usize {
     var translator: Translator = .{ .arena = arena, .text = text };
     // Each step moves `index` forward.
     while (translator.index < text.len) {
@@ -62,6 +82,7 @@ pub fn sourceIndex(arena: Allocator, text: []const u8, offset: u64) Json5Error!u
     return text.len;
 }
 
+/// The state of one translation of JSON5 text.
 const Translator = struct {
     arena: Allocator,
     text: []const u8,
@@ -74,7 +95,11 @@ const Translator = struct {
     out: std.ArrayList(u8) = .empty,
 
     /// Reads one token, space or comment.
-    fn step(self: *Translator) Json5Error!void {
+    fn step(
+        /// The state of the translation. `index` must be less than the length of
+        /// the text.
+        self: *Translator,
+    ) Json5Error!void {
         self.start = self.index;
         const byte = self.text[self.index];
         const space = spaceLen(self.text, self.index);
@@ -97,17 +122,30 @@ const Translator = struct {
         self.previous = self.out.items[self.out.items.len - 1];
     }
 
-    fn emit(self: *Translator, bytes: []const u8) Allocator.Error!void {
+    /// Adds bytes to the JSON.
+    fn emit(
+        /// The state of the translation.
+        self: *Translator,
+        /// The bytes to add.
+        bytes: []const u8,
+    ) Allocator.Error!void {
         try self.out.appendSlice(self.arena, bytes);
     }
 
-    fn punctuation(self: *Translator) Allocator.Error!void {
+    /// Copies the bracket or colon at `index`.
+    fn punctuation(
+        /// The state of the translation.
+        self: *Translator,
+    ) Allocator.Error!void {
         try self.emit(self.text[self.index..][0..1]);
         self.index += 1;
     }
 
     /// Writes spaces over a comment, and keeps its line breaks.
-    fn comment(self: *Translator) Json5Error!void {
+    fn comment(
+        /// The state of the translation. `index` is at a `/`.
+        self: *Translator,
+    ) Json5Error!void {
         const found = jsonc.commentEnd(self.text, self.index) orelse return error.SyntaxError;
         const end = try found;
         // A space keeps the tokens on the two sides apart.
@@ -119,7 +157,10 @@ const Translator = struct {
     }
 
     /// Leaves out a comma after a value and before the end of a list.
-    fn comma(self: *Translator) Json5Error!void {
+    fn comma(
+        /// The state of the translation. `index` is at the comma.
+        self: *Translator,
+    ) Json5Error!void {
         const next = try significant(self.text, self.index + 1);
         const closes = next < self.text.len and (self.text[next] == ']' or self.text[next] == '}');
         const trailing = closes and jsonc.endsValue(self.previous);
@@ -128,7 +169,18 @@ const Translator = struct {
         self.index += 1;
     }
 
-    fn string(self: *Translator, quote: u8) Json5Error!void {
+    /// Writes a string with double quotes.
+    ///
+    /// Errors:
+    /// - `error.SyntaxError`: the string has no end, a line break or a wrong
+    ///   escape.
+    /// - `error.OutOfMemory`: the arena has no memory.
+    fn string(
+        /// The state of the translation. `index` is at the opening quote.
+        self: *Translator,
+        /// The quote that opens the string, `"` or `'`.
+        quote: u8,
+    ) Json5Error!void {
         try self.emit("\"");
         self.index += 1;
         // Each turn moves `index` forward.
@@ -150,7 +202,10 @@ const Translator = struct {
     }
 
     /// Reads the part of an escape after its backslash.
-    fn escape(self: *Translator) Json5Error!void {
+    fn escape(
+        /// The state of the translation. `index` is after the backslash.
+        self: *Translator,
+    ) Json5Error!void {
         if (self.index >= self.text.len) return error.SyntaxError;
         const rest = self.text[self.index..];
         const byte = rest[0];
@@ -176,7 +231,13 @@ const Translator = struct {
     }
 
     /// Reads an escape of a character that has no special meaning.
-    fn plainEscape(self: *Translator, rest: []const u8) Allocator.Error!void {
+    fn plainEscape(
+        /// The state of the translation. `index` is one byte after the start of
+        /// `rest`.
+        self: *Translator,
+        /// The text from the character after the backslash.
+        rest: []const u8,
+    ) Allocator.Error!void {
         // U+2028 and U+2029 are line breaks too.
         if (isLineSeparator(rest)) {
             self.index += 2;
@@ -187,11 +248,27 @@ const Translator = struct {
         }
     }
 
-    fn codeEscape(self: *Translator, byte: u8) Allocator.Error!void {
+    /// Writes a byte as a `\u` escape.
+    fn codeEscape(
+        /// The state of the translation.
+        self: *Translator,
+        /// The byte to write.
+        byte: u8,
+    ) Allocator.Error!void {
         try self.out.print(self.arena, "\\u{x:0>4}", .{byte});
     }
 
-    fn hexEscape(self: *Translator, count: usize) Json5Error!void {
+    /// Writes the digits of a `\u` or `\x` escape as a `\u` escape.
+    ///
+    /// Errors:
+    /// - `error.SyntaxError`: the text has too few hexadecimal digits.
+    /// - `error.OutOfMemory`: the arena has no memory.
+    fn hexEscape(
+        /// The state of the translation. `index` is at the first digit.
+        self: *Translator,
+        /// The number of digits: 2 for `\x`, 4 for `\u`.
+        count: usize,
+    ) Json5Error!void {
         if (self.text.len - self.index < count) return error.SyntaxError;
         const digits = self.text[self.index..][0..count];
         for (digits) |digit| {
@@ -204,7 +281,12 @@ const Translator = struct {
     }
 
     /// Reads all bytes that can be a part of a number or a name.
-    fn word(self: *Translator) []const u8 {
+    ///
+    /// Returns the bytes from `start`, which point into the text.
+    fn word(
+        /// The state of the translation.
+        self: *Translator,
+    ) []const u8 {
         // Each turn moves `index` forward.
         while (self.index < self.text.len) : (self.index += 1) {
             const byte = self.text[self.index];
@@ -217,7 +299,19 @@ const Translator = struct {
         return self.text[self.start..self.index];
     }
 
-    fn number(self: *Translator) Json5Error!void {
+    /// Reads a number and writes it as JSON. It removes a `+`, adds a 0 before a
+    /// first point, removes a last point and writes a hexadecimal number as a
+    /// decimal number.
+    ///
+    /// Errors:
+    /// - `error.SyntaxError`: the word is not a number of JSON5.
+    /// - `error.NonFiniteNumber`: the number is `Infinity` or `NaN`.
+    /// - `error.OutOfMemory`: the arena has no memory.
+    fn number(
+        /// The state of the translation. `index` is at the first byte of the
+        /// number.
+        self: *Translator,
+    ) Json5Error!void {
         var digits = self.word();
         if (digits[0] == '+' or digits[0] == '-') {
             if (digits[0] == '-') try self.emit("-");
@@ -246,7 +340,18 @@ const Translator = struct {
         try self.emit(exponent);
     }
 
-    fn hexNumber(self: *Translator, digits: []const u8) Json5Error!void {
+    /// Writes a hexadecimal number as a decimal number.
+    ///
+    /// Errors:
+    /// - `error.SyntaxError`: there is no digit, a byte is not a digit or the
+    ///   number has more than 128 bits.
+    /// - `error.OutOfMemory`: the arena has no memory.
+    fn hexNumber(
+        /// The state of the translation.
+        self: *Translator,
+        /// The digits after `0x`.
+        digits: []const u8,
+    ) Json5Error!void {
         if (digits.len == 0) return error.SyntaxError;
         for (digits) |digit| {
             if (!std.ascii.isHex(digit)) return error.SyntaxError;
@@ -257,7 +362,10 @@ const Translator = struct {
     }
 
     /// Reads a word. It is `true`, `false`, `null` or the key of an object.
-    fn name(self: *Translator) Json5Error!void {
+    fn name(
+        /// The state of the translation. `index` is at the first byte of the word.
+        self: *Translator,
+    ) Json5Error!void {
         const found = self.word();
         if (found.len == 0) return error.SyntaxError;
         const next = try significant(self.text, self.index);
@@ -272,7 +380,12 @@ const Translator = struct {
     }
 
     /// Writes a name with quotes. It can have `\u` escapes.
-    fn key(self: *Translator, found: []const u8) Json5Error!void {
+    fn key(
+        /// The state of the translation.
+        self: *Translator,
+        /// The bytes of the name.
+        found: []const u8,
+    ) Json5Error!void {
         try self.emit("\"");
         var index: usize = 0;
         // Each turn moves `index` forward.
@@ -293,7 +406,12 @@ const Translator = struct {
 };
 
 /// Returns the length of the space character at `index`, or 0.
-fn spaceLen(text: []const u8, index: usize) usize {
+fn spaceLen(
+    /// The text.
+    text: []const u8,
+    /// The byte to examine. It must be less than the length of the text.
+    index: usize,
+) usize {
     const rest = text[index..];
     switch (rest[0]) {
         '\t', '\n', 11, 12, '\r', ' ' => return 1,
@@ -312,7 +430,12 @@ fn spaceLen(text: []const u8, index: usize) usize {
 }
 
 /// Returns the index of the next byte that is not a space or in a comment.
-fn significant(text: []const u8, from: usize) jsonc.SyntaxError!usize {
+fn significant(
+    /// The text.
+    text: []const u8,
+    /// The byte where the search starts.
+    from: usize,
+) jsonc.SyntaxError!usize {
     var index = from;
     // Each turn moves `index` forward.
     while (index < text.len) {
@@ -328,15 +451,26 @@ fn significant(text: []const u8, from: usize) jsonc.SyntaxError!usize {
 }
 
 /// Tells if `rest` starts with U+2028 or U+2029.
-fn isLineSeparator(rest: []const u8) bool {
+fn isLineSeparator(
+    /// The text from the character to examine.
+    rest: []const u8,
+) bool {
     return std.mem.startsWith(u8, rest, "\u{2028}") or std.mem.startsWith(u8, rest, "\u{2029}");
 }
 
-fn isNonFinite(found: []const u8) bool {
+/// Tells if a word is `Infinity` or `NaN`.
+fn isNonFinite(
+    /// The word, without its sign.
+    found: []const u8,
+) bool {
     return std.mem.eql(u8, found, "Infinity") or std.mem.eql(u8, found, "NaN");
 }
 
-fn isUnicodeEscape(found: []const u8) bool {
+/// Tells if `found` starts with a `\u` escape of four hexadecimal digits.
+fn isUnicodeEscape(
+    /// The bytes from a backslash.
+    found: []const u8,
+) bool {
     if (found.len < 6 or found[1] != 'u') return false;
     for (found[2..6]) |digit| {
         if (!std.ascii.isHex(digit)) return false;
@@ -345,7 +479,11 @@ fn isUnicodeEscape(found: []const u8) bool {
     return true;
 }
 
-fn allDigits(bytes: []const u8) bool {
+/// Tells if each byte is a decimal digit. It returns `true` for no bytes.
+fn allDigits(
+    /// The bytes to examine.
+    bytes: []const u8,
+) bool {
     for (bytes) |byte| {
         if (!std.ascii.isDigit(byte)) return false;
     }
@@ -354,7 +492,10 @@ fn allDigits(bytes: []const u8) bool {
 }
 
 /// Tells if `bytes` is the part of an exponent after its `e`.
-fn isExponent(bytes: []const u8) bool {
+fn isExponent(
+    /// The bytes after the `e` or `E`.
+    bytes: []const u8,
+) bool {
     const signed = bytes.len > 0 and (bytes[0] == '+' or bytes[0] == '-');
     const digits = bytes[@intFromBool(signed)..];
 

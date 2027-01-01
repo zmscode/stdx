@@ -30,6 +30,11 @@ pub const Json5Error = json5.Json5Error;
 pub const ParseError = Json5Error || std.json.ParseError(std.json.Scanner);
 
 /// The kind of text that `parse` accepts.
+///
+/// ```zig
+/// // A `.json5` file has keys without quotes.
+/// const settings = try stdx.json.parse(Settings, arena, "{port: 80}", .{ .dialect = .json5 });
+/// ```
 pub const Dialect = enum {
     /// JSON as RFC 8259 defines it.
     json,
@@ -40,13 +45,22 @@ pub const Dialect = enum {
 };
 
 /// The options of `parse`.
+///
+/// ```zig
+/// // Read JSON that a newer program wrote, which can have more keys.
+/// const settings = try stdx.json.parse(Settings, arena, text, .{
+///     .dialect = .json,
+///     .ignore_unknown_fields = true,
+/// });
+/// ```
 pub const ParseOptions = struct {
     /// The kind of text.
     dialect: Dialect = .jsonc,
     /// Accepts a key that the type has no field for. When `false`, such a key is
     /// `error.UnknownField`.
     ignore_unknown_fields: bool = false,
-    /// Gets the place where the parse stopped with an error.
+    /// When it is not `null`, gets the place where the parse stopped with an error.
+    /// For an error of `std.json`, this is often just after the wrong token.
     diagnostic: ?*Diagnostic = null,
 };
 
@@ -69,6 +83,8 @@ pub const ParseOptions = struct {
 /// Errors:
 /// - `error.UnterminatedComment`: a block comment has no end.
 /// - `error.SyntaxError` and `error.UnexpectedEndOfInput`: the text is wrong.
+/// - `error.NonFiniteNumber`: a JSON5 value is `Infinity` or `NaN`.
+/// - `error.DuplicateField`: a struct key is in the text two times.
 /// - `error.UnknownField`, `error.MissingField`, `error.UnexpectedToken` and the
 ///   other errors of `std.json`: the text does not fit `T`.
 /// - `error.OutOfMemory`: `arena` has no memory.
