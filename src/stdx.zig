@@ -35,6 +35,7 @@ test {
     _ = @import("heap/tests/startup_test.zig");
     _ = @import("Io/tests/bounded_writer_test.zig");
     _ = @import("Io/tests/draw_test.zig");
+    _ = @import("Io/tests/screen_test.zig");
     _ = @import("Io/tests/strip_test.zig");
     _ = @import("Io/tests/terminal_test.zig");
     _ = @import("Io/tests/input_test.zig");

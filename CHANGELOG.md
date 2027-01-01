@@ -24,6 +24,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.Io.Terminal.Screen` and `Region`, for a full screen program. `render`
+  writes only the cells that changed.
 - [docs/ideas-feasibility.md](docs/ideas-feasibility.md), the feasibility, good
   points and bad points of each open idea, with most detail for `stdx.math`.
 - [docs/screen-design.md](docs/screen-design.md), a proposed design for a screen

@@ -1,0 +1,206 @@
+//! A screen in memory. It writes only the cells that changed to the terminal.
+//!
+//! ```zig
+//! var screen: stdx.Io.Terminal.Screen = try .init(gpa, size);
+//! defer screen.deinit(gpa);
+//!
+//! // One frame.
+//! screen.clear();
+//! screen.area().row(0).print("ready", .{ .bold = true });
+//! try screen.render(terminal);
+//! ```
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Io = std.Io;
+const terminal_module = @import("terminal.zig");
+const Region = @import("Region.zig");
+const Cell = @import("cell.zig").Cell;
+const render_module = @import("render.zig");
+
+const Size = terminal_module.Size;
+const Position = terminal_module.Position;
+const Screen = @This();
+
+/// The most cells of a screen.
+pub const cells_max = 1 << 18;
+
+/// The errors of `init` and `resize`.
+pub const ResizeError = Allocator.Error || error{
+    /// The size has more than `cells_max` cells.
+    TooLarge,
+};
+
+/// The errors of `render`.
+pub const RenderError = Io.Writer.Error || error{
+    /// The old Windows console, which reads no escape codes.
+    NotSupported,
+};
+
+/// The rows and columns. Use `resize` to change them.
+size: Size,
+/// The cells of the next frame, one line after the other.
+cells: []Cell,
+/// The cells that the terminal shows. `render` keeps them.
+shown: []Cell,
+/// Where `render` shows the cursor, for a text field. `null` hides it.
+cursor: ?Position = null,
+/// The cursor that the terminal shows.
+shown_cursor: ?Position = null,
+/// `true` when the terminal can show something other than `shown`.
+stale: bool = true,
+
+/// Makes an empty screen. Call `deinit` to free it.
+///
+/// ```zig
+/// var screen: stdx.Io.Terminal.Screen = try .init(gpa, .standard);
+/// defer screen.deinit(gpa);
+/// ```
+///
+/// Returns the screen.
+///
+/// Errors:
+/// - `error.OutOfMemory`: the allocator had no memory.
+/// - `error.TooLarge`: `size` has more than `cells_max` cells.
+pub fn init(
+    /// Owns the two grids of cells.
+    gpa: Allocator,
+    /// The rows and columns. 0 is permitted.
+    size: Size,
+) ResizeError!Screen {
+    const count = @as(usize, size.rows) * size.columns;
+    if (count > cells_max) return error.TooLarge;
+    const cells = try gpa.alloc(Cell, count);
+    errdefer gpa.free(cells);
+    const shown = try gpa.alloc(Cell, count);
+    @memset(cells, .empty);
+    @memset(shown, .empty);
+
+    return .{ .size = size, .cells = cells, .shown = shown };
+}
+
+/// Frees the cells.
+///
+/// ```zig
+/// defer screen.deinit(gpa);
+/// ```
+pub fn deinit(
+    /// The screen. Do not use it after this call.
+    screen: *Screen,
+    /// The allocator of `init`.
+    gpa: Allocator,
+) void {
+    gpa.free(screen.cells);
+    gpa.free(screen.shown);
+    screen.* = undefined;
+}
+
+/// Changes the size. It empties the screen, and the next `render` writes all
+/// cells. After an error, the screen has its old size and cells.
+///
+/// ```zig
+/// try screen.resize(gpa, new_size);
+/// ```
+///
+/// Errors: those of `init`.
+pub fn resize(
+    /// The screen.
+    screen: *Screen,
+    /// The allocator of `init`.
+    gpa: Allocator,
+    /// The new rows and columns.
+    size: Size,
+) ResizeError!void {
+    var new = try init(gpa, size);
+    new.cursor = screen.cursor;
+    screen.deinit(gpa);
+    screen.* = new;
+}
+
+/// Gives the region of the whole screen.
+///
+/// ```zig
+/// screen.area().print("title", .{});
+/// ```
+///
+/// Returns the region. Make it again after `resize`.
+pub fn area(
+    /// The screen.
+    screen: *Screen,
+) Region {
+    return .{ .screen = screen, .position = .{}, .rows = screen.size.rows, .columns = screen.size.columns };
+}
+
+/// Empties all cells of the next frame, and hides the cursor. Call it at the start
+/// of a frame.
+///
+/// ```zig
+/// screen.clear();
+/// ```
+pub fn clear(
+    /// The screen.
+    screen: *Screen,
+) void {
+    @memset(screen.cells, .empty);
+    screen.cursor = null;
+}
+
+/// Makes the next `render` write all cells. Use it when another program wrote to
+/// the terminal.
+///
+/// ```zig
+/// screen.invalidate();
+/// ```
+pub fn invalidate(
+    /// The screen.
+    screen: *Screen,
+) void {
+    screen.stale = true;
+}
+
+/// Writes the cells that changed since the last call, and flushes the writer. It
+/// writes nothing when nothing changed.
+///
+/// Give the writer a buffer of 64 KiB or more, so that a frame needs few system
+/// calls. The terminal must be a real one: a `no_color` mode gets the codes for
+/// the cursor and the styles, with no colours.
+///
+/// ```zig
+/// try screen.render(terminal);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed. The next call writes all cells.
+/// - `error.NotSupported`: the mode of `terminal` is `windows_api`.
+pub fn render(
+    /// The screen.
+    screen: *Screen,
+    /// Gets the codes.
+    terminal: Io.Terminal,
+) RenderError!void {
+    try render_module.render(screen, terminal);
+}
+
+/// Writes the next frame as plain lines, with no spaces at the end of a line. Use
+/// it for tests and logs.
+///
+/// ```zig
+/// try screen.writeText(&out.writer);
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn writeText(
+    /// The screen.
+    screen: *const Screen,
+    /// Gets the lines. Each one ends in a new line.
+    out: *Io.Writer,
+) Io.Writer.Error!void {
+    for (0..screen.size.rows) |row| {
+        const line = screen.cells[row * screen.size.columns ..][0..screen.size.columns];
+        var end = line.len;
+        while (end > 0 and line[end - 1].isSpace()) : (end -= 1) {}
+        for (line[0..end]) |*cell| try out.writeAll(cell.bytes());
+        try out.writeByte('\n');
+    }
+}

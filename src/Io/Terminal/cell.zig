@@ -1,0 +1,155 @@
+//! One cell of a `Screen`.
+
+const std = @import("std");
+const terminal_module = @import("terminal.zig");
+
+const Style = terminal_module.Style;
+const Colour = terminal_module.Colour;
+
+/// The most bytes of the text of one cell.
+pub const text_len_max = 14;
+
+/// The parts of a style that are on or off.
+pub const Attributes = packed struct(u8) {
+    /// Heavy letters.
+    bold: bool = false,
+    /// Faint letters.
+    dim: bool = false,
+    /// Slanted letters.
+    italic: bool = false,
+    /// A line below the text.
+    underline: bool = false,
+    /// A line through the text.
+    strikethrough: bool = false,
+    /// Always 0.
+    unused: u3 = 0,
+};
+
+/// The number of cells of a character, and the length of its text.
+pub const Shape = packed struct(u8) {
+    /// The number of bytes of the text.
+    len: u4,
+    /// 2 for a wide character, and 0 for its second cell.
+    width: u4,
+};
+
+/// A character with its style, in 24 bytes. Bytes of `text` that it does not use
+/// are 0, so that two equal cells have equal bits.
+pub const Cell = extern struct {
+    /// UTF-8 of one character, with its combining marks.
+    text: [text_len_max]u8,
+    /// The length of the text, and the number of cells.
+    shape: Shape,
+    /// Bold, dim and the other parts.
+    attributes: Attributes,
+    /// The colour of the text, from `packColour`.
+    foreground: u32,
+    /// The colour behind the text.
+    background: u32,
+
+    /// A space with no style.
+    pub const empty: Cell = .init(" ", 1, .{});
+
+    /// Makes a cell.
+    ///
+    /// ```zig
+    /// const cell: Cell = .init("a", 1, .{ .bold = true });
+    /// ```
+    ///
+    /// Returns the cell.
+    pub fn init(
+        /// At most `text_len_max` bytes of UTF-8.
+        text: []const u8,
+        /// The number of cells.
+        width: u4,
+        /// How it looks.
+        style: Style,
+    ) Cell {
+        var cell: Cell = .{
+            .text = @splat(0),
+            .shape = .{ .len = @intCast(text.len), .width = width },
+            .attributes = .{
+                .bold = style.bold,
+                .dim = style.dim,
+                .italic = style.italic,
+                .underline = style.underline,
+                .strikethrough = style.strikethrough,
+            },
+            .foreground = packColour(style.foreground),
+            .background = packColour(style.background),
+        };
+        @memcpy(cell.text[0..text.len], text);
+
+        return cell;
+    }
+
+    /// Gives the text of the cell.
+    ///
+    /// ```zig
+    /// try out.writeAll(cell.bytes());
+    /// ```
+    ///
+    /// Returns the bytes, which are part of the cell.
+    pub fn bytes(
+        /// The cell.
+        cell: *const Cell,
+    ) []const u8 {
+        return cell.text[0..cell.shape.len];
+    }
+
+    /// Tells if the text is one space.
+    ///
+    /// ```zig
+    /// if (cell.isSpace()) continue;
+    /// ```
+    ///
+    /// Returns `true` for a space with any style.
+    pub fn isSpace(
+        /// The cell.
+        cell: *const Cell,
+    ) bool {
+        return cell.shape.len == 1 and cell.text[0] == ' ';
+    }
+
+    /// Compares the text and the style.
+    ///
+    /// ```zig
+    /// if (next.eql(&shown)) continue;
+    /// ```
+    ///
+    /// Returns `true` when all bits are equal.
+    pub fn eql(
+        /// One cell.
+        cell: *const Cell,
+        /// The other cell.
+        other: *const Cell,
+    ) bool {
+        const a: *align(4) const [3]u64 = @ptrCast(cell);
+        const b: *align(4) const [3]u64 = @ptrCast(other);
+
+        return ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2])) == 0;
+    }
+};
+
+comptime {
+    std.debug.assert(@sizeOf(Cell) == 24);
+}
+
+/// Puts a colour into 32 bits: the kind in the top byte, and the value below.
+///
+/// ```zig
+/// const bits = packColour(.{ .indexed = 208 });
+/// ```
+///
+/// Returns 0 for the default colour.
+pub fn packColour(
+    /// The colour.
+    colour: Colour,
+) u32 {
+    return switch (colour) {
+        .default => 0,
+        .basic => |basic| 1 << 24 | @as(u32, @backingInt(basic)),
+        .indexed => |index| 2 << 24 | @as(u32, index),
+        .rgb => |rgb| 3 << 24 | @as(u32, rgb.r) << 16 | @as(u32, rgb.g) << 8 | rgb.b,
+    };
+}

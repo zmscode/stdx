@@ -34,6 +34,23 @@ window size of a terminal. These are parts for a terminal program, not a framewo
   ASCII form.
 - [`draw.writeRepeated` and `draw.textWidth`](draw.zig): parts to make your own.
 
+### Full screen
+
+- [`Screen`](Screen.zig): a frame in memory. `render` writes only the cells that
+  changed.
+- [`Region`](Region.zig): a rectangle of a screen, with `print`, `fill`, `row`,
+  `sub` and `inset`.
+
+```zig
+var screen: stdx.Io.Terminal.Screen = try .init(gpa, size);
+defer screen.deinit(gpa);
+
+// One frame: empty it, draw all of it, and write the changes.
+screen.clear();
+screen.area().row(0).print("Files", .{ .bold = true });
+try screen.render(terminal);
+```
+
 ### Colour
 
 - [`setColourMode` and `getColourMode`](terminal.zig): `.auto`, `.always` or
@@ -152,6 +169,10 @@ A `.resize` event comes only when you set `Input.resize` to a
 A full terminal interface does not belong in `stdx`. The parts to make one do.
 
 ## Limits
+
+- The `draw` functions do not write into a `Region`.
+- A cell holds at most 14 bytes of one character. A longer one becomes a space.
+- A `Screen` holds no links.
 
 - `draw.textWidth` uses short tables. A rare character or a joined emoji can get
   a wrong width, and the side of a box then moves.

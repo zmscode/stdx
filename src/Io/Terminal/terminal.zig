@@ -21,6 +21,8 @@ const Io = std.Io;
 pub const RawMode = @import("RawMode.zig");
 pub const Input = @import("Input.zig");
 pub const draw = @import("draw.zig");
+pub const Screen = @import("Screen.zig");
+pub const Region = @import("Region.zig");
 /// Writes text without its escape codes.
 pub const writeWithoutEscapes = @import("strip.zig").writeWithoutEscapes;
 
