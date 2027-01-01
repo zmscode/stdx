@@ -23,10 +23,14 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `zig build csv-speed`, and the speed of `stdx.csv` in
   `src/grammars/csv/docs/benchmark.md`.
 - `stdx.grammars`, one namespace for each text format.
+- `stdx.grammars.csv.Reader.Options.diagnostic`: the line and the column of an
+  error, and the name of a missing, repeated or wrong column.
 
 #### Changed
 
 - `stdx.csv` is now `stdx.grammars.csv`. Change the name in your code.
+- `stdx.grammars.csv.Reader` is about 2 to 20 times faster. Rows and errors do not
+  change.
 
 ### 2027-01-01
 

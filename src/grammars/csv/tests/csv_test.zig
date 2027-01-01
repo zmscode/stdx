@@ -1,5 +1,6 @@
 const std = @import("std");
 const csv = @import("../csv.zig");
+const syntax = @import("../../../syntax/syntax.zig");
 const colour = @import("../../../colour/colour.zig");
 const Io = std.Io;
 const testing = std.testing;
@@ -59,6 +60,139 @@ test "refuses quotes in wrong places" {
         var reader = fixed.start(text, .{});
         try testing.expectError(error.InvalidQuote, reader.next());
     }
+}
+
+test "takes a lone \\r, a part of a mark and a quote after a mark" {
+    // A second `\r` before the line end is part of the field.
+    var fixed: Fixed = .{};
+    var reader = fixed.start("\xEF\xBB\xBF\xEF\xBB\xBF\"a\"\nb\r\r\n\xEF\xBB\xBF\r", .{});
+    try expectRow(&reader, &.{"a"});
+    try expectRow(&reader, &.{"b\r"});
+    // Only a mark at the start of the first line goes away.
+    try expectRow(&reader, &.{"\xEF\xBB\xBF\r"});
+    try testing.expectEqual(null, try reader.next());
+
+    var partial = fixed.start("\xEF\xBB,x", .{});
+    try expectRow(&partial, &.{ "\xEF\xBB", "x" });
+}
+
+/// Reads rows up to the first error, and expects it at this place.
+fn expectFailure(
+    text: []const u8,
+    err: csv.Reader.Error,
+    line: u64,
+    column: u64,
+) !void {
+    var diagnostic: syntax.Diagnostic = .{};
+    var fixed: Fixed = .{};
+    var reader = fixed.start(text, .{ .diagnostic = &diagnostic });
+    const found = while (reader.next()) |row| {
+        if (row == null) return error.NoError;
+    } else |failure| failure;
+
+    try testing.expectEqual(err, found);
+    try testing.expectEqual(line, diagnostic.place.line);
+    try testing.expectEqual(column, diagnostic.place.column);
+    try testing.expect(diagnostic.expected.len > 0);
+}
+
+test "an error tells its line and column" {
+    try expectFailure("ok\nab\"c\n", error.InvalidQuote, 2, 3);
+    try expectFailure("a,\"b\"c\n", error.InvalidQuote, 1, 6);
+    try expectFailure("\"b\"\rc", error.InvalidQuote, 1, 4);
+    // A field with no last quote is at its first one.
+    try expectFailure("x\n1,\"open\nmore", error.InvalidQuote, 2, 3);
+    // The second line of a field in quotes has its own columns.
+    try expectFailure("\"a\nb\"x", error.InvalidQuote, 2, 3);
+    // The mark at the start of a file has no column.
+    try expectFailure("\xEF\xBB\xBFa\"", error.InvalidQuote, 1, 2);
+    // A row that does not fit has no column.
+    const long: [129]u8 = @splat('x');
+    try expectFailure("ok\n" ++ long, error.RecordTooLong, 2, 0);
+    try expectFailure(",,,,,,,,\n", error.TooManyFields, 1, 0);
+}
+
+test "records fills the diagnostic with the name of the column" {
+    const Row = struct { name: []const u8, count: u32 };
+    const cases = [_]struct { text: []const u8, err: anyerror, name: []const u8, line: u64 }{
+        .{ .text = "name\n", .err = error.MissingColumn, .name = "count", .line = 1 },
+        .{ .text = "name,count,name\n", .err = error.DuplicateColumn, .name = "name", .line = 1 },
+        .{ .text = "name,count\nlamp,x\n", .err = error.InvalidValue, .name = "count", .line = 2 },
+        .{ .text = "name,count\nlamp\n", .err = error.WrongFieldCount, .name = "", .line = 2 },
+        .{ .text = "", .err = error.MissingColumn, .name = "", .line = 1 },
+    };
+    for (cases) |case| {
+        var diagnostic: syntax.Diagnostic = .{};
+        var fixed: Fixed = .{};
+        var reader = fixed.start(case.text, .{ .diagnostic = &diagnostic });
+        const result = if (reader.records(Row)) |found| next: {
+            var rows = found;
+            break :next rows.next();
+        } else |err| err;
+
+        try testing.expectError(case.err, result);
+        try testing.expectEqualStrings(case.name, diagnostic.name);
+        try testing.expectEqual(case.line, diagnostic.place.line);
+    }
+}
+
+/// Reads a text two times: from one buffer, which reads whole rows at once, and
+/// through a small buffer, which reads them in parts. Both must give the same.
+fn expectSameFromParts(text: []const u8, delimiter: u8, record_len: usize, part_len: usize) !void {
+    var whole: Io.Reader = .fixed(text);
+    var buffer: [64]u8 = undefined;
+    var parts: testing.Reader = .init(buffer[0..part_len], &.{.{ .buffer = text }});
+    var records: [2][64]u8 = undefined;
+    var fields: [2][4][]const u8 = undefined;
+    var places: [2]syntax.Diagnostic = .{ .{}, .{} };
+    var readers: [2]csv.Reader = undefined;
+    for (&readers, [_]*Io.Reader{ &whole, &parts.interface }, 0..) |*reader, source, index| {
+        reader.* = .init(source, .{
+            .record = records[index][0..record_len],
+            .fields = &fields[index],
+        }, .{ .delimiter = delimiter, .diagnostic = &places[index] });
+    }
+
+    // Each row takes a byte or more, so the length of the text limits the loop.
+    for (0..text.len + 2) |_| {
+        const first = readers[0].next() catch |err| {
+            try testing.expectError(err, readers[1].next());
+            return testing.expectEqualDeep(places[0], places[1]);
+        };
+        const second = try readers[1].next();
+        try testing.expectEqual(readers[0].line, readers[1].line);
+        const row = first orelse return testing.expectEqual(null, second);
+        try testing.expectEqual(row.len, second.?.len);
+        for (row, second.?) |left, right| try testing.expectEqualStrings(left, right);
+    }
+    return error.NoEnd;
+}
+
+test "a row read at once and in parts is the same" {
+    const alphabet = "a,\"\r\n;\xEF\xBB\xBF \t";
+    var prng: std.Random.DefaultPrng = .init(0x5eed);
+    const random = prng.random();
+    var buffer: [48]u8 = undefined;
+
+    for (0..20_000) |_| {
+        const text = buffer[0..random.uintLessThan(usize, buffer.len + 1)];
+        for (text) |*byte| byte.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        const record_len = random.uintLessThan(usize, 65);
+        const part_len = 1 + random.uintLessThan(usize, 63);
+        const delimiter: u8 = if (random.boolean()) ',' else ';';
+        try expectSameFromParts(text, delimiter, record_len, part_len);
+    }
+}
+
+test "fuzz: a row read at once and in parts is the same" {
+    try testing.fuzz({}, fuzzParts, .{});
+}
+
+fn fuzzParts(_: void, smith: *testing.Smith) !void {
+    var buffer: [64]u8 = undefined;
+    const text = buffer[0..smith.slice(&buffer)];
+
+    try expectSameFromParts(text, ',', 64, 7);
 }
 
 test "the buffers limit a row" {

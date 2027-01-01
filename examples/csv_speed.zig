@@ -29,6 +29,7 @@ const cases = [_]Case{
         "a second long field with more words than a person reads in one look at it",
     } },
     .{ .label = "Quoted fields", .row = &.{ "red, large", "a \"b\" c", "two\nlines", "x,y,z" } },
+    .{ .label = "One quoted field", .row = &.{ "a", "42", "x", "7", "ok", "1", "b", "red, large" } },
 };
 
 pub fn main(init: std.process.Init) !void {

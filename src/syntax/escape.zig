@@ -40,7 +40,7 @@ pub fn writeEscaped(
 
     var rest = text;
     // Each turn removes one byte or more from `rest`.
-    while (simd.findAny(rest, &set)) |at| {
+    while (find(rest, &set)) |at| {
         try out.writeAll(rest[0..at]);
         inline for (escapes) |escape| {
             if (rest[at] == escape.byte) try out.writeAll(escape.text);
@@ -48,6 +48,19 @@ pub fn writeEscaped(
         rest = rest[at + 1 ..];
     }
     try out.writeAll(rest);
+}
+
+/// The index of the first byte of `text` that is in `set`.
+fn find(
+    /// The text to search.
+    text: []const u8,
+    /// The bytes to find.
+    comptime set: []const u8,
+) ?usize {
+    // The search of `std` for one byte is faster for a short text.
+    if (set.len == 1) return std.mem.findScalar(u8, text, set[0]);
+
+    return simd.findAny(text, set);
 }
 
 /// The bytes of the escapes, each one time.

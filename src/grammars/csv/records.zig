@@ -54,16 +54,23 @@ pub fn Records(
             /// The reader. It must not have read a row.
             reader: *Reader,
         ) RecordError!Self {
-            const header = try reader.next() orelse return error.MissingColumn;
+            const header = try reader.next() orelse {
+                report(reader, "a first row with the names of the columns", "");
+                return error.MissingColumn;
+            };
             var self: Self = .{ .reader = reader, .columns = @splat(null), .width = header.len };
 
             inline for (info.field_names, info.field_attrs, 0..) |name, attributes, field| {
                 for (header, 0..) |title, index| {
                     if (!std.mem.eql(u8, title, name)) continue;
-                    if (self.columns[field] != null) return error.DuplicateColumn;
+                    if (self.columns[field] != null) {
+                        report(reader, "one column with this name", name);
+                        return error.DuplicateColumn;
+                    }
                     self.columns[field] = index;
                 }
                 if (self.columns[field] == null and attributes.default_value_ptr == null) {
+                    report(reader, "a column with this name", name);
                     return error.MissingColumn;
                 }
             }
@@ -90,7 +97,10 @@ pub fn Records(
             self: *Self,
         ) RecordError!?T {
             const row = try self.reader.next() orelse return null;
-            if (row.len != self.width) return error.WrongFieldCount;
+            if (row.len != self.width) {
+                report(self.reader, "the fields of the first row", "");
+                return error.WrongFieldCount;
+            }
 
             var result: T = undefined;
             inline for (info.field_names, info.field_types, info.field_attrs, 0..) |name, Field, attributes, field| {
@@ -104,12 +114,26 @@ pub fn Records(
                 else
                     convert(Field, text) catch {
                         self.column = name;
+                        report(self.reader, "a value of the type of the field", name);
                         return error.InvalidValue;
                     };
             }
             return result;
         }
     };
+}
+
+/// Fills the diagnostic of the reader, when it has one. It has the line of the row
+/// and no column.
+fn report(
+    /// The reader.
+    reader: *const Reader,
+    /// What the reader expected.
+    comptime expected: []const u8,
+    /// The field of the struct, or empty.
+    comptime name: []const u8,
+) void {
+    if (reader.diagnostic) |diagnostic| diagnostic.* = .init(.{ .line = reader.line }, expected, name);
 }
 
 /// Reads one cell. An empty cell of an optional is `null`.

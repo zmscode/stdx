@@ -6,6 +6,7 @@
 const std = @import("std");
 const Io = std.Io;
 const mem = @import("../../mem/mem.zig");
+const syntax = @import("../../syntax/syntax.zig");
 
 /// The writer type, which is this file.
 const Writer = @This();
@@ -133,10 +134,7 @@ fn writeField(
     if (!needs_quotes) return writer.out.writeAll(field);
 
     try writer.out.writeByte('"');
-    for (field) |byte| {
-        if (byte == '"') try writer.out.writeByte('"');
-        try writer.out.writeByte(byte);
-    }
+    try syntax.writeEscaped(writer.out, field, &.{.{ .byte = '"', .text = "\"\"" }});
     try writer.out.writeByte('"');
 }
 

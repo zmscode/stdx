@@ -14,6 +14,7 @@ CSV and other delimited text: read and write rows, or a struct for each row.
 
 - `Reader`: gives one row at a time, as a slice of fields.
 - `Reader.records`: gives each row as your own struct.
+- `Reader.Options.diagnostic`: the line, the column and the name of an error.
 - `Records`: the type that `Reader.records` returns.
 - `Reader.Buffers` and `Reader.Options`: your memory and the delimiter.
 - `Reader.Error` and `RecordError`: why a row or a record was refused.
@@ -48,6 +49,12 @@ each setting in the code.
 - Errors: `Reader.line` is the line of the row. For `error.InvalidValue`,
   `Records.column` is the name of the column. After `error.InvalidValue` or
   `error.WrongFieldCount`, the next call reads the next row.
+- Diagnostic: `error.InvalidQuote` has a line and a column. A column counts
+  bytes. The other errors concern a whole row, so their column is 0.
+- `error.MissingColumn` and `error.DuplicateColumn` put the name of the field in
+  `Diagnostic.name`.
+- Speed: a row with no quotes that the source holds is read in one step. Give the
+  source a buffer that is longer than a usual row.
 - Input: the reader skips empty lines and a byte order mark at the start. It
   ignores columns that the struct does not have.
 - Output: the writer does not flush. Flush your `std.Io.Writer`.
@@ -62,6 +69,10 @@ each setting in the code.
 The rules are those of RFC 4180, with `\n` also permitted at the end of a row.
 The reader does not allocate: your two buffers set the limits for input that you
 do not control.
+
+The reader copies a whole row in one step when it can, and splits it there. Other
+rows go field by field, with the runs of `stdx.syntax.takeRun`. Both give the
+same rows and the same errors.
 
 The field types of a struct are those of `stdx.flags`, so a type with `parse`
 works in both.
