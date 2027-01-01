@@ -8,6 +8,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const scan = @import("scan.zig");
+const Uuid = @import("../uuid/Uuid.zig");
 const jsonc = @import("jsonc.zig");
 
 /// Why this parser stops.
@@ -73,10 +74,10 @@ pub const Options = struct {
 };
 
 /// Tells if this parser can read a `T`. A type with its own `jsonParse` is an
-/// example that it cannot read, unless the type is `std.json.Value` or
-/// `std.json.ArrayHashMap`.
+/// example that it cannot read, unless the type is `std.json.Value`,
+/// `std.json.ArrayHashMap` or `stdx.Uuid`.
 ///
-/// Returns `true` for those two, and for a boolean, an integer, a float, an enum, and for a pointer,
+/// Returns `true` for those three, and for a boolean, an integer, a float, an enum, and for a pointer,
 /// optional, array, vector, slice, struct, tuple or tagged union of types that it
 /// can read.
 ///
@@ -109,7 +110,7 @@ fn supportsSeen(
         if (earlier == T) return true;
     }
     const next = seen ++ .{T};
-    if (T == std.json.Value) return true;
+    if (T == std.json.Value or T == Uuid) return true;
     if (MapValue(T)) |Value| return supportsSeen(Value, next);
 
     return switch (@typeInfo(T)) {
@@ -346,7 +347,13 @@ const Parser = struct {
         /// Gets the value.
         out: *T,
     ) FastError!void {
-        // These two have their own parser in `std`, which this one copies.
+        // These have their own `jsonParse`, which this parser copies.
+        if (T == Uuid) {
+            // Its `jsonParse` also takes a list of bytes, which `std.json` reads.
+            const found = try self.string(true);
+            out.* = Uuid.parse(found) catch return error.Fallback;
+            return;
+        }
         if (T == std.json.Value) {
             out.* = try self.dynamic();
             return;

@@ -103,8 +103,8 @@ The idea for JSONC comes from `jsonc.zig` of baskingspot/stdx.
 - A hexadecimal number has a maximum of 128 bits.
 - The module parses a text two times when `std.json` must read it. An error is
   such a case.
-- A type with its own `jsonParse`, other than `std.json.Value` and
-  `std.json.ArrayHashMap`, goes to `std.json`, with no gain in speed. So does a
+- A type with its own `jsonParse`, other than `std.json.Value`,
+  `std.json.ArrayHashMap` and `stdx.Uuid`, goes to `std.json`, with no gain in speed. So does a
   type with an array that has a sentinel, and a `std.json.Value` with more than
   128 open lists and objects.
 - `parse` makes a copy of the text. A result of `parseBorrowed` is valid only

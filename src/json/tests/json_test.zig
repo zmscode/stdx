@@ -410,6 +410,37 @@ test "parse gives the same values as std for a value of any type" {
     }
 }
 
+test "parse gives the same result as std for a UUID" {
+    const Uuid = @import("../../uuid/Uuid.zig");
+    const Body = struct { id: Uuid, parent: ?Uuid = null, all: []const Uuid = &.{} };
+    const id = "\"017f22e2-79b0-7cc3-98c4-dc0c0c07398f\"";
+    const texts = [_][]const u8{
+        "{\"id\":" ++ id ++ "}",
+        "{\"id\":" ++ id ++ ",\"parent\":null,\"all\":[" ++ id ++ "," ++ id ++ "]}",
+        "{\"id\":\"017F22E2-79B0-7CC3-98C4-DC0C0C07398F\"}",
+        "{\"id\":\"\\u003017f22e2-79b0-7cc3-98c4-dc0c0c07398f\"}",
+        "{\"id\":\"017f22e2\"}",
+        "{\"id\":null}",
+        "{\"id\":1}",
+    };
+    for (texts) |text| try expectAsStd(Body, text, false);
+
+    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
+    const random = prng.random();
+    var buffer: [512]u8 = undefined;
+    for (0..20_000) |turn| {
+        var text: std.ArrayList(u8) = .initBuffer(&buffer);
+        text.appendSliceAssumeCapacity(texts[turn % 4]);
+        for (0..1 + random.uintLessThan(usize, 3)) |_| {
+            const at = random.uintAtMost(usize, text.items.len);
+            const piece = rare_pieces[random.uintLessThan(usize, rare_pieces.len)];
+            const cut = @min(random.uintLessThan(usize, 3), text.items.len - at);
+            try text.replaceRangeBounded(at, cut, piece);
+        }
+        try expectAsStd(Body, text.items, false);
+    }
+}
+
 test "parse gives the same result as std for hard texts" {
     const texts = [_][]const u8{
         \\{"b":true,"u":255,"i":-2147483648,"big":340282366920938463463374607431768211455}
