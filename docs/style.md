@@ -65,6 +65,22 @@ examples and error messages.
 5. Use a comptime option when it changes the structure of the code.
 6. Use an enum, not a `bool`, when a `bool` makes the call unclear.
 
+## Types
+
+1. Prefer a strong type for new code, so that the compiler finds a mix. For
+   example, use `math.Percent`, not `f64`.
+2. When some fields are valid only in some states, use a `union(enum)`.
+
+## Pointers
+
+1. If a function only reads through a pointer or a slice, make it read-only:
+   `*const T` or `[]const T`.
+2. Avoid a pointer to a pointer.
+3. Avoid a function pointer.
+
+Rules 2 and 3 are not absolute. Use one when `std` or the operating system needs
+it, or when each other design is worse. Give the reason in a comment.
+
 ## Errors
 
 1. Give each public function a named error set. A private function can infer its set.

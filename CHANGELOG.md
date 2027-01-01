@@ -9,6 +9,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `docs/style.md` has rules for types and pointers: prefer strong types and
+  tagged unions, make a pointer read-only when possible, and avoid pointers to
+  pointers and function pointers.
 - The documentation and writing rules of `docs/style.md` are now in
   `docs/documentation.md`. A new rule says that the overview of a module declares
   each default value that the module uses.
