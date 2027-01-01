@@ -20,6 +20,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   and `Place`. It is step 1 of `docs/syntax-plan.md`.
 - `stdx.syntax.findAnyOf`, `takeRun` and `writeEscaped`: runs of bytes from a
   stream, and escapes for writers.
+- `zig build csv-speed`, and the speed of `stdx.csv` in
+  `src/csv/docs/benchmark.md`.
 
 ### 2027-01-01
 

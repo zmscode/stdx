@@ -496,7 +496,7 @@ Each step is one commit, with its changelog entry. A step is done when
 
 - [x] 1. Add `stdx.syntax` with `Diagnostic`, `Place`, `Cursor` and `ByteSet`.
 - [x] 2. Add `findAnyOf`, `takeRun` and `writeEscaped`.
-- [ ] 3. Add `csv-speed`, and record the numbers of the reader and the writer.
+- [x] 3. Add `csv-speed`, and record the numbers of the reader and the writer.
 
 ### Phase 2: move `csv` and `env`
 
