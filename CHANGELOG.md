@@ -28,7 +28,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
-- `stdx.csv` is now `stdx.grammars.csv`. Change the name in your code.
+- `stdx.csv` is now `stdx.grammars.csv`, and `stdx.env` is now
+  `stdx.grammars.env`. Change the names in your code.
 - `stdx.grammars.csv.Reader` is about 2 to 20 times faster. Rows and errors do not
   change.
 

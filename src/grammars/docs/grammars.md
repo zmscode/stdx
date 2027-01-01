@@ -12,6 +12,7 @@ Readers and writers of text formats, each one in its own namespace.
 ### Formats
 
 - `csv`: rows of delimited text, or a struct for each row.
+- `env`: settings from environment variables and `.env` files.
 
 ## Design
 

@@ -65,7 +65,7 @@ each setting in the code.
 ## Design
 
 Each function accepts a small set of forms. A loose form is an option, so that you
-see it at the call. `stdx.flags`, `stdx.grammars.csv` and `stdx.env` use `parseValue`,
+see it at the call. `stdx.flags`, `stdx.grammars.csv` and `stdx.grammars.env` use `parseValue`,
 so a field reads the same text in each. The list indexes of
 `stdx.zon.Document` use `parseDecimal`.
 

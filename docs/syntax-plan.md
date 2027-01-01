@@ -502,7 +502,7 @@ A move and a change are in different commits, so that the review is easy.
       `src/stdx.zig`, `README.md` and the doc comments that name `stdx.csv`.
 - [x] 6. Write the new `csv.Reader` on `stdx.syntax`, and use `writeEscaped` in
       `csv.Writer`. The differential test and the speed gate pass.
-- [ ] 7. Move `env` with no change of code.
+- [x] 7. Move `env` with no change of code.
 - [ ] 8. Write the new `env.Entries` on `stdx.syntax`. The differential test passes.
 - [ ] 9. Add `env.write`.
 - [ ] 10. Fix the other bugs of `csv` in `docs/ideas.md`, one commit each.

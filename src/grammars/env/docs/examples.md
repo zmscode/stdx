@@ -13,9 +13,9 @@ const stdx = @import("stdx");
 const Settings = struct { database_url: []const u8 = "db://local", port: u16 = 8080, debug: bool = false };
 
 pub fn main(init: std.process.Init) !void {
-    var diagnostic: stdx.env.Diagnostic = .{};
+    var diagnostic: stdx.grammars.env.Diagnostic = .{};
     // A missing `.env` file is not an error.
-    const settings = try stdx.env.load(Settings, init.arena.allocator(), init.io, init.environ_map, .{
+    const settings = try stdx.grammars.env.load(Settings, init.arena.allocator(), init.io, init.environ_map, .{
         .file = ".env",
         .diagnostic = &diagnostic,
     });
@@ -45,8 +45,8 @@ pub fn main(init: std.process.Init) !void {
     const arguments = try init.minimal.args.toSlice(arena);
     const file = if (arguments.len > 1) arguments[1] else ".env";
 
-    var diagnostic: stdx.env.Diagnostic = .{};
-    const settings = stdx.env.load(Settings, arena, init.io, init.environ_map, .{
+    var diagnostic: stdx.grammars.env.Diagnostic = .{};
+    const settings = stdx.grammars.env.load(Settings, arena, init.io, init.environ_map, .{
         .file = file,
         .diagnostic = &diagnostic,
     }) catch |err| {

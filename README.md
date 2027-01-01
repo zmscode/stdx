@@ -13,10 +13,9 @@ API can change.
 | `stdx.colour`  | Colours from hex text, mixing, contrast and the nearest terminal colour                                  | [colour.md](src/colour/docs/colour.md)      |
 | `stdx.config`  | The `config.zon` file of your own settings type, and the flags on top of it                              | [config.md](src/config/docs/config.md)      |
 | `stdx.debug`   | Assertions with a message, checked in every build mode                                                   | [debug.md](src/debug/docs/debug.md)         |
-| `stdx.env`     | Environment variables and `.env` files, into your own struct                                             | [env.md](src/env/docs/env.md)               |
 | `stdx.flags`   | Flags and commands from a type, with `--help` and fish completions                                       | [flags.md](src/flags/docs/flags.md)         |
 | `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.md](src/fmt/docs/fmt.md)               |
-| `stdx.grammars` | Readers and writers of text formats: CSV and other delimited text                                        | [grammars.md](src/grammars/docs/grammars.md) |
+| `stdx.grammars` | Readers and writers of text formats: CSV, other delimited text and `.env` files                          | [grammars.md](src/grammars/docs/grammars.md) |
 | `stdx.heap`    | Arenas, a size class pool, allocators that count, record or lock, and a dictionary of strings            | [heap.md](src/heap/docs/heap.md)            |
 | `stdx.Io`      | Files, paths, project search, file watching, prompts, a bounded writer, file types, terminal UIs                    | [io.md](src/Io/docs/io.md)                  |
 | `stdx.json`    | JSON, JSONC and JSON5 into your own type                                                                 | [json.md](src/json/docs/json.md)            |

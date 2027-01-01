@@ -6,14 +6,14 @@
 //! const Settings = struct { database_url: []const u8, port: u16 = 8080 };
 //!
 //! // Reads DATABASE_URL and PORT from the environment, and then from `.env`.
-//! const settings = try stdx.env.load(Settings, arena, io, init.environ_map, .{ .file = ".env" });
+//! const settings = try stdx.grammars.env.load(Settings, arena, io, init.environ_map, .{ .file = ".env" });
 //! ```
 
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Environ = std.process.Environ;
-const fmt = @import("../fmt/fmt.zig");
+const fmt = @import("../../fmt/fmt.zig");
 const entries_module = @import("entries.zig");
 
 /// The lines of a `.env` text, one variable at a time.
@@ -26,8 +26,8 @@ pub const SyntaxError = entries_module.SyntaxError;
 /// Where an error is. It never holds a value, so you can log it.
 ///
 /// ```zig
-/// var diagnostic: stdx.env.Diagnostic = .{};
-/// _ = stdx.env.read(Settings, init.environ_map, &diagnostic) catch |err| {
+/// var diagnostic: stdx.grammars.env.Diagnostic = .{};
+/// _ = stdx.grammars.env.read(Settings, init.environ_map, &diagnostic) catch |err| {
 ///     std.log.err("{t}: {s}", .{ err, diagnostic.name });
 ///     return err;
 /// };
@@ -55,7 +55,7 @@ pub const LoadError = ReadError || SyntaxError || Io.Dir.ReadFileAllocError;
 ///
 /// ```zig
 /// // Read `.env.local`, and accept a file of 4 KiB at most.
-/// const options: stdx.env.LoadOptions = .{ .file = ".env.local", .size_max = 4096 };
+/// const options: stdx.grammars.env.LoadOptions = .{ .file = ".env.local", .size_max = 4096 };
 /// ```
 pub const LoadOptions = struct {
     /// The `.env` file, or `null` to read the environment only. A file that does
@@ -81,8 +81,8 @@ pub const LoadOptions = struct {
 /// is not optional, the function reads the empty text as its value.
 ///
 /// ```zig
-/// var diagnostic: stdx.env.Diagnostic = .{};
-/// const settings = stdx.env.load(Settings, arena, io, init.environ_map, .{
+/// var diagnostic: stdx.grammars.env.Diagnostic = .{};
+/// const settings = stdx.grammars.env.load(Settings, arena, io, init.environ_map, .{
 ///     .file = ".env",
 ///     .diagnostic = &diagnostic,
 /// }) catch |err| {
@@ -141,7 +141,7 @@ pub fn load(
 /// ```zig
 /// var map: std.process.Environ.Map = .init(gpa);
 /// defer map.deinit();
-/// try stdx.env.parse(gpa, "PORT=80\n", &map, null);
+/// try stdx.grammars.env.parse(gpa, "PORT=80\n", &map, null);
 /// ```
 ///
 /// Errors:
@@ -169,7 +169,7 @@ pub fn parse(
 /// Reads a struct from a map of variables, with the rules of `load`.
 ///
 /// ```zig
-/// const settings = try stdx.env.read(Settings, init.environ_map, null);
+/// const settings = try stdx.grammars.env.read(Settings, init.environ_map, null);
 /// ```
 ///
 /// Returns the struct. Its text points into `map`.

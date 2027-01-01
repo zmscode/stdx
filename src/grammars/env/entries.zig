@@ -39,7 +39,7 @@ const byte_order_mark = "\xEF\xBB\xBF";
 /// The lines of a `.env` text, one variable at a time.
 ///
 /// ```zig
-/// var entries: stdx.env.Entries = .init(text);
+/// var entries: stdx.grammars.env.Entries = .init(text);
 /// defer entries.deinit(gpa);
 /// while (try entries.next(gpa)) |entry| try names.append(gpa, entry.name);
 /// ```
@@ -58,7 +58,7 @@ pub const Entries = struct {
     /// Starts at the first line.
     ///
     /// ```zig
-    /// var entries: stdx.env.Entries = .init("PORT=80");
+    /// var entries: stdx.grammars.env.Entries = .init("PORT=80");
     /// ```
     ///
     /// Returns the iterator.
