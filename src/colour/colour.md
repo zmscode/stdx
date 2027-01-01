@@ -1,0 +1,50 @@
+# stdx.colour
+
+Colours: hex text, mixing, contrast and the nearest terminal colour.
+
+## When to use it
+
+- A person gives a colour in a flag or a file, such as `#ff8800`.
+- You make a theme, and a test must show that its text is possible to read.
+- You mix two colours for a gradient.
+- A terminal shows only 256 or 16 colours.
+
+## What is in it
+
+### Colours
+
+- `Rgb`: red, green and blue parts, with `parse`, `{f}`, `mix` and `contrast`.
+- `BasicColour`: the 16 colours of each colour terminal.
+- `Oklab`: a colour space in which equal distances look equal.
+
+### Terminal colours
+
+- `Rgb.toIndexed`: the nearest of the 256 colours.
+- `Rgb.toBasic`: the nearest of the 16 colours.
+- `Rgb.fromIndexed` and `BasicColour.rgb`: the other direction.
+
+## Example
+
+```zig
+const Theme = struct { text: stdx.colour.Rgb, background: stdx.colour.Rgb };
+
+// Refuse a theme that a person cannot read.
+fn check(theme: Theme) error{LowContrast}!void {
+    if (theme.text.contrast(theme.background) < 4.5) return error.LowContrast;
+}
+```
+
+## Design
+
+`mix` works in OKLab. A mix of the sRGB parts makes some gradients dark or grey
+in the middle. `stdx.Io.Terminal` uses `Rgb` and `BasicColour` from here.
+
+HSV, HSL and alpha are not here, because no program needs them yet. A terminal
+cell has no transparency.
+
+## Limits
+
+- The terminal does not change an `.rgb` colour by itself. Call `toIndexed` or
+  `toBasic` when your terminal needs it.
+- The 16 basic colours are different on each computer. The values are those of
+  xterm.

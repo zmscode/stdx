@@ -44,6 +44,7 @@ pub const Length = @import("../../math/layout.zig").Length;
 pub const writeWithoutEscapes = @import("escape/strip.zig").writeWithoutEscapes;
 
 const input_parser = @import("input/input_parser.zig");
+const colour_module = @import("../../colour/colour.zig");
 pub const Parser = input_parser.Parser;
 pub const Parsed = input_parser.Parsed;
 pub const Event = input_parser.Event;
@@ -53,52 +54,12 @@ pub const Modifiers = input_parser.Modifiers;
 pub const Mouse = input_parser.Mouse;
 pub const sequence_len_max = input_parser.sequence_len_max;
 
-/// One of the 16 colours that each colour terminal has. The user selects how each
-/// one looks.
-pub const BasicColour = enum(u8) {
-    /// Black.
-    black,
-    /// Red.
-    red,
-    /// Green.
-    green,
-    /// Yellow.
-    yellow,
-    /// Blue.
-    blue,
-    /// Magenta.
-    magenta,
-    /// Cyan.
-    cyan,
-    /// White.
-    white,
-    /// Grey.
-    bright_black,
-    /// Light red.
-    bright_red,
-    /// Light green.
-    bright_green,
-    /// Light yellow.
-    bright_yellow,
-    /// Light blue.
-    bright_blue,
-    /// Light magenta.
-    bright_magenta,
-    /// Light cyan.
-    bright_cyan,
-    /// Light white.
-    bright_white,
-};
+/// One of the 16 colours that each colour terminal has. It is
+/// `stdx.colour.BasicColour`.
+pub const BasicColour = colour_module.BasicColour;
 
-/// A colour from its parts.
-pub const Rgb = struct {
-    /// The red part.
-    r: u8,
-    /// The green part.
-    g: u8,
-    /// The blue part.
-    b: u8,
-};
+/// A colour from its parts. It is `stdx.colour.Rgb`.
+pub const Rgb = colour_module.Rgb;
 
 /// The colour of text, or of the space behind it.
 pub const Colour = union(enum) {

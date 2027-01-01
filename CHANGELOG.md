@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `stdx.Io.Terminal.draw.Gradient` mixes in OKLab, so the colours between two
+  stops change.
 - `stdx.Io.Terminal.TextView` wraps the text only when the text or the width
   changes, so a scroll in a long text is much faster.
 - The wheel moves a `TextView` one line for each step, not three. Set
@@ -39,6 +41,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.colour`: `Rgb` with hex text, OKLab mixing, contrast and the nearest of
+  the 256 or 16 terminal colours, plus `BasicColour` and `Oklab`. `Rgb` and
+  `BasicColour` of `stdx.Io.Terminal` are now these types.
 - `.discard` for a stream of `stdx.os.run`, which reads it through a pipe and
   drops the bytes.
 - `stdx.os.run` reports `cpu_user` and `cpu_system` in `RunResult`.

@@ -166,7 +166,8 @@ pub const Alignment = enum {
     right,
 };
 
-/// Colours that change in equal steps from one to the next.
+/// Colours that change in steps that look equal, from one to the next. It mixes
+/// them with `stdx.colour.Rgb.mix`.
 pub const Gradient = struct {
     /// The colours, from the first cell to the last. The caller keeps the slice.
     stops: []const Rgb,
@@ -197,20 +198,9 @@ pub const Gradient = struct {
         const scaled = @as(u64, index) * last;
         const span: u64 = count - 1;
         const stop: usize = @intCast(scaled / span);
-        const rest = scaled % span;
-        const from = gradient.stops[stop];
-        const to = gradient.stops[stop + 1];
+        const rest: f32 = @floatFromInt(scaled % span);
 
-        return .{
-            .r = mix(from.r, to.r, rest, span),
-            .g = mix(from.g, to.g, rest, span),
-            .b = mix(from.b, to.b, rest, span),
-        };
-    }
-
-    /// Gives the value that is `part / whole` of the way from `from` to `to`.
-    fn mix(from: u8, to: u8, part: u64, whole: u64) u8 {
-        return @intCast((from * (whole - part) + to * part + whole / 2) / whole);
+        return .mix(gradient.stops[stop], gradient.stops[stop + 1], rest / @as(f32, @floatFromInt(span)));
     }
 };
 

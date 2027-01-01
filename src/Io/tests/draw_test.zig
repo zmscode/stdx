@@ -176,14 +176,14 @@ test "writeProgressBar colours the cells along its full width" {
         .gradient = .{ .stops = &.{ black, white } },
     });
 
-    try fixed.expect("\x1b[0;38;2;0;0;0m#\x1b[0m\x1b[0;38;2;85;85;85m#\x1b[0m--");
+    try fixed.expect("\x1b[0;38;2;0;0;0m#\x1b[0m\x1b[0;38;2;54;54;54m#\x1b[0m--");
 }
 
 test "Gradient passes through each stop" {
     const gradient: draw.Gradient = .{ .stops = &.{ black, white, black } };
 
     try testing.expectEqual(black, gradient.at(0, 5));
-    try testing.expectEqual(128, gradient.at(1, 5).r);
+    try testing.expectEqual(99, gradient.at(1, 5).r);
     try testing.expectEqual(white, gradient.at(2, 5));
     try testing.expectEqual(black, gradient.at(4, 5));
     try testing.expectEqual(black, gradient.at(9, 5));
