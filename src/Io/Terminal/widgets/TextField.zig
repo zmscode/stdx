@@ -100,10 +100,13 @@ pub fn insert(
     /// The text to add, as UTF-8. It must not be part of `buffer`.
     added: []const u8,
 ) void {
+    // The new bytes go after the text first, and then move to the cursor. Thus
+    // nothing moves while `added` is read, which can be a part of this text.
+    const old_len = field.len;
     var index: usize = 0;
     // Each turn reads at least one byte.
     for (0..added.len) |_| {
-        if (index >= added.len) return;
+        if (index >= added.len) break;
         // A byte that starts no character, or starts a cut off one, is left out
         // alone. `utf8Decode` must get a whole sequence.
         const size = std.unicode.utf8ByteSequenceLength(added[index]) catch {
@@ -118,13 +121,12 @@ pub fn insert(
         };
         index += size;
         if (code < 0x20 or (code >= 0x7f and code < 0xa0)) continue;
-        if (field.len + bytes.len > field.buffer.len) return;
-        const rest = field.buffer[field.cursor..field.len];
-        @memmove(field.buffer[field.cursor + bytes.len ..][0..rest.len], rest);
-        @memcpy(field.buffer[field.cursor..][0..bytes.len], bytes);
+        if (field.len + bytes.len > field.buffer.len) break;
+        @memmove(field.buffer[field.len..][0..bytes.len], bytes);
         field.len += bytes.len;
-        field.cursor += bytes.len;
     }
+    std.mem.rotate(u8, field.buffer[field.cursor..field.len], old_len - field.cursor);
+    field.cursor += field.len - old_len;
 }
 
 /// Edits the text for a key: characters, Backspace, Delete, Left, Right, Home,
@@ -214,6 +216,12 @@ pub fn draw(
     for (0..field.len) |_| {
         if (column < line.columns) break;
         const next = field.after(field.offset);
+        // A character can join across the cursor. Then the view starts at the cursor.
+        if (next > field.cursor) {
+            field.offset = field.cursor;
+            column = 0;
+            break;
+        }
         column -= width(field.buffer[field.offset..next]);
         field.offset = next;
     }

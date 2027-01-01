@@ -72,7 +72,7 @@ pub fn next(
         if (len >= text.len) break;
         const mark = decode(text[len..]) orelse break;
         if (isControl(mark.code)) break;
-        width = joined(first.code, last, mark.code, width) orelse break;
+        width = joined(first.code, last, mark.code, width, len == first.len) orelse break;
         last = mark.code;
         len += mark.len;
     }
@@ -148,11 +148,13 @@ fn joined(
     code: u21,
     /// The width of the character until now, in cells.
     width: u2,
+    /// `true` when `code` is the second code point of the character.
+    is_second: bool,
 ) ?u2 {
     // A character of no width, such as a lone mark, takes no more code points.
     if (width == 0) return null;
     // The emoji after a joiner.
-    if (last == joiner and width == 2) return 2;
+    if (last == joiner and width == 2 and isPictograph(first) and isPictograph(code)) return 2;
     switch (code) {
         // Asks for the emoji form, and for the text form.
         0xfe0f => return if (hasEmojiForm(first)) 2 else width,
@@ -162,7 +164,7 @@ fn joined(
         0x1f3fb...0x1f3ff => return if (width == 2) 2 else null,
         0xe0020...0xe007f => return width,
         // Two regional letters make one flag.
-        0x1f1e6...0x1f1ff => return if (first == last and isRegional(first)) 2 else null,
+        0x1f1e6...0x1f1ff => return if (is_second and isRegional(first)) 2 else null,
         // lint:allow switch_else: each other code point joins only as a mark.
         else => return if (codeWidth(code) == 0) width else null,
     }
@@ -174,6 +176,17 @@ fn isRegional(
     code: u21,
 ) bool {
     return code >= 0x1f1e6 and code <= 0x1f1ff;
+}
+
+/// Tells if `code` is an emoji, or a symbol that a joiner can add to one, such as
+/// `U+2640`.
+///
+/// Returns `true` for those, by their range only.
+fn isPictograph(
+    /// The code point.
+    code: u21,
+) bool {
+    return code >= 0x1f000 or (code >= 0x2190 and code <= 0x2bff) or code == 0xa9 or code == 0xae or code == 0x203c;
 }
 
 /// Tells if a variation selector can change the width of `code`: the signs for

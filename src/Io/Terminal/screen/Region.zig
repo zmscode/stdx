@@ -179,7 +179,7 @@ pub fn fill(
     for (0..region.rows) |index| {
         var column: u16 = 0;
         const one = region.row(@intCast(index));
-        while (column < one.columns) : (column += glyph.width) {
+        while (column < one.columns) : (column +|= glyph.width) {
             one.put(column, glyph.bytes, glyph.width, style);
         }
     }

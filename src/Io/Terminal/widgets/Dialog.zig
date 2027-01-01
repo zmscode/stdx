@@ -189,7 +189,8 @@ fn handleKey(
     const count = @max(dialog.count, 1);
     switch (key.code) {
         .escape => return .cancelled,
-        .enter => return .{ .chosen = dialog.selected },
+        // There is nothing to choose before `draw`, or with no buttons.
+        .enter => return if (dialog.count == 0) .used else .{ .chosen = dialog.selected },
         .left => dialog.selected = (dialog.selected + count - 1) % count,
         .right => dialog.selected = (dialog.selected + 1) % count,
         .tab => dialog.selected = (dialog.selected + if (key.mods.shift) count - 1 else 1) % count,

@@ -48,6 +48,8 @@ fn codeLength(
     return switch (text[1]) {
         '[' => controlLength(text),
         ']', 'P', 'X', '^', '_' => stringLength(text),
+        // The keys F1 to F4, and others: one more byte after `O`.
+        'O' => if (text.len > 2 and text[2] >= ' ') 3 else 2,
         else => shortLength(text),
     };
 }

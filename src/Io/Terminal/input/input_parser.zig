@@ -379,7 +379,7 @@ pub const Parser = struct {
         if (parser.in_paste) return .{ .event = .{ .text = bytes }, .len = bytes.len };
         if (bytes.len == 1 and bytes[0] == 0x1b) return keyEvent(.escape, 1);
         // Alt with `[` or `O` looks like the start of an escape code.
-        if (bytes.len == 2 and bytes[0] == 0x1b) return keyEvent(.alt(bytes[1]), 2);
+        if (bytes.len == 2 and bytes[0] == 0x1b and bytes[1] < 0x80) return keyEvent(.alt(bytes[1]), 2);
 
         return unknown(bytes, bytes.len);
     }

@@ -29,6 +29,7 @@ const input_parser = @import("input/input_parser.zig");
 const Capabilities = @import("escape/Capabilities.zig");
 const TerminalGuard = @import("../../os/TerminalGuard.zig");
 const ResizeWatcher = @import("../../os/ResizeWatcher.zig");
+const windows_console = @import("../../os/windows_console.zig");
 
 /// This file is the type itself.
 const Session = @This();
@@ -74,10 +75,11 @@ pub const Options = struct {
     wake: bool = false,
     /// What Ctrl-C does. With `.bytes`, the program reads it and must end itself.
     interrupt_keys: RawMode.InterruptKeys = .bytes,
-    /// Gives the keys.
-    input: Io.File = .stdin(),
-    /// Gets the screen.
-    output: Io.File = .stdout(),
+    /// Gives the keys. `null` means standard input, which has no value before the
+    /// program runs on Windows.
+    input: ?Io.File = null,
+    /// Gets the screen. `null` means standard output.
+    output: ?Io.File = null,
 };
 
 /// The errors of `start`.
@@ -132,6 +134,10 @@ capabilities: Capabilities,
 title_buffer: [title_len_max]u8,
 /// The bytes of the title. 0 keeps the title of the window.
 title_len: usize,
+/// Where the keys come from.
+input_file: Io.File,
+/// Where the screen goes.
+output_file: Io.File,
 /// `true` between `pause` and `unpause`.
 is_paused: bool,
 /// `wake` sets it.
@@ -167,8 +173,10 @@ pub fn start(
     /// What to set up.
     options: Options,
 ) StartError!*Session {
-    if (!try options.output.isTty(io)) return error.NotATerminal;
-    options.output.enableAnsiEscapeCodes(io) catch |err| switch (err) {
+    const input_file = options.input orelse Io.File.stdin();
+    const output_file = options.output orelse Io.File.stdout();
+    if (!try output_file.isTty(io)) return error.NotATerminal;
+    output_file.enableAnsiEscapeCodes(io) catch |err| switch (err) {
         error.Canceled => return error.Canceled,
         error.NotTerminalDevice, error.Unexpected => return error.NotSupported,
     };
@@ -178,13 +186,19 @@ pub fn start(
     session.io = io;
     session.gpa = gpa;
     session.options = options;
-    session.mode = try terminal_module.detectMode(io, options.output);
-    session.screen = try .init(gpa, try windowSize(io, options.output));
+    session.input_file = input_file;
+    session.output_file = output_file;
+    session.mode = try terminal_module.detectMode(io, output_file);
+    session.screen = try .init(gpa, try windowSize(io, output_file));
     errdefer session.screen.deinit(gpa);
     session.capabilities = if (options.environ) |environ| .fromEnvironment(environ) else .{};
     session.title_len = 0;
     try session.setUp();
-    errdefer session.stop();
+    // Undo only what `setUp` did: the lines above free the screen and the session.
+    errdefer {
+        session.pause();
+        session.watcher.uninstall();
+    }
     try session.askTerminal();
 
     return session;
@@ -197,19 +211,19 @@ fn setUp(
 ) StartError!void {
     const io = session.io;
     const options = session.options;
-    session.raw = try .enable(io, options.input, .{ .interrupt_keys = options.interrupt_keys });
+    session.raw = try .enable(io, session.input_file, .{ .interrupt_keys = options.interrupt_keys });
     errdefer session.raw.disable(io);
-    session.watcher = try .install(io, options.output);
+    session.watcher = try .install(io, session.output_file);
     errdefer session.watcher.uninstall();
-    session.guard = try .install(.{ .raw = session.raw, .output = options.output });
+    session.guard = try .install(.{ .raw = session.raw, .output = session.output_file });
     errdefer session.guard.uninstall();
 
-    session.input = .init(options.input, &session.input_buffer);
+    session.input = .init(session.input_file, &session.input_buffer);
     session.input.resize = &session.watcher;
     session.wake_flag = .init(false);
     session.is_paused = false;
     if (options.wake) session.input.wake_flag = &session.wake_flag;
-    session.writer = options.output.writerStreaming(io, &session.output_buffer);
+    session.writer = session.output_file.writerStreaming(io, &session.output_buffer);
     errdefer session.leaveScreen();
     try session.enterScreen();
 }
@@ -348,9 +362,9 @@ pub fn unpause(
 ) UnpauseError!void {
     if (!session.is_paused) return;
     const options = session.options;
-    session.raw = try .enable(session.io, options.input, .{ .interrupt_keys = options.interrupt_keys });
+    session.raw = try .enable(session.io, session.input_file, .{ .interrupt_keys = options.interrupt_keys });
     errdefer session.raw.disable(session.io);
-    session.guard = try .install(.{ .raw = session.raw, .output = options.output });
+    session.guard = try .install(.{ .raw = session.raw, .output = session.output_file });
     errdefer session.guard.uninstall();
     errdefer session.leaveScreen();
     try session.enterScreen();
@@ -383,7 +397,7 @@ pub fn runProgram(
     argv: []const []const u8,
 ) RunProgramError!std.process.Child.Term {
     session.pause();
-    const term = waitFor(session.io, session.options, argv);
+    const term = waitFor(session.io, session.input_file, session.output_file, argv);
     try session.unpause();
 
     return term;
@@ -394,7 +408,10 @@ fn waitFor(
     /// Does the requests.
     io: Io,
     /// Gives the input and the output.
-    options: Options,
+    /// Gives the keys of the other program.
+    input_file: Io.File,
+    /// Gets its screen.
+    output_file: Io.File,
     /// The program and its arguments.
     argv: []const []const u8,
 ) RunProgramError!std.process.Child.Term {
@@ -413,10 +430,18 @@ fn waitFor(
     defer if (has_signals) {
         for (signals, &previous) |signal, *old| std.posix.sigaction(signal, old, null);
     };
+    // A handler of this process only, so the other program keeps its own.
+    if (builtin.os.tag == .windows) {
+        // Without the handler, the keys end this program, as before.
+        windows_console.setControlHandler(&onConsoleInterrupt, .add) catch {};
+    }
+    defer if (builtin.os.tag == .windows) {
+        windows_console.setControlHandler(&onConsoleInterrupt, .remove) catch {};
+    };
     var child = try std.process.spawn(io, .{
         .argv = argv,
-        .stdin = .{ .file = options.input },
-        .stdout = .{ .file = options.output },
+        .stdin = .{ .file = input_file },
+        .stdout = .{ .file = output_file },
     });
     defer child.kill(io);
 
@@ -425,6 +450,15 @@ fn waitFor(
 
 /// `true` on a system with POSIX signals.
 const has_signals = builtin.os.tag != .windows and builtin.os.tag != .wasi;
+
+/// Takes Ctrl-C and Ctrl-Break while another program runs on Windows.
+fn onConsoleInterrupt(
+    /// The kind of console event.
+    event: u32,
+) callconv(.winapi) c_int {
+    // 0 is Ctrl-C and 1 is Ctrl-Break. The window and system events go on.
+    return @intFromBool(event <= 1);
+}
 
 /// Does nothing. A handler keeps this program alive, and the other program gets
 /// the default action.
@@ -493,7 +527,7 @@ pub fn frame(
     /// The session.
     session: *Session,
 ) FrameError!Region {
-    const size = try windowSize(session.io, session.options.output);
+    const size = try windowSize(session.io, session.output_file);
     if (!std.meta.eql(size, session.screen.size)) try session.screen.resize(session.gpa, size);
     session.screen.clear();
 

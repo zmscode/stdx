@@ -173,6 +173,8 @@ pub fn readCapabilities(
     while (replies.end < buffer.len and !replies.at_end) {
         const left = remaining(io, deadline);
         if (left.nanoseconds == 0) break;
+        // A part of a code must not wait past the limit.
+        if (left.nanoseconds < input.escape_timeout.nanoseconds) replies.escape_timeout = left;
         _ = try replies.fill(io, left);
         if (capabilities.read(buffer[0..replies.end])) break;
     }

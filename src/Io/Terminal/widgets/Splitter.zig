@@ -163,7 +163,12 @@ pub fn highlight(
     const column: u16 = @intCast(bounds.origin.x);
     // The last line of the first part, and the first line of the second.
     const start = splitter.first -| 1;
-    const count: u16 = if (splitter.first == 0) 1 else 2;
+    const total = switch (splitter.direction) {
+        .columns => bounds.size.width,
+        .rows => bounds.size.height,
+    };
+    // An empty part has no line.
+    const count: u16 = if (splitter.first == 0 or splitter.first >= total) 1 else 2;
     const whole = area.screen.area();
     const border = switch (splitter.direction) {
         .columns => whole.sub(

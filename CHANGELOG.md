@@ -7,6 +7,23 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 ### 2027-01-01
 
+#### Fixed
+
+- `Session` compiles on Windows. The `input` and `output` of `Session.Options`
+  are now optional, and `null` means standard input and output.
+- `Session.start` no longer frees memory twice when the query of the terminal
+  fails.
+- `TextField` no longer panics when a character joins across the cursor, or when
+  it inserts its own text, and `Region.fill` on a screen of 65535 columns.
+- Regional letters join in pairs only, and a joiner joins emoji only.
+- `StyledText.appendAnsi` takes the whole of a code such as `ESC ) 0`, and reads
+  a colour with a colour space. `writeWithoutEscapes` takes a whole `ESC O` code.
+- `ESC` and a part of a character are no longer a key with Alt.
+- `Session` waits no longer than `query_timeout` for a part of an answer.
+- A `Dialog` with no buttons chooses nothing, and `Splitter.highlight` stays in
+  its area.
+- On Windows, Ctrl-C in `Session.runProgram` no longer ends the program.
+
 #### Added
 
 - `docs/terminal-plan.md`, the plan for the open bugs and features of

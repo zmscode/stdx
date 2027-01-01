@@ -6,18 +6,19 @@ proposals.
 
 When you complete an item, tick it here. Record each change in the changelog.
 
-## Order
+## Phases
 
-| Step | What | Size | Why at this place |
-| --- | --- | --- | --- |
-| 1 | The double free in `Session.start` | S | It corrupts memory |
-| 2 | The three panics | S | A program stops |
-| 3 | The ten other bugs | M | Wrong results |
-| 4 | Clipboard reading | M | It completes the clipboard |
-| 5 | Text size | M | One terminal only |
-| 6 | Kitty graphics | L | No program needs it yet |
+| Phase | What | State |
+| --- | --- | --- |
+| 1 | Fix the 14 bugs | Done |
+| 2 | Review for missed problems, and tidy | Open |
+| 3 | Clipboard reading, then text size | Open |
+| 4 | Harden, and review again | Open |
+| 5 | Confirm that phases 1 to 4 leave nothing | Open |
+| 6 | Write the plan for kitty graphics, and delete this plan | Open |
 
-S is less than a file of change. M is one new part. L is more than one new part.
+The headings below that say "Step" are the parts of the phases: steps 1 to 3 are
+phase 1, and steps 4 and 5 are phase 3. Step 6 becomes the new plan in phase 6.
 
 ## How each bug was checked
 
@@ -28,7 +29,7 @@ Add each test to the repository with its fix. Make sure that it fails first.
 
 ## Step 1: the double free
 
-- [ ] **`Session.start` frees the screen and the session twice.** Check: code.
+- [x] **`Session.start` frees the screen and the session twice.** Check: code.
   - Where: `Session.zig`. It runs `errdefer session.stop()` before `askTerminal`.
     `stop` frees the screen and the session. Then the two older `errdefer` lines
     free them again.
@@ -39,19 +40,19 @@ Add each test to the repository with its fix. Make sure that it fails first.
 
 ## Step 2: the panics
 
-- [ ] **`TextField.draw` has an integer overflow.** Check: test.
+- [x] **`TextField.draw` has an integer overflow.** Check: test.
   - Case: a field of 1 column holds `U+FE0F`. Insert `U+2764` before it, then draw.
   - Cause: the two join into one character of 2 cells, across the cursor. The
     scroll loop then subtracts more than it added.
   - Fix: when the next character ends after the cursor, set the offset to the
     cursor and stop.
-- [ ] **`TextField.insert` panics with its own text.** Check: test.
+- [x] **`TextField.insert` panics with its own text.** Check: test.
   - Case: `field.insert(field.text())` with the cursor at 0.
   - Cause: `@memcpy` gets memory that overlaps.
   - Fix: write the new bytes after the text, then use `std.mem.rotate` to move
     them to the cursor. Nothing moves while the function reads `added`.
   - Limit: the free space must hold the new bytes. This is true today.
-- [ ] **`Region.fill` has an integer overflow.** Check: test.
+- [x] **`Region.fill` has an integer overflow.** Check: test.
   - Case: a screen of 65535 columns, filled with a wide character.
   - Fix: add the width with `+|=`.
 
@@ -59,10 +60,10 @@ Add each test to the repository with its fix. Make sure that it fails first.
 
 ### Characters
 
-- [ ] **Equal regional letters all join.** Check: test. Four of `U+1F1E6` have a
+- [x] **Equal regional letters all join.** Check: test. Four of `U+1F1E6` have a
       width of 2, and must have 4.
   - Fix: in `glyph.joined`, join a regional letter only as the second code point.
-- [ ] **After a joiner, each character joins a wide one.** Check: test. A wide
+- [x] **After a joiner, each character joins a wide one.** Check: test. A wide
       letter, a joiner and `a` have a width of 2.
   - Fix: join only after an emoji, and only a symbol or an emoji. Keep `U+2640`,
     `U+2642` and `U+2695`, which have a width of 1 and are part of real sequences.
@@ -70,34 +71,34 @@ Add each test to the repository with its fix. Make sure that it fails first.
 
 ### Escape codes
 
-- [ ] **`StyledText.appendAnsi` leaves the tail of some codes.** Check: test.
+- [x] **`StyledText.appendAnsi` leaves the tail of some codes.** Check: test.
       `ESC ) 0 x` gives `0x`, and must give `x`.
   - Fix: add a state for the bytes `0x20` to `0x2F` after `ESC`. The byte after
     them ends the code.
-- [ ] **`StyledText` misreads a colour with colour space 0.** Check: test.
+- [x] **`StyledText` misreads a colour with colour space 0.** Check: test.
       `38:2:0:255:0:0` gives green, and must give red.
   - Fix: in the colon form, six parts have a colour space. Do not read it.
-- [ ] **`writeWithoutEscapes` leaves the last byte of an `ESC O` code.** Check:
+- [x] **`writeWithoutEscapes` leaves the last byte of an `ESC O` code.** Check:
       test. `a ESC O P b` gives `aPb`.
   - Fix: `ESC O` has three bytes.
 
 ### Input and widgets
 
-- [ ] **`ESC` and half a character give a key.** Check: test. The parser gives
+- [x] **`ESC` and half a character give a key.** Check: test. The parser gives
       Alt with `U+00C3`.
   - Fix: in `Parser.finish`, give a key with Alt only for an ASCII byte.
-- [ ] **`Input.readCapabilities` can wait longer than `limit`.** Check: code.
+- [x] **`Input.readCapabilities` can wait longer than `limit`.** Check: code.
   - Cause: with a part of a code, `fill` waits `escape_timeout` and not the rest
     of the limit. The wait can be 50 ms too long.
   - Fix: use the shorter of the two times.
   - Also document that an `Io` that cannot wait blocks until bytes come.
-- [ ] **`Splitter.highlight` restyles a cell outside its area.** Check: code.
+- [x] **`Splitter.highlight` restyles a cell outside its area.** Check: code.
   - Case: the second part is empty.
   - Fix: restyle one line when the first part fills the area.
-- [ ] **A `Dialog` with no buttons chooses button 0.** Check: test.
+- [x] **A `Dialog` with no buttons chooses button 0.** Check: test.
   - This is also true before the first `draw`.
   - Fix: with a count of 0, Enter gives `.used`.
-- [ ] **On Windows, Ctrl-C in `runProgram` can end the parent.** Check: code.
+- [x] **On Windows, Ctrl-C in `runProgram` can end the parent.** Check: code.
   - Fix: set a console control handler with `SetConsoleCtrlHandler` for the time
     of the wait.
   - This needs a Windows computer. The tests did not run there.

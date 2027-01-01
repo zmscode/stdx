@@ -42,6 +42,8 @@ const State = enum {
     text,
     /// After the Escape byte.
     escape,
+    /// In a code with more bytes after Escape, such as `ESC ) 0`.
+    intermediate,
     /// In a code that starts with `ESC [`.
     control,
     /// In a code with a string, such as `ESC ]`.
@@ -232,8 +234,13 @@ fn take(
             '[' => .control,
             ']', 'P', 'X', '^', '_' => .string,
             '(' => .charset,
+            // Such as `ESC ) 0`, which has one more byte.
+            ' '...'\'', ')'...'/' => .intermediate,
             // lint:allow switch_else: each other code has this one byte.
             else => .text,
+        },
+        .intermediate => {
+            if (byte < ' ' or byte > '/') styled.state = .text;
         },
         .control => styled.takeControl(byte),
         .string => {
@@ -354,12 +361,32 @@ fn applyGroup(
             // lint:allow switch_else: 1 and unknown shapes are a plain line.
             else => setUnderline(style, .single),
         },
-        38 => style.foreground = extended(&numbers) orelse style.foreground,
-        48 => style.background = extended(&numbers) orelse style.background,
-        58 => style.underline_colour = extended(&numbers) orelse style.underline_colour,
+        38 => style.foreground = groupColour(group) orelse style.foreground,
+        48 => style.background = groupColour(group) orelse style.background,
+        58 => style.underline_colour = groupColour(group) orelse style.underline_colour,
         // lint:allow switch_else: each other code has no parts.
         else => {},
     }
+}
+
+/// Reads a colour with `:` between its parts, such as `38:2::255:0:0`.
+///
+/// Returns `null` when the parts make no colour.
+fn groupColour(
+    /// The whole group, which starts with 38, 48 or 58.
+    group: []const u8,
+) ?Colour {
+    var numbers = std.mem.splitScalar(u8, group, ':');
+    _ = numbers.next();
+    // Six parts have a colour space before the red, which we do not use.
+    if (std.mem.count(u8, group, ":") < 5) return extended(&numbers);
+    if ((nextNumber(&numbers) orelse return null) != 2) return null;
+    _ = numbers.next();
+    const r = nextNumber(&numbers) orelse return null;
+    const g = nextNumber(&numbers) orelse return null;
+    const b = nextNumber(&numbers) orelse return null;
+
+    return .{ .rgb = .{ .r = r, .g = g, .b = b } };
 }
 
 /// Gives one of the 16 basic colours.
