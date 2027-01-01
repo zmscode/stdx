@@ -26,6 +26,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.grammars.csv.Reader.Options.diagnostic`: the line and the column of an
   error, and the name of a missing, repeated or wrong column.
 - `stdx.grammars.env.write`: a struct as a `.env` file.
+- `stdx.syntax.Lexer` and `Rule`: a lexer from a table of rules, with modes.
 
 #### Fixed
 

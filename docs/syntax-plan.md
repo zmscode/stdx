@@ -166,8 +166,9 @@ pub fn Rule(comptime Kind: type, comptime Mode: type) type {
   same mode comes before it and is its start.
 - A token is `kind`, `start` and `end`, with `u32` offsets.
 - Errors: `UnknownByte`, `Unterminated` and `TooLong` (4 GiB or more).
-- A `TokenList` is a `std.MultiArrayList` of `kind` and `start`, for a parser that
-  must look back.
+- A `TokenList` is a `std.MultiArrayList` of tokens, for a parser that must look
+  back. It keeps `end` also, because a parser needs the text of a token.
+- A delimited rule can have an escape byte, for a string such as `"a\"b"`.
 
 ### Parser
 
@@ -505,11 +506,11 @@ A move and a change are in different commits, so that the review is easy.
 - [x] 7. Move `env` with no change of code.
 - [x] 8. Write the new `env.Entries` on `stdx.syntax`. The differential test passes.
 - [x] 9. Add `env.write`.
-- [ ] 10. Fix the other bugs of `csv` in `docs/ideas.md`, one commit each.
+- [x] 10. Fix the other bugs of `csv` in `docs/ideas.md`, one commit each.
 
 ### Phase 3: lexer and parser
 
-- [ ] 11. Add `Lexer` and `TokenList`.
+- [x] 11. Add `Lexer` and `TokenList`.
 - [ ] 12. Add `Parser`.
 - [ ] 13. Add `grammars.ini`, which reads and writes.
 

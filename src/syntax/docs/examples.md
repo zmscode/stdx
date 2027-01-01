@@ -122,3 +122,31 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("{d} names\n", .{count});
 }
 ```
+
+## Make tokens from a table of rules
+
+Each rule takes bytes in one mode. A rule with no kind skips them.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+const Kind = enum { number, plus };
+const Mode = enum { sum };
+const digits: stdx.syntax.ByteSet = .range('0', '9');
+
+const Lexer = stdx.syntax.Lexer(Kind, Mode, &.{
+    .{ .mode = .sum, .match = .{ .run = .{ .first = .init(" "), .rest = .init(" ") } }, .kind = null },
+    .{ .mode = .sum, .match = .{ .run = .{ .first = digits, .rest = digits } }, .kind = .number },
+    .{ .mode = .sum, .match = .{ .literal = "+" }, .kind = .plus },
+});
+
+pub fn main() !void {
+    var lexer: Lexer = try .init("1 + 22 + 333", .sum);
+    var total: u64 = 0;
+    while (try lexer.next()) |token| {
+        if (token.kind == .number) total += try std.fmt.parseInt(u64, lexer.slice(token), 10);
+    }
+    std.debug.print("{d}\n", .{total}); // 356
+}
+```

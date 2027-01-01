@@ -1,7 +1,7 @@
 # stdx.syntax
 
-The shared parts of readers and writers: a cursor, runs of bytes, escapes and the
-place of an error.
+The shared parts of readers and writers: a cursor, runs of bytes, escapes, a lexer
+and the place of an error.
 
 ## When to use it
 
@@ -21,6 +21,12 @@ The module knows no format. It is the first part of a larger plan, in
 - `findAnyOf`: finds a byte of a set that you know only at run time.
 - `TakeError`: why `takeRun` failed.
 
+#### Tokens
+
+- `Lexer`: a lexer type from a table of rules, for a slice of text.
+- `Rule`: one way to make a token, in one mode.
+- `Match`, `Run` and `Delimited`: the bytes that a rule takes.
+
 ### Write
 
 - `writeEscaped`: writes a text, with some bytes replaced.
@@ -39,7 +45,11 @@ The module knows no format. It is the first part of a larger plan, in
 
 ## Behaviour
 
-- The module does not allocate.
+- Only `Lexer.readAll` allocates.
+- A `Lexer` takes the first rule of its mode that matches. The build fails for a
+  literal that comes after a shorter literal that is its start.
+- A `Lexer` gives offsets of 32 bits. `Lexer.init` refuses a text of 4 GiB or
+  more.
 - Each text that a `Cursor` gives is a part of your input. Keep the input.
 - `takeRun` copies into your buffer. Its source needs a buffer of 1 byte or more,
   and a run can be longer than that buffer.
@@ -74,3 +84,6 @@ secret, and a message of an error often goes to a log.
 - Only `\n` starts a new line. A `\r` before it is the last byte of the line.
 - A `Cursor` reads a slice. For a stream, use `takeRun`.
 - `writeEscaped` replaces single bytes, not longer texts.
+- A rule of a `Lexer` cannot count, so it cannot take nested marks, such as a
+  comment in a comment.
+- A lexer tries the rules one at a time. Put the frequent ones first.
