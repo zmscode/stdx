@@ -504,7 +504,8 @@ fn casesOf(
     return found;
 }
 
-/// Makes a `Function` from a benchmark that returns `void` or an error union.
+/// Makes a `Function` from a benchmark that returns `void` or an error union of
+/// `void`. The build fails for a different return type.
 ///
 /// Returns the `Function`. The build fails if `function` does not take only a
 /// `*Bench`.
@@ -520,7 +521,11 @@ fn wrap(
     }
 
     return struct {
-        fn call(b: *Bench) anyerror!void {
+        /// Runs the benchmark. Returns the error that the benchmark returns.
+        fn call(
+            /// The benchmark context that the runner passes on.
+            b: *Bench,
+        ) anyerror!void {
             const result = function(b);
             if (@TypeOf(result) != void) try result;
         }

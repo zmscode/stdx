@@ -38,6 +38,16 @@ pub fn SlotMap(
         /// Each `T` has its own handle type, so the compiler stops a handle of
         /// one type in a map of a different type. Two maps of the same `T`
         /// share the handle type, and nothing stops a handle of the other map.
+        ///
+        /// ```zig
+        /// // A request keeps a handle, not a pointer, to its connection.
+        /// const Request = struct { connection: Connections.Handle = .none };
+        /// var request: Request = .{};
+        /// // `none` names no value, so the lookup finds nothing.
+        /// std.debug.assert(connections.get(request.connection) == null);
+        /// request.connection = try connections.add(.{ .port = 80 });
+        /// std.debug.assert(connections.get(request.connection) != null);
+        /// ```
         pub const Handle = packed struct(u64) {
             /// The slot of the value.
             index: u32,
@@ -53,6 +63,12 @@ pub fn SlotMap(
         };
 
         /// The memory of one value. The map sets all of its fields.
+        ///
+        /// ```zig
+        /// // Give the map room for 64 connections. The caller owns this memory.
+        /// var slots: [64]Connections.Slot = undefined;
+        /// var connections: Connections = .init(&slots);
+        /// ```
         pub const Slot = struct {
             /// Odd while the slot holds a value, and even while it is free.
             generation: u32,
@@ -75,6 +91,15 @@ pub fn SlotMap(
         live_count: u32,
 
         /// An empty map in `slots`. It does not write to the slots.
+        ///
+        /// ```zig
+        /// // Let the number of connections of a server set the size at run time.
+        /// const slots = try gpa.alloc(Connections.Slot, connection_max);
+        /// // The map does not free the slots, so the caller does.
+        /// defer gpa.free(slots);
+        /// var connections: Connections = .init(slots);
+        /// std.debug.assert(connections.count() == 0);
+        /// ```
         pub fn init(
             /// The storage, which must stay valid as long as the map. Its length
             /// is the capacity, at most 2^32 - 1.

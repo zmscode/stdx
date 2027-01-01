@@ -243,6 +243,7 @@ fn fail(
 ) ReadError {
     // The name is in static memory, so it stays valid.
     const static = struct {
+        /// A copy of `name` in static memory.
         const text = name[0..name.len].*;
     };
     if (diagnostic) |found| found.* = .{ .name = &static.text };

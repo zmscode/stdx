@@ -185,6 +185,7 @@ pub fn Histogram(
 
     return struct {
         const Self = @This();
+        /// The number of buckets for each power of 2, which sets the largest error.
         const steps = 1 << precision_bits;
 
         /// The number of buckets.
@@ -551,6 +552,8 @@ pub fn SlidingExtreme(
 
     return struct {
         const Self = @This();
+        /// A value that can still become the result, with its position in the order
+        /// of the `add` calls.
         const Entry = struct { value: T, number: u64 };
 
         /// Internal. The values that can still become the result, best first.
@@ -861,6 +864,7 @@ pub fn HyperLogLog(
 
     return struct {
         const Self = @This();
+        /// The number of registers, `2^precision`. Each register uses 1 byte.
         const register_count = 1 << precision;
 
         /// Internal. The largest rank that each register saw.

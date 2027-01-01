@@ -49,6 +49,15 @@ pub fn SizeClassPool(
         live_count: usize,
 
         /// An empty pool in `buffer`.
+        ///
+        /// ```zig
+        /// // Keep the message blocks of a server in one static buffer.
+        /// var buffer: [64 * 1024]u8 = undefined;
+        /// var messages: stdx.heap.SizeClassPool(&.{ 64, 256 }) = .init(&buffer);
+        /// // The pool never allocates, so `create` fails when the buffer is full.
+        /// const message = try messages.create(100);
+        /// defer messages.destroy(message);
+        /// ```
         pub fn init(
             /// All the memory of the blocks. It must stay valid as long as the pool.
             buffer: []u8,

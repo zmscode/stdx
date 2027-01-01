@@ -354,6 +354,7 @@ inline fn siteOf(
     comptime name: []const u8,
 ) *const Site {
     return &struct {
+        /// The one `Site` of this `source` and `name`.
         const site: Site = .{ .name = name, .source = source };
     }.site;
 }

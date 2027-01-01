@@ -82,7 +82,13 @@ pub fn check(
     // An ordinary run makes this call too, with one empty input: that is how
     // the build system learns which tests to fuzz.
     const Wrapper = struct {
-        fn run(ctx: @TypeOf(context), smith: *Smith) anyerror!void {
+        /// Runs `testOne` once, with the choices of the fuzzer. Returns its error.
+        fn run(
+            /// The `context` of `check`.
+            ctx: @TypeOf(context),
+            /// The source of the choices.
+            smith: *Smith,
+        ) anyerror!void {
             var gen: Gen = .init(.{ .fuzzer = smith });
             return testOne(ctx, &gen);
         }

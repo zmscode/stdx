@@ -514,6 +514,7 @@ pub fn Quaternion(
 ) type {
     return struct {
         const Self = @This();
+        /// A vector of 3 values of `T`, for an axis or a point.
         const Vec3 = @Vector(3, T);
 
         /// The cosine of half the angle.

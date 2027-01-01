@@ -568,8 +568,17 @@ pub fn Geometry(
                 return parts;
             }
 
-            /// Gives the size of each part of one side.
-            fn divide(total: T, lengths: anytype, sizes: *[lengths.len]T) void {
+            /// Gives the size of each part of one side, in `sizes`. `lengths` is a tuple
+            /// with one length for each part. A safe build stops the program when
+            /// `total` is negative.
+            fn divide(
+                /// The length of the side. It must not be negative.
+                total: T,
+                /// A tuple of lengths, such as `.{ .{ .percent = 30 }, .fill }`.
+                lengths: anytype,
+                /// Gets the size of each part, in the order of `lengths`.
+                sizes: *[lengths.len]T,
+            ) void {
                 var all: [lengths.len]layout.Length = undefined;
                 inline for (lengths, 0..) |length, index| all[index] = .from(length);
                 layout.split(T, total, &all, sizes);

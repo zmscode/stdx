@@ -49,6 +49,15 @@ pub fn Hits(
         const Self = @This();
 
         /// A part, and the place of the pointer in it.
+        ///
+        /// ```zig
+        /// // Select the row of the file list that the user clicked.
+        /// const hit = hits.route(mouse) orelse return;
+        /// // `cell` counts from the corner of the part, so `row` is the row in the list.
+        /// if (hit.id == .files) if (hit.cell) |cell| {
+        ///     selected = cell.row;
+        /// };
+        /// ```
         pub const Hit = struct {
             /// The part.
             id: Id,
