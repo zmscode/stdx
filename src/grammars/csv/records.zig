@@ -1,7 +1,7 @@
 //! The rows of a file as a struct, with the names of the columns.
 
 const std = @import("std");
-const fmt = @import("../fmt/fmt.zig");
+const fmt = @import("../../fmt/fmt.zig");
 const Reader = @import("Reader.zig");
 
 /// The errors of `Reader.records` and of `Records.next`.
@@ -19,7 +19,7 @@ pub const RecordError = Reader.Error || error{
 /// The rows of a file, each as a `T`. Make it with `Reader.records`.
 ///
 /// ```zig
-/// var users: stdx.csv.Records(User) = try reader.records(User);
+/// var users: stdx.grammars.csv.Records(User) = try reader.records(User);
 /// const first = try users.next();
 /// ```
 pub fn Records(
@@ -44,7 +44,7 @@ pub fn Records(
         /// Reads the first row. `Reader.records` calls it.
         ///
         /// ```zig
-        /// var users: stdx.csv.Records(User) = try .init(&reader);
+        /// var users: stdx.grammars.csv.Records(User) = try .init(&reader);
         /// ```
         ///
         /// Returns the rows.

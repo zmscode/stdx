@@ -7,7 +7,7 @@
 //!
 //! var record: [4096]u8 = undefined;
 //! var fields: [16][]const u8 = undefined;
-//! var reader: stdx.csv.Reader = .init(input, .{ .record = &record, .fields = &fields }, .{});
+//! var reader: stdx.grammars.csv.Reader = .init(input, .{ .record = &record, .fields = &fields }, .{});
 //!
 //! // The first row holds the names of the columns.
 //! var users = try reader.records(User);

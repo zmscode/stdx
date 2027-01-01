@@ -1,4 +1,4 @@
-# Examples of stdx.csv
+# Examples of stdx.grammars.csv
 
 Each block is a complete program. `zig build test` compiles it.
 
@@ -34,10 +34,10 @@ pub fn main(init: std.process.Init) !void {
     // These two buffers set the limits for a row.
     var record: [4096]u8 = undefined;
     var fields: [16][]const u8 = undefined;
-    var reader: stdx.csv.Reader = .init(&input, .{ .record = &record, .fields = &fields }, .{});
+    var reader: stdx.grammars.csv.Reader = .init(&input, .{ .record = &record, .fields = &fields }, .{});
 
     var sales = try reader.records(Sale);
-    const writer: stdx.csv.Writer = .{ .out = out };
+    const writer: stdx.grammars.csv.Writer = .{ .out = out };
     try writer.writeHeader(Sale);
     while (try sales.next()) |sale| {
         if (sale.count > 100) try writer.writeRecord(sale);
@@ -67,7 +67,7 @@ pub fn main(init: std.process.Init) !void {
 
     var record: [4096]u8 = undefined;
     var fields: [16][]const u8 = undefined;
-    var reader: stdx.csv.Reader = .init(
+    var reader: stdx.grammars.csv.Reader = .init(
         &input,
         .{ .record = &record, .fields = &fields },
         .{ .delimiter = ';' },
@@ -111,13 +111,13 @@ pub fn main(init: std.process.Init) !void {
 
     var record: [4096]u8 = undefined;
     var fields: [64][]const u8 = undefined;
-    var reader: stdx.csv.Reader = .init(
+    var reader: stdx.grammars.csv.Reader = .init(
         &input,
         .{ .record = &record, .fields = &fields },
         .{ .delimiter = '\t' },
     );
 
-    const writer: stdx.csv.Writer = .{ .out = out, .line_end = .crlf };
+    const writer: stdx.grammars.csv.Writer = .{ .out = out, .line_end = .crlf };
     // Each row is valid until the next call.
     while (try reader.next()) |row| try writer.writeRow(row);
     try out.flush();

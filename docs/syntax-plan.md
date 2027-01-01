@@ -34,7 +34,7 @@ Mermaid and drawing an image.
 | Parser style     | Recursive descent. No parser combinators                          |
 | Memory           | Pull readers and writers do not allocate. Trees do                |
 | Test grammar     | INI tests `Lexer` and `Parser`                                    |
-| Overviews        | One `.md` file for each grammar. `toolsx docs` changes to show it |
+| Overviews        | A `docs/` directory for each grammar. `toolsx docs` shows it |
 
 Zig has no closures, and the errors of parser combinators are hard to read.
 
@@ -470,15 +470,9 @@ The pull readers do not use `MultiArrayList`: they keep one row or one token.
 
 ## Overviews
 
-Each grammar keeps its overview beside its root file, such as `csv/docs/csv.md`.
-`toolsx docs` now shows an overview only for a module directly in `stdx`. The
-change in `toolsx`:
-
-- The server accepts `/overview/grammars/csv.md`, and reads
-  `grammars/csv/csv.md`. Each part of the path can hold only letters, digits and
-  `_`, so a request cannot leave the source directory.
-- The web pages ask for the overview of a nested module.
-- Build `app.js` again.
+Each grammar keeps its documentation files in its `docs/` directory, such as
+`csv/docs/csv.md`. The rewrite of the docs pages in `toolsx` shows them for a
+nested module.
 
 ## Speed
 
@@ -502,8 +496,9 @@ Each step is one commit, with its changelog entry. A step is done when
 
 A move and a change are in different commits, so that the review is easy.
 
-- [ ] 4. In `toolsx`, show the overview of a nested module.
-- [ ] 5. Add `stdx.grammars`. Move `csv` with no change of code. Change
+- [x] 4. In `toolsx`, show the overview of a nested module. The rewrite of the docs
+      pages in `toolsx` does this. It is not committed there yet.
+- [x] 5. Add `stdx.grammars`. Move `csv` with no change of code. Change
       `src/stdx.zig`, `README.md` and the doc comments that name `stdx.csv`.
 - [ ] 6. Write the new `csv.Reader` on `stdx.syntax`, and use `writeEscaped` in
       `csv.Writer`. The differential test and the speed gate pass.

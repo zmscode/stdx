@@ -1,4 +1,4 @@
-# stdx.csv
+# stdx.grammars.csv
 
 CSV and other delimited text: read and write rows, or a struct for each row.
 

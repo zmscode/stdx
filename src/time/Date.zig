@@ -101,7 +101,7 @@ pub fn init(
 }
 
 /// Reads a date in the form `2024-04-28`, which `format` writes. `stdx.flags`,
-/// `stdx.env` and `stdx.csv` use it for a field of this type.
+/// `stdx.env` and `stdx.grammars.csv` use it for a field of this type.
 ///
 /// ```zig
 /// const due = try stdx.time.Date.parse("2024-04-28");

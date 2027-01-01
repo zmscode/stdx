@@ -1,4 +1,4 @@
-//! Measures `stdx.csv`, for the speed table of `benchmark.md`.
+//! Measures `stdx.grammars.csv`, for the speed table of `benchmark.md`.
 //!
 //! ```bash
 //! zig build csv-speed -Doptimize=ReleaseFast
@@ -7,7 +7,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const stdx = @import("stdx");
-const csv = stdx.csv;
+const csv = stdx.grammars.csv;
 
 /// The number of times that each case runs. The shortest time counts.
 const rounds = 25;

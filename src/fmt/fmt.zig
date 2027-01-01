@@ -200,7 +200,7 @@ pub fn parseIpAddress(
     return std.Io.net.IpAddress.parseLiteral(text);
 }
 
-/// Reads text into a value of `T`. `stdx.flags`, `stdx.csv` and `stdx.env` read
+/// Reads text into a value of `T`. `stdx.flags`, `stdx.grammars.csv` and `stdx.env` read
 /// their fields with it.
 ///
 /// ```zig

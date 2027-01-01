@@ -35,7 +35,7 @@ field_start: usize = 0,
 /// ```zig
 /// var record: [4096]u8 = undefined;
 /// var fields: [16][]const u8 = undefined;
-/// const buffers: stdx.csv.Reader.Buffers = .{ .record = &record, .fields = &fields };
+/// const buffers: stdx.grammars.csv.Reader.Buffers = .{ .record = &record, .fields = &fields };
 /// ```
 pub const Buffers = struct {
     /// Its length is the longest row that the reader accepts, in bytes.
@@ -48,7 +48,7 @@ pub const Buffers = struct {
 ///
 /// ```zig
 /// // Read a file whose fields have tabs between them.
-/// const options: stdx.csv.Reader.Options = .{ .delimiter = '\t' };
+/// const options: stdx.grammars.csv.Reader.Options = .{ .delimiter = '\t' };
 /// ```
 pub const Options = struct {
     /// The byte between two fields, such as `;` or a tab. It is not `"`, `\r` or
@@ -87,7 +87,7 @@ const byte_order_mark = "\xEF\xBB\xBF";
 /// Makes a reader.
 ///
 /// ```zig
-/// var reader: stdx.csv.Reader = .init(input, .{ .record = &record, .fields = &fields }, .{
+/// var reader: stdx.grammars.csv.Reader = .init(input, .{ .record = &record, .fields = &fields }, .{
 ///     .delimiter = '\t',
 /// });
 /// ```

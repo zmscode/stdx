@@ -99,7 +99,7 @@ pub const Rgb = struct {
     };
 
     /// Reads `#rgb` or `#rrggbb`. Each letter can be small or capital.
-    /// `stdx.flags` and `stdx.csv` use it for a field of this type.
+    /// `stdx.flags` and `stdx.grammars.csv` use it for a field of this type.
     ///
     /// ```zig
     /// const orange = try stdx.colour.Rgb.parse("#f80"); // as #ff8800

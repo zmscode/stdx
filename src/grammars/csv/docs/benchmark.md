@@ -1,8 +1,8 @@
-# Benchmarks of stdx.csv
+# Benchmarks of stdx.grammars.csv
 
 The speed of `Reader` and `Writer`. The texts are in
-[`examples/csv_speed.zig`](../../../examples/csv_speed.zig). These numbers are from
-before step 6 of [the plan](../../../docs/syntax-plan.md), which changes the reader.
+[`examples/csv_speed.zig`](../../../../examples/csv_speed.zig). These numbers are from
+before step 6 of [the plan](../../../../docs/syntax-plan.md), which changes the reader.
 
 ## Conditions
 

@@ -1,6 +1,6 @@
 const std = @import("std");
 const csv = @import("../csv.zig");
-const colour = @import("../../colour/colour.zig");
+const colour = @import("../../../colour/colour.zig");
 const Io = std.Io;
 const testing = std.testing;
 

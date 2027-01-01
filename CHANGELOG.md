@@ -21,7 +21,12 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.syntax.findAnyOf`, `takeRun` and `writeEscaped`: runs of bytes from a
   stream, and escapes for writers.
 - `zig build csv-speed`, and the speed of `stdx.csv` in
-  `src/csv/docs/benchmark.md`.
+  `src/grammars/csv/docs/benchmark.md`.
+- `stdx.grammars`, one namespace for each text format.
+
+#### Changed
+
+- `stdx.csv` is now `stdx.grammars.csv`. Change the name in your code.
 
 ### 2027-01-01
 

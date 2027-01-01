@@ -5,7 +5,7 @@
 
 const std = @import("std");
 const Io = std.Io;
-const mem = @import("../mem/mem.zig");
+const mem = @import("../../mem/mem.zig");
 
 /// The writer type, which is this file.
 const Writer = @This();
@@ -20,7 +20,7 @@ line_end: LineEnd = .lf,
 /// The bytes at the end of a row.
 ///
 /// ```zig
-/// const csv: stdx.csv.Writer = .{ .out = out, .line_end = .crlf };
+/// const csv: stdx.grammars.csv.Writer = .{ .out = out, .line_end = .crlf };
 /// ```
 pub const LineEnd = enum {
     /// `\n`.
@@ -41,7 +41,7 @@ pub const value_len_max = 512;
 /// Writes one row.
 ///
 /// ```zig
-/// const csv: stdx.csv.Writer = .{ .out = out };
+/// const csv: stdx.grammars.csv.Writer = .{ .out = out };
 /// try csv.writeRow(&.{ "name", "note" });
 /// try csv.writeRow(&.{ "Ada", "first, and \"best\"" }); // Ada,"first, and ""best"""
 /// ```
