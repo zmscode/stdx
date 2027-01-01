@@ -35,6 +35,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   and `writeList`, which write lines that remove a variable or set a list.
 - `stdx.Io.Terminal.Screen` and `Region`, for a full screen program. `render`
   writes only the cells that changed.
+- `stdx.Io.Terminal.Session`, which sets up a full screen program and puts the
+  terminal back, and `Input.nextTimeout`. `zig build demo` shows them.
 - `splitRows` and `splitColumns` of `Region`, with `stdx.Io.Terminal.Length`.
 - The `draw` functions write into a `Region` or a terminal. `BoxOptions.height`
   fills a panel, and a progress bar with no width fills its region.

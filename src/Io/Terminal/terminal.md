@@ -43,6 +43,23 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`splitRows` and `splitColumns`](Region.zig): panels from a list of
   [`Length`](layout.zig) values.
 - Each `draw` function takes a `Region` in the place of a terminal.
+- [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
+  one call. `zig build demo` runs [a small program](../../../examples/tui.zig).
+
+```zig
+const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{});
+defer session.stop();
+
+while (true) {
+    const area = try session.frame();
+    area.print("q quits", .{});
+    try session.render();
+
+    // Wake 10 times each second, to move a spinner.
+    const event = try session.next(.fromMilliseconds(100)) orelse continue;
+    if (event == .key and event.key.is(.char('q'))) break;
+}
+```
 
 ```zig
 var screen: stdx.Io.Terminal.Screen = try .init(gpa, size);
@@ -74,7 +91,8 @@ try screen.render(terminal);
 ### Input
 
 - [`RawMode`](RawMode.zig): each key at once, with no echo.
-- [`Input`](Input.zig): waits for keys, mouse actions and pasted text.
+- [`Input`](Input.zig): waits for keys, mouse actions and pasted text, with or
+  without a time limit.
 - [`Key` and `Modifiers`](input_parser.zig): a key with Shift, Alt, Ctrl and
   Super.
 - [`Parser`](input_parser.zig): reads events from bytes, with no system calls.
@@ -177,6 +195,8 @@ A full terminal interface does not belong in `stdx`. The parts to make one do.
 
 - A cell holds at most 14 bytes of one character. A longer one becomes a space.
 - A `Screen` holds no links.
+- A panic does not stop a `Session`. The user must then type `reset`.
+- A `Session` with `.interrupt_keys = .signals` does not draw again after Ctrl-Z.
 
 - `draw.textWidth` uses short tables. A rare character or a joined emoji can get
   a wrong width, and the side of a box then moves.

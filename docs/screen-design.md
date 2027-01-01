@@ -1,6 +1,6 @@
 # Design: screen buffer and regions
 
-State: steps 1 and 2 of "Order of work" exist. The other steps are a proposal.
+State: steps 1 to 3 of "Order of work" exist. The other steps are a proposal.
 
 ## Goal
 
@@ -278,6 +278,7 @@ is the first thing to improve if a program needs more speed.
 1. `Screen`, `Region` and `render`, with the measurements. Done.
 2. The `Region` target of `draw`, and the splits. Done.
 3. Session setup, which also reads the size before each frame, as ratatui does.
+   Done, as `Session`.
 4. State for lists, tables and text fields.
 
 ## Questions for you

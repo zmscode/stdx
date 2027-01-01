@@ -1,3 +1,4 @@
+const builtin = @import("builtin");
 const std = @import("std");
 const terminal = @import("../Terminal/terminal.zig");
 
@@ -275,6 +276,37 @@ test "the parts of a split never give more than the region" {
         for (parts) |part| total += part.columns;
         try testing.expectEqual(columns, total);
     }
+}
+
+test "a session refuses a file that is not a terminal" {
+    var directory = testing.tmpDir(.{});
+    defer directory.cleanup();
+    const file = try directory.dir.createFile(testing.io, "plain", .{});
+    defer file.close(testing.io);
+
+    try testing.expectError(error.NotATerminal, terminal.Session.start(
+        testing.io,
+        testing.allocator,
+        .{ .input = file, .output = file },
+    ));
+}
+
+test "nextTimeout gives up, and then reads what comes" {
+    if (builtin.os.tag == .windows or builtin.os.tag == .wasi) return error.SkipZigTest;
+    const handles = try Io.Threaded.pipe2(.{});
+    const read_end: Io.File = .{ .handle = handles[0], .flags = .{ .nonblocking = false } };
+    const write_end: Io.File = .{ .handle = handles[1], .flags = .{ .nonblocking = false } };
+    defer read_end.close(testing.io);
+    var buffer: [64]u8 = undefined;
+    var input: terminal.Input = .init(read_end, &buffer);
+
+    try testing.expectError(error.Timeout, input.nextTimeout(testing.io, .fromMilliseconds(10)));
+    try write_end.writeStreamingAll(testing.io, "x");
+    const event = try input.nextTimeout(testing.io, .fromSeconds(5));
+    write_end.close(testing.io);
+
+    try testing.expect(event.?.key.is(.char('x')));
+    try testing.expectEqual(null, try input.nextTimeout(testing.io, .fromSeconds(5)));
 }
 
 test "fuzz print with any bytes" {

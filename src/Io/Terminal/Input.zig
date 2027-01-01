@@ -88,6 +88,44 @@ pub fn next(
     /// Does the reads.
     io: Io,
 ) NextError!?input_parser.Event {
+    return input.nextUntil(io, null) catch |err| switch (err) {
+        // With no deadline, there is no timeout.
+        error.Timeout => unreachable,
+        // lint:allow switch_else: each other error goes to the caller.
+        else => |other| other,
+    };
+}
+
+/// Waits for the next event, but not much longer than `limit`. Use it to move a
+/// spinner while the user presses no key.
+///
+/// ```zig
+/// const event = input.nextTimeout(io, .fromMilliseconds(100)) catch |err| switch (err) {
+///     error.Timeout => null, // Draw the next frame of the spinner.
+///     else => |other| return other,
+/// };
+/// ```
+///
+/// Returns `null` when the file ends, as `next` does. An escape code that has
+/// started gets its own time, `escape_timeout`. With an `Io` that cannot wait with
+/// a time limit, this waits as `next` does.
+///
+/// Errors:
+/// - `error.Timeout`: no event came in time.
+/// - Those of `next`.
+pub fn nextTimeout(
+    /// The reader.
+    input: *Input,
+    /// Does the reads.
+    io: Io,
+    /// How long to wait. 0 reads only what is there.
+    limit: Io.Duration,
+) (NextError || error{Timeout})!?input_parser.Event {
+    return input.nextUntil(io, Io.Timestamp.now(io, .awake).addDuration(limit));
+}
+
+/// Waits for the next event, until `deadline` if there is one.
+fn nextUntil(input: *Input, io: Io, deadline: ?Io.Timestamp) (NextError || error{Timeout})!?input_parser.Event {
     // lint:allow unbounded_loops: it waits for the user. Each turn uses or adds bytes.
     while (true) {
         if (input.resize) |watcher| {
@@ -103,9 +141,22 @@ pub fn next(
             if (rest.len == 0) return null;
             return input.giveUp(rest);
         }
-        const filled = try input.fill(io);
+        const left: ?Io.Duration = if (deadline) |end| remaining(io, end) else null;
+        const filled = try input.fill(io, left);
         if (filled == .code_timeout) return input.giveUp(input.buffer[0..input.end]);
+        if (filled == .idle) {
+            if (deadline) |end| {
+                if (remaining(io, end).nanoseconds == 0) return error.Timeout;
+            }
+        }
     }
+}
+
+/// Gives the time from now to `end`, or 0 when it passed.
+fn remaining(io: Io, end: Io.Timestamp) Io.Duration {
+    const left = Io.Timestamp.now(io, .awake).durationTo(end);
+
+    return .{ .nanoseconds = @max(left.nanoseconds, 0) };
 }
 
 /// What `fill` did.
@@ -114,7 +165,7 @@ const Filled = enum {
     read,
     /// The rest of an escape code did not come in time.
     code_timeout,
-    /// No key came. It is time to look for a new window size.
+    /// No key came. It is time to look for a new window size, or the time is up.
     idle,
 };
 
@@ -127,7 +178,7 @@ fn giveUp(input: *Input, rest: []const u8) ?input_parser.Event {
 }
 
 /// Moves the bytes to the start of the buffer, and reads more after them.
-fn fill(input: *Input, io: Io) NextError!Filled {
+fn fill(input: *Input, io: Io, limit: ?Io.Duration) NextError!Filled {
     const len = input.end - input.start;
     @memmove(input.buffer[0..len], input.buffer[input.start..input.end]);
     input.start = 0;
@@ -139,6 +190,9 @@ fn fill(input: *Input, io: Io) NextError!Filled {
     const is_waiting_for_code = len > 0 and !input.parser.in_paste;
     var timeout: ?Io.Duration = null;
     if (input.resize != null) timeout = resize_interval;
+    if (limit) |left| {
+        if (timeout == null or left.nanoseconds < timeout.?.nanoseconds) timeout = left;
+    }
     if (is_waiting_for_code) timeout = input.escape_timeout;
     const late: Filled = if (is_waiting_for_code) .code_timeout else .idle;
 

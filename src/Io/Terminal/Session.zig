@@ -1,0 +1,270 @@
+//! A full screen program in one call. `start` sets up the terminal, and `stop` puts
+//! it back.
+//!
+//! ```zig
+//! const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{});
+//! defer session.stop();
+//!
+//! while (true) {
+//!     const area = try session.frame();
+//!     area.print("q quits", .{});
+//!     try session.render();
+//!
+//!     const event = try session.next(null) orelse continue;
+//!     if (event == .key and event.key.is(.char('q'))) break;
+//! }
+//! ```
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Io = std.Io;
+const terminal_module = @import("terminal.zig");
+const RawMode = @import("RawMode.zig");
+const Input = @import("Input.zig");
+const Screen = @import("Screen.zig");
+const Region = @import("Region.zig");
+const input_parser = @import("input_parser.zig");
+const TerminalGuard = @import("../../os/TerminalGuard.zig");
+const ResizeWatcher = @import("../../os/ResizeWatcher.zig");
+
+const Session = @This();
+
+/// What `start` sets up. Raw mode, the alternate screen and a hidden cursor are
+/// always on.
+pub const Options = struct {
+    /// Reports mouse buttons, drags and the wheel. The user then cannot select text
+    /// as usual.
+    mouse: bool = false,
+    /// Gives pasted text as `.text`, and not as keys.
+    paste: bool = true,
+    /// Asks for the kitty keyboard protocol, for Super and keys that look the same.
+    extended_keys: bool = false,
+    /// What Ctrl-C does. With `.bytes`, the program reads it and must end itself.
+    interrupt_keys: RawMode.InterruptKeys = .bytes,
+    /// Gives the keys.
+    input: Io.File = .stdin(),
+    /// Gets the screen.
+    output: Io.File = .stdout(),
+};
+
+/// The errors of `start`.
+pub const StartError = Allocator.Error || RawMode.EnableError || ResizeWatcher.InstallError ||
+    TerminalGuard.InstallError || Screen.ResizeError || Io.Writer.Error || error{
+    /// The terminal reads no escape codes.
+    NotSupported,
+};
+
+/// The errors of `frame`.
+pub const FrameError = Screen.ResizeError || Io.Cancelable;
+
+/// The errors of `next`.
+pub const NextError = Input.NextError || error{
+    /// The input ended, so no more events can come.
+    EndOfStream,
+};
+
+/// Does the requests.
+io: Io,
+/// Owns the session and the screen.
+gpa: Allocator,
+/// What `start` got.
+options: Options,
+/// The frame. Set `screen.cursor` to show the cursor in a text field.
+screen: Screen,
+/// Reads the events.
+input: Input,
+/// Writes to the output.
+writer: Io.File.Writer,
+/// If the output gets colour.
+mode: Io.Terminal.Mode,
+/// The settings to put back.
+raw: RawMode,
+/// Tells when the window changed.
+watcher: ResizeWatcher,
+/// Puts the terminal back on a signal.
+guard: TerminalGuard,
+/// Holds one frame of output.
+output_buffer: [1 << 16]u8,
+/// Holds input.
+input_buffer: [1024]u8,
+
+/// Puts the terminal in raw mode, changes to the alternate screen and hides the
+/// cursor. A process can have only one session at a time. Call `stop` to end it.
+///
+/// A signal such as `kill` also puts the terminal back. A panic does not, so the
+/// user must then type `reset`.
+///
+/// ```zig
+/// const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{ .mouse = true });
+/// defer session.stop();
+/// ```
+///
+/// Returns the session, in memory of `gpa`. After an error, the terminal is as it
+/// was before.
+///
+/// Errors:
+/// - `error.NotATerminal`: the input or the output is not a terminal.
+/// - `error.NotSupported`: the terminal reads no escape codes.
+/// - `error.AlreadyInstalled`: a session, a guard or a watcher is there already.
+/// - `error.OutOfMemory`, `error.TooLarge`: no memory for the screen.
+/// - `error.WriteFailed`: the output failed.
+/// - The other errors of `RawMode.enable` and `TerminalGuard.install`.
+pub fn start(
+    /// Does the requests.
+    io: Io,
+    /// Owns the session until `stop`.
+    gpa: Allocator,
+    /// What to set up.
+    options: Options,
+) StartError!*Session {
+    if (!try options.output.isTty(io)) return error.NotATerminal;
+    options.output.enableAnsiEscapeCodes(io) catch |err| switch (err) {
+        error.Canceled => return error.Canceled,
+        error.NotTerminalDevice, error.Unexpected => return error.NotSupported,
+    };
+    const session = try gpa.create(Session);
+    errdefer gpa.destroy(session);
+
+    session.io = io;
+    session.gpa = gpa;
+    session.options = options;
+    session.mode = try terminal_module.detectMode(io, options.output);
+    session.screen = try .init(gpa, try windowSize(io, options.output));
+    errdefer session.screen.deinit(gpa);
+    try session.setUp();
+
+    return session;
+}
+
+/// Changes the terminal. On an error it undoes what it did.
+fn setUp(session: *Session) StartError!void {
+    const io = session.io;
+    const options = session.options;
+    session.raw = try .enable(io, options.input, .{ .interrupt_keys = options.interrupt_keys });
+    errdefer session.raw.disable(io);
+    session.watcher = try .install(io, options.output);
+    errdefer session.watcher.uninstall();
+    session.guard = try .install(.{ .raw = session.raw, .output = options.output });
+    errdefer session.guard.uninstall();
+
+    session.input = .init(options.input, &session.input_buffer);
+    session.input.resize = &session.watcher;
+    session.writer = options.output.writerStreaming(io, &session.output_buffer);
+    errdefer session.leaveScreen();
+    try session.enterScreen();
+}
+
+/// Writes the codes that `start` needs.
+fn enterScreen(session: *Session) Io.Writer.Error!void {
+    // These codes are not colour, so `NO_COLOR` does not stop them.
+    const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
+    try terminal_module.enterAlternateScreen(control);
+    try terminal_module.hideCursor(control);
+    // The extended keys belong to a screen, so they come after the change.
+    if (session.options.extended_keys) try terminal_module.enableExtendedKeys(control);
+    if (session.options.mouse) try terminal_module.enableMouse(control);
+    if (session.options.paste) try terminal_module.enablePaste(control);
+    try control.writer.flush();
+}
+
+/// Undoes `enterScreen`, in the opposite order.
+fn leaveScreen(session: *Session) void {
+    const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
+    // A terminal that takes no more output has nothing that we can repair.
+    if (session.options.paste) terminal_module.disablePaste(control) catch {};
+    if (session.options.mouse) terminal_module.disableMouse(control) catch {};
+    if (session.options.extended_keys) terminal_module.disableExtendedKeys(control) catch {};
+    terminal_module.showCursor(control) catch {};
+    terminal_module.leaveAlternateScreen(control) catch {};
+    control.writer.flush() catch {};
+}
+
+/// Puts the terminal back as it was, and frees the session.
+///
+/// ```zig
+/// defer session.stop();
+/// ```
+pub fn stop(
+    /// The session. Do not use it after this call.
+    session: *Session,
+) void {
+    session.leaveScreen();
+    session.guard.uninstall();
+    session.watcher.uninstall();
+    session.raw.disable(session.io);
+    session.screen.deinit(session.gpa);
+    session.gpa.destroy(session);
+}
+
+/// Starts a frame. It gives the screen the size of the window, and empties it.
+///
+/// ```zig
+/// const area = try session.frame();
+/// ```
+///
+/// Returns the region of the whole screen, for this frame.
+///
+/// Errors:
+/// - `error.OutOfMemory`, `error.TooLarge`: no memory for a larger window.
+/// - `error.Canceled`: the task was cancelled.
+pub fn frame(
+    /// The session.
+    session: *Session,
+) FrameError!Region {
+    const size = try windowSize(session.io, session.options.output);
+    if (!std.meta.eql(size, session.screen.size)) try session.screen.resize(session.gpa, size);
+    session.screen.clear();
+
+    return session.screen.area();
+}
+
+/// Writes the cells that changed to the terminal.
+///
+/// ```zig
+/// try session.render();
+/// ```
+///
+/// Errors: those of `Screen.render`.
+pub fn render(
+    /// The session.
+    session: *Session,
+) Screen.RenderError!void {
+    try session.screen.render(.{ .writer = &session.writer.interface, .mode = session.mode });
+}
+
+/// Waits for a key, a mouse action, pasted text or a new window size.
+///
+/// ```zig
+/// // Wake 10 times each second, to move a spinner.
+/// const event = try session.next(.fromMilliseconds(100)) orelse continue;
+/// ```
+///
+/// Returns the event, or `null` when `limit` passed with no event. A slice in the
+/// event stays valid until the next call.
+///
+/// Errors:
+/// - `error.EndOfStream`: the input ended.
+/// - `error.Canceled`: the task was cancelled.
+/// - The read errors of `std.Io.File`.
+pub fn next(
+    /// The session.
+    session: *Session,
+    /// The longest wait. `null` waits for an event.
+    limit: ?Io.Duration,
+) NextError!?input_parser.Event {
+    const event = if (limit) |duration|
+        session.input.nextTimeout(session.io, duration) catch |err| switch (err) {
+            error.Timeout => return null,
+            // lint:allow switch_else: each other error goes to the caller.
+            else => |other| return other,
+        }
+    else
+        try session.input.next(session.io);
+
+    return event orelse error.EndOfStream;
+}
+
+/// Gets the size of the window, with a size for a system that gives none.
+fn windowSize(io: Io, output: Io.File) Io.Cancelable!terminal_module.Size {
+    return try terminal_module.windowSize(io, output) orelse .standard;
+}
