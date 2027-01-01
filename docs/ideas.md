@@ -78,10 +78,6 @@ The open item is images: [kitty-graphics-plan.md](kitty-graphics-plan.md).
     - [ ] will likely utilise `stdx.math` statistical functionality
     - [ ] ensures scoring and all results are structured properly and consistent
 
-### `stdx.zon`
-
-- [ ] (*) make a parser that is much more efficient and performant, as was done for `stdx.json`
-
 ### custom `stdx` modules
 
 - [ ] (?)(*) `stdx.parsers`
@@ -336,6 +332,10 @@ each one before you fix it.
     - from: `stdx.fmt`
     - `stdx.fmt.parseIpAddress`, and `parseValue` reads a `std.Io.net.IpAddress`. Ports use `stdx.math.Bounded`, and `parseValue` already read `std.http.Method`
     - done: 2027-01-01 18:12 +1100, commit `239f21b6`
+- [x] (*) make a parser that is much more efficient and performant, as was done for `stdx.json`
+    - from: `stdx.zon`
+    - the result is a fast path in `stdx.zon.parse`, about 7 to 8 times faster than `std.zon`
+    - done: 2027-01-01 22:09 +1100, commit `c9a32bdb`
 
 ---
 
