@@ -1,4 +1,5 @@
-//! A map from handles to values, with a fixed number of slots.
+//! A map from handles to values, with a fixed number of slots. `stdx.mem.SlotMap`
+//! is its public name.
 
 const std = @import("std");
 const assert = std.debug.assert;

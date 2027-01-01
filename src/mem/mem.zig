@@ -1,5 +1,13 @@
 //! Operations on slices and bytes that `std.mem` does not have.
 //!
+//! The overview of the module is in `mem.md`, beside this file.
+//!
+//! ```zig
+//! // Show the last lines of a long log, with no allocation.
+//! const output = "build\nlink\nerror: no main\n";
+//! std.debug.assert(std.mem.eql(u8, stdx.mem.tailLines(output, 1), "error: no main\n"));
+//! ```
+//!
 //! `findWord` and `findLastNonZero` come from baskingspot/stdx. See THIRD_PARTY.md.
 //!
 //! `copy`, `move` and `set` are the work of `@memcpy`, `@memmove` and `@memset`,
@@ -18,9 +26,11 @@ pub const SlotMap = @import("SlotMap.zig").SlotMap;
 /// Copies `source` to the start of `dest`. The two must not overlap. Use `move`
 /// for ranges that can overlap.
 ///
-/// It does the copy of `@memcpy`, with code from `stdx` when the length is not
-/// known until the program runs. A length that the compiler knows is faster
-/// with `@memcpy`.
+/// It does the work of `@memcpy`, with code from `stdx` when the program runs.
+/// When the compiler knows the length, `@memcpy` can be faster.
+///
+/// In a safe build, the program stops when `dest` is shorter than `source`.
+/// It also stops when the ranges overlap.
 ///
 /// ```zig
 /// stdx.mem.copy(u8, &buffer, name);
@@ -48,7 +58,8 @@ pub inline fn copy(
 
 /// Copies `source` to the start of `dest`. The two can overlap.
 ///
-/// It does the copy of `@memmove`, with code from `stdx`.
+/// It does the work of `@memmove`, with code from `stdx` when the program runs.
+/// In a safe build, the program stops when `dest` is shorter than `source`.
 ///
 /// ```zig
 /// stdx.mem.move(u8, &buffer, buffer[start..end]);
@@ -71,9 +82,10 @@ pub inline fn move(
 
 /// Writes `value` to each item of `dest`.
 ///
-/// It does the work of `@memset`. It uses code from `stdx` when each byte of
-/// `value` is the same, such as for `u8` or for zero. Other values use
-/// `@memset`.
+/// It does the work of `@memset`. It uses code from `stdx` when the program
+/// runs, `T` has a unique byte representation and each byte of `value` is the
+/// same. This is true for each `u8` and for an integer zero. Other values, such
+/// as a float, use `@memset`.
 ///
 /// ```zig
 /// stdx.mem.set(u8, &buffer, 0);
@@ -103,7 +115,10 @@ pub inline fn set(
 
 /// The slice type of `items` without a sentinel, because a part of a list does
 /// not end where the list ends.
-fn Part(comptime Items: type) type {
+fn Part(
+    /// A slice, or a pointer to an array.
+    comptime Items: type,
+) type {
     return std.meta.AbsorbSentinel(std.meta.Slice(Items));
 }
 
@@ -183,6 +198,11 @@ pub fn tailLines(
 }
 
 /// One line of a text.
+///
+/// ```zig
+/// var iterator = stdx.mem.lines("one\ntwo\n");
+/// const line: stdx.mem.Line = iterator.next().?; // "one", line 1, offset 0
+/// ```
 pub const Line = struct {
     /// The line without `\n` or `\r\n`.
     text: []const u8,
@@ -193,14 +213,28 @@ pub const Line = struct {
 };
 
 /// Made by `lines`. The lines point into the input.
+///
+/// ```zig
+/// var iterator: stdx.mem.LineIterator = stdx.mem.lines(text);
+/// while (iterator.next()) |line| std.debug.print("{d}: {s}\n", .{ line.number, line.text });
+/// ```
 pub const LineIterator = struct {
+    /// The input, which the caller owns.
     buffer: []const u8,
     /// The first byte of the next line.
     index: usize,
     /// The number of the last line that `next` returned.
     number: usize,
 
-    pub fn next(iterator: *LineIterator) ?Line {
+    /// Returns the next line and steps past it. Returns null after the last line.
+    ///
+    /// ```zig
+    /// while (iterator.next()) |line| try check(line.text);
+    /// ```
+    pub fn next(
+        /// The iterator.
+        iterator: *LineIterator,
+    ) ?Line {
         const line = iterator.peek() orelse return null;
         const end = std.mem.findScalarPos(u8, iterator.buffer, iterator.index, '\n');
 
@@ -210,8 +244,19 @@ pub const LineIterator = struct {
         return line;
     }
 
-    /// The line that `next` returns, without a step.
-    pub fn peek(iterator: *const LineIterator) ?Line {
+    /// The line that `next` returns, without a step. Returns null at the end.
+    ///
+    /// ```zig
+    /// // Read the indented lines that follow a title.
+    /// while (iterator.peek()) |line| {
+    ///     if (!std.mem.startsWith(u8, line.text, " ")) break;
+    ///     _ = iterator.next();
+    /// }
+    /// ```
+    pub fn peek(
+        /// The iterator.
+        iterator: *const LineIterator,
+    ) ?Line {
         if (iterator.index == iterator.buffer.len) return null;
 
         const unread = iterator.rest();
@@ -223,14 +268,32 @@ pub const LineIterator = struct {
     }
 
     /// The input that `next` did not return yet.
-    pub fn rest(iterator: *const LineIterator) []const u8 {
+    ///
+    /// ```zig
+    /// // The headers ended at an empty line. The remainder is the body.
+    /// const body = iterator.rest();
+    /// ```
+    pub fn rest(
+        /// The iterator.
+        iterator: *const LineIterator,
+    ) []const u8 {
         return iterator.buffer[iterator.index..];
     }
 };
 
 /// Iterates the lines of `buffer`. A final newline does not add an empty line,
 /// and a `\r` without a `\n` is text.
-pub fn lines(buffer: []const u8) LineIterator {
+///
+/// ```zig
+/// var iterator = stdx.mem.lines(config_text);
+/// while (iterator.next()) |line| try parseLine(line.number, line.text);
+/// ```
+///
+/// Returns an iterator that points into `buffer`. It does not allocate.
+pub fn lines(
+    /// The text, which must stay valid while you use the iterator and its lines.
+    buffer: []const u8,
+) LineIterator {
     return .{ .buffer = buffer, .index = 0, .number = 0 };
 }
 
@@ -238,9 +301,17 @@ pub fn lines(buffer: []const u8) LineIterator {
 ///
 /// `isWord` tells which bytes are part of a word. The bytes before and after a
 /// match are not. An empty `needle` gives null.
+///
+/// ```zig
+/// // Finds "id" as a name, and not the "id" in "width".
+/// const index = stdx.mem.findWord("width = id", "id", std.ascii.isAlphanumeric); // 8
+/// ```
 pub fn findWord(
+    /// The text to search.
     haystack: []const u8,
+    /// The word to find. Its own bytes can be any bytes.
     needle: []const u8,
+    /// Tells if a byte is part of a word.
     comptime isWord: fn (byte: u8) bool,
 ) ?usize {
     if (needle.len == 0) return null;
@@ -262,7 +333,17 @@ pub fn findWord(
 ///
 /// It gives the result of `std.mem.findLastNone(u8, bytes, &.{0})`, but it reads
 /// one vector at a time. Use it for large blocks with zeros at the end.
-pub fn findLastNonZero(bytes: []const u8) ?usize {
+///
+/// Returns null when each byte is zero, or when `bytes` is empty.
+///
+/// ```zig
+/// // Write only the part of a page that holds data.
+/// const used = if (stdx.mem.findLastNonZero(page)) |last| page[0 .. last + 1] else page[0..0];
+/// ```
+pub fn findLastNonZero(
+    /// The bytes to search.
+    bytes: []const u8,
+) ?usize {
     var end = bytes.len;
 
     if (std.simd.suggestVectorLength(u8)) |block_len| {
@@ -294,22 +375,40 @@ pub fn findLastNonZero(bytes: []const u8) ?usize {
 /// std.debug.print("{f}\n", .{limit}); // 64KiB
 /// ```
 pub const ByteSize = struct {
+    /// The size in bytes.
     bytes: u64,
 
     /// Each value is the number of bytes in the unit.
+    ///
+    /// ```zig
+    /// const unit: stdx.mem.ByteSize.Unit = .mib;
+    /// ```
     pub const Unit = enum(u64) {
+        /// One byte.
         b = 1,
+        /// 1000 bytes.
         kb = 1000,
+        /// 1024 bytes.
         kib = 1024,
+        /// 1000 kB.
         mb = 1000 * 1000,
+        /// 1024 KiB.
         mib = 1024 * 1024,
+        /// 1000 MB.
         gb = 1000 * 1000 * 1000,
+        /// 1024 MiB.
         gib = 1024 * 1024 * 1024,
+        /// 1000 GB.
         tb = 1000 * 1000 * 1000 * 1000,
+        /// 1024 GiB.
         tib = 1024 * 1024 * 1024 * 1024,
+        /// 1000 TB.
         pb = 1000 * 1000 * 1000 * 1000 * 1000,
+        /// 1024 TiB.
         pib = 1024 * 1024 * 1024 * 1024 * 1024,
+        /// 1000 PB.
         eb = 1000 * 1000 * 1000 * 1000 * 1000 * 1000,
+        /// 1024 PiB.
         eib = 1024 * 1024 * 1024 * 1024 * 1024 * 1024,
     };
 
@@ -321,7 +420,12 @@ pub const ByteSize = struct {
     ///
     /// Errors:
     /// - `error.Overflow`: the number of bytes does not fit in a `u64`.
-    pub fn of(count: u64, unit: Unit) error{Overflow}!ByteSize {
+    pub fn of(
+        /// The number of units.
+        count: u64,
+        /// The size of one unit.
+        unit: Unit,
+    ) error{Overflow}!ByteSize {
         return .{ .bytes = try std.math.mul(u64, count, @backingInt(unit)) };
     }
 
@@ -411,7 +515,13 @@ pub const ByteSize = struct {
         return constant(count, .gib);
     }
 
-    fn constant(comptime count: u64, comptime unit: Unit) ByteSize {
+    /// `of` at compile time. A size that does not fit stops the build.
+    fn constant(
+        /// The number of units.
+        comptime count: u64,
+        /// The size of one unit.
+        comptime unit: Unit,
+    ) ByteSize {
         return comptime of(count, unit) catch @compileError("the size does not fit in a u64");
     }
 
@@ -421,7 +531,17 @@ pub const ByteSize = struct {
     /// ```zig
     /// try size.format(writer); // or "{f}" in a format string
     /// ```
-    pub fn format(size: ByteSize, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+    ///
+    /// A size of 0 is "0B".
+    ///
+    /// Errors:
+    /// - `error.WriteFailed`: `writer` cannot take the text.
+    pub fn format(
+        /// The size.
+        size: ByteSize,
+        /// Receives the text.
+        writer: *std.Io.Writer,
+    ) std.Io.Writer.Error!void {
         const units = std.enums.values(Unit);
         var index = units.len;
 
@@ -437,7 +557,11 @@ pub const ByteSize = struct {
         return writer.writeAll("0B");
     }
 
-    fn unitName(unit: Unit) []const u8 {
+    /// The text of `unit`, with its usual capital letters.
+    fn unitName(
+        /// The unit.
+        unit: Unit,
+    ) []const u8 {
         return switch (unit) {
             .b => "B",
             .kb => "kB",

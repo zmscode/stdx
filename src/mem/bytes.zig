@@ -1,8 +1,9 @@
 //! The byte kernels of `stdx.mem.copy`, `move` and `set`.
 //!
 //! A short range uses loads and stores that overlap, so that no loop is
-//! necessary. A long range uses a loop with stores that are aligned. On AArch64,
-//! a very long range uses stores that keep the bytes out of the cache.
+//! necessary. A long range uses a loop with stores that are aligned. On AArch64
+//! with NEON, a fill or a forward copy of 128 KiB or more uses stores that keep
+//! the bytes out of the cache. A backward copy does not.
 //!
 //! The idea to have our own kernels comes from baskingspot/fastmem. The code is
 //! not from it.
@@ -32,8 +33,13 @@ const has_streaming_store = builtin.cpu.arch == .aarch64 and builtin.cpu.has(.aa
 /// A fill of this length or more uses the streaming store.
 const streaming_len = 128 * 1024;
 
-/// Writes `step` bytes of `byte` with `stnp`.
-inline fn streamingStore(dest: [*]u8, block: [step / 16]@Vector(16, u8)) void {
+/// Writes the `step` bytes of `block` with `stnp`. Only AArch64 compiles it.
+inline fn streamingStore(
+    /// The first byte to write. It gets `step` bytes.
+    dest: [*]u8,
+    /// The bytes to write.
+    block: [step / 16]@Vector(16, u8),
+) void {
     comptime var index = 0;
     inline while (index < block.len) : (index += 2) {
         asm volatile ("stnp %[first:q], %[second:q], [%[dest]]"
@@ -46,19 +52,42 @@ inline fn streamingStore(dest: [*]u8, block: [step / 16]@Vector(16, u8)) void {
 }
 
 /// `len` bytes that one instruction can load or store.
-fn Chunk(comptime len: usize) type {
+fn Chunk(
+    /// The number of bytes: a power of 2.
+    comptime len: usize,
+) type {
     return if (len < 16) @Int(.unsigned, len * 8) else @Vector(len, u8);
 }
 
-inline fn load(comptime len: usize, source: [*]const u8) Chunk(len) {
+/// Reads `len` bytes from an address with any alignment.
+inline fn load(
+    /// The number of bytes, as `Chunk` takes.
+    comptime len: usize,
+    /// The first byte to read.
+    source: [*]const u8,
+) Chunk(len) {
     return @as(*align(1) const Chunk(len), @ptrCast(source)).*;
 }
 
-inline fn store(comptime len: usize, dest: [*]u8, chunk: Chunk(len)) void {
+/// Writes `chunk` to an address with any alignment.
+inline fn store(
+    /// The number of bytes, as `Chunk` takes.
+    comptime len: usize,
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The bytes to write.
+    chunk: Chunk(len),
+) void {
     @as(*align(1) Chunk(len), @ptrCast(dest)).* = chunk;
 }
 
-inline fn splat(comptime len: usize, byte: u8) Chunk(len) {
+/// A chunk in which each byte is `byte`.
+inline fn splat(
+    /// The number of bytes, as `Chunk` takes.
+    comptime len: usize,
+    /// The value of each byte.
+    byte: u8,
+) Chunk(len) {
     if (len < 16) return @as(Chunk(len), byte) * (std.math.maxInt(Chunk(len)) / 0xff);
 
     return @splat(byte);
@@ -66,7 +95,16 @@ inline fn splat(comptime len: usize, byte: u8) Chunk(len) {
 
 /// Copies `len` bytes, where `size <= len <= 2 * size`. It loads all of them
 /// before it stores one, so the ranges can overlap.
-inline fn copyPair(comptime size: usize, dest: [*]u8, source: [*]const u8, len: usize) void {
+inline fn copyPair(
+    /// The bytes of one load or store: a power of 2, as `Chunk` takes.
+    comptime size: usize,
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The first byte to read.
+    source: [*]const u8,
+    /// The number of bytes, from `size` to `2 * size`.
+    len: usize,
+) void {
     const head = load(size, source);
     const tail = load(size, source + len - size);
 
@@ -75,7 +113,16 @@ inline fn copyPair(comptime size: usize, dest: [*]u8, source: [*]const u8, len: 
 }
 
 /// `copyPair` for `2 * size <= len <= 4 * size`.
-inline fn copyQuad(comptime size: usize, dest: [*]u8, source: [*]const u8, len: usize) void {
+inline fn copyQuad(
+    /// The bytes of one load or store: a power of 2, as `Chunk` takes.
+    comptime size: usize,
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The first byte to read.
+    source: [*]const u8,
+    /// The number of bytes, from `2 * size` to `4 * size`.
+    len: usize,
+) void {
     const first = load(size, source);
     const second = load(size, source + size);
     const third = load(size, source + len - 2 * size);
@@ -88,7 +135,21 @@ inline fn copyQuad(comptime size: usize, dest: [*]u8, source: [*]const u8, len: 
 }
 
 /// Copies `len` bytes. With `may_overlap` false, the ranges must not overlap.
-pub inline fn copy(dest: [*]u8, source: [*]const u8, len: usize, comptime may_overlap: bool) void {
+/// It has no safety checks, so the caller must give valid ranges.
+///
+/// ```zig
+/// kernels.copy(dest.ptr, source.ptr, source.len, false);
+/// ```
+pub inline fn copy(
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The first byte to read.
+    source: [*]const u8,
+    /// The number of bytes. 0 copies nothing.
+    len: usize,
+    /// Selects a copy that is correct when the ranges overlap.
+    comptime may_overlap: bool,
+) void {
     @setRuntimeSafety(false);
 
     if (len <= 16) {
@@ -113,7 +174,16 @@ pub inline fn copy(dest: [*]u8, source: [*]const u8, len: usize, comptime may_ov
 }
 
 /// Copies more than 64 bytes. It is not inline, so a call costs little code.
-noinline fn copyLong(dest: [*]u8, source: [*]const u8, len: usize, comptime may_overlap: bool) void {
+noinline fn copyLong(
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The first byte to read.
+    source: [*]const u8,
+    /// The number of bytes, more than 64.
+    len: usize,
+    /// Selects a copy that is correct when the ranges overlap.
+    comptime may_overlap: bool,
+) void {
     @setRuntimeSafety(false);
     // The compiler must not change a loop here into a call to `memcpy`.
     @disableIntrinsics();
@@ -130,7 +200,14 @@ noinline fn copyLong(dest: [*]u8, source: [*]const u8, len: usize, comptime may_
 }
 
 /// Copies more than `step` bytes from the start to the end.
-inline fn copyForward(dest: [*]u8, source: [*]const u8, len: usize) void {
+inline fn copyForward(
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The first byte to read.
+    source: [*]const u8,
+    /// The number of bytes, more than `step`.
+    len: usize,
+) void {
     // Load the two ends first, because the loop can write over them.
     const head = load(lane, source);
     var tail: [4]Chunk(lane) = undefined;
@@ -155,7 +232,14 @@ inline fn copyForward(dest: [*]u8, source: [*]const u8, len: usize) void {
 }
 
 /// Copies more than `step` bytes from the end to the start.
-inline fn copyBackward(dest: [*]u8, source: [*]const u8, len: usize) void {
+inline fn copyBackward(
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The first byte to read.
+    source: [*]const u8,
+    /// The number of bytes, more than `step`.
+    len: usize,
+) void {
     var head: [4]Chunk(lane) = undefined;
     inline for (0..4) |index| head[index] = load(lane, source + index * lane);
     const tail = load(lane, source + len - lane);
@@ -174,8 +258,19 @@ inline fn copyBackward(dest: [*]u8, source: [*]const u8, len: usize) void {
     inline for (0..4) |index| store(lane, dest + index * lane, head[index]);
 }
 
-/// Writes `byte` to `len` bytes.
-pub inline fn set(dest: [*]u8, byte: u8, len: usize) void {
+/// Writes `byte` to `len` bytes. It has no safety checks.
+///
+/// ```zig
+/// kernels.set(buffer.ptr, 0, buffer.len);
+/// ```
+pub inline fn set(
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The value of each byte.
+    byte: u8,
+    /// The number of bytes. 0 writes nothing.
+    len: usize,
+) void {
     @setRuntimeSafety(false);
 
     if (len <= 16) {
@@ -196,13 +291,29 @@ pub inline fn set(dest: [*]u8, byte: u8, len: usize) void {
 }
 
 /// Writes `len` bytes, where `size <= len <= 2 * size`.
-inline fn setPair(comptime size: usize, dest: [*]u8, byte: u8, len: usize) void {
+inline fn setPair(
+    /// The bytes of one load or store: a power of 2, as `Chunk` takes.
+    comptime size: usize,
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The value of each byte.
+    byte: u8,
+    /// The number of bytes, from `size` to `2 * size`.
+    len: usize,
+) void {
     store(size, dest, splat(size, byte));
     store(size, dest + len - size, splat(size, byte));
 }
 
 /// Writes more than 64 bytes.
-noinline fn setLong(dest: [*]u8, byte: u8, len: usize) void {
+noinline fn setLong(
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The value of each byte.
+    byte: u8,
+    /// The number of bytes, more than 64.
+    len: usize,
+) void {
     @setRuntimeSafety(false);
     @disableIntrinsics();
 
@@ -224,7 +335,16 @@ noinline fn setLong(dest: [*]u8, byte: u8, len: usize) void {
 }
 
 /// Writes `len` bytes, where `2 * size <= len <= 4 * size`.
-inline fn setQuad(comptime size: usize, dest: [*]u8, byte: u8, len: usize) void {
+inline fn setQuad(
+    /// The bytes of one load or store: a power of 2, as `Chunk` takes.
+    comptime size: usize,
+    /// The first byte to write.
+    dest: [*]u8,
+    /// The value of each byte.
+    byte: u8,
+    /// The number of bytes, from `2 * size` to `4 * size`.
+    len: usize,
+) void {
     setPair(size, dest, byte, 2 * size);
     setPair(size, dest + len - 2 * size, byte, 2 * size);
 }
