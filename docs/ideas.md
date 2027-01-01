@@ -80,8 +80,6 @@
 - [ ] (?) add conversions between numbers with different bases (detect base from how it's written?)
 - [ ] (?) add conversions from text to a specifc based number (as a number)
 
-### `stdx.heap`
-
 ### `stdx.http` (maybe `stdx.net` ?)
 
 - [ ] (?)(*) possibly add concrete types for the following:
@@ -99,8 +97,6 @@
     - [ ] streaming
     - [ ] timeout_ms
     - [ ] ...
-
-### `stdx.shell`
 
 ### `stdx.json`
 
