@@ -151,13 +151,18 @@ fn show(job: *Job, command: []const u8) !void {
     var theme: Terminal.Theme = .dark;
     var look: Look = .{};
     var frame: usize = 0;
+    try announce(job, command, frame);
     while (true) : (frame +%= 1) {
         try draw(job, command, &view, theme, look, frame);
         // The spinner moves only while the command runs.
         const limit: ?Io.Duration = if (job.end == null) .fromMilliseconds(100) else null;
         const event = try session.next(limit) orelse continue;
         switch (event) {
-            .wake => try job.receive(),
+            .wake => {
+                const was_running = job.end == null;
+                try job.receive();
+                if (was_running and job.end != null) try announce(job, command, frame);
+            },
             .colour_scheme => |scheme| theme = .of(scheme),
             .key => |key| {
                 if (key.is(.char('q')) or key.is(.ctrl('c'))) return;
@@ -171,6 +176,7 @@ fn show(job: *Job, command: []const u8) !void {
                     look.error_line = null;
                     view = .{ .follow = true };
                     try job.start();
+                    try announce(job, command, frame);
                 }
                 _ = view.handle(event);
             },
@@ -178,6 +184,17 @@ fn show(job: *Job, command: []const u8) !void {
             .text, .resize, .focus, .unknown => {},
         }
     }
+}
+
+/// Puts the state in the title of the window, and tells the system when the
+/// command ended, so that the user can look at something else.
+fn announce(job: *Job, command: []const u8, frame: usize) !void {
+    var state_buffer: [128]u8 = undefined;
+    const state = try describe(&state_buffer, job.end, frame);
+    var title: [Terminal.Session.title_len_max]u8 = undefined;
+    const word = if (job.end == null) "running" else state;
+    try job.session.setTitle(std.fmt.bufPrint(&title, "live: {s}", .{word}) catch "live");
+    if (job.end != null) try job.session.notify(command, state);
 }
 
 /// How the user looks at the output.
@@ -217,7 +234,13 @@ fn draw(
     shown.wrap = look.wrap;
     shown.line_numbers = theme.muted;
     if (has_output) shown.spans = job.log.spans.items;
-    const mark: Terminal.Style = .{ .bold = true, .background = .{ .basic = .red }, .foreground = .{ .basic = .white } };
+    const mark: Terminal.Style = .{
+        .bold = true,
+        .background = .{ .indexed = 52 },
+        .underline = true,
+        .underline_style = .curly,
+        .underline_colour = .{ .basic = .bright_red },
+    };
     if (look.error_line) |line| shown.mark = .{ .line = line, .style = mark };
     view.draw(body.inset(1), if (has_output) job.log.text() else empty, shown);
     footer.print("r run again   c cancel   e first error   w wrap   q quit", theme.muted);

@@ -300,6 +300,7 @@ pub const Parser = struct {
         return switch (bytes[1]) {
             '[' => parser.control(bytes),
             'O' => single(bytes),
+            'P' => deviceString(bytes),
             // Two presses of Escape.
             0x1b => keyEvent(.escape, 1),
             // lint:allow switch_else: each other byte came with Alt.
@@ -516,6 +517,18 @@ fn single(bytes: []const u8) ?Parsed {
 }
 
 /// Reads a key that came after an Escape byte, which means Alt.
+/// An answer of the terminal that starts with `ESC P`, such as one that came too
+/// late for `Capabilities`. Else it is Alt with Shift and P.
+fn deviceString(bytes: []const u8) ?Parsed {
+    if (bytes.len < 3) return null;
+    if (std.mem.findScalar(u8, ">01", bytes[2]) == null) return withAlt(bytes);
+    if (bytes.len < 4) return null;
+    if (std.mem.findScalar(u8, "|$+", bytes[3]) == null) return withAlt(bytes);
+    if (std.mem.find(u8, bytes, "\x1b\\")) |end| return unknown(bytes, end + 2);
+
+    return if (bytes.len < sequence_len_max) null else unknown(bytes, sequence_len_max);
+}
+
 fn withAlt(bytes: []const u8) ?Parsed {
     var parsed = plain(bytes[1..]) orelse return null;
     if (parsed.event.? != .key) return keyEvent(.escape, 1);

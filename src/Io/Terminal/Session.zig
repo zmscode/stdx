@@ -25,6 +25,7 @@ const Input = @import("input/Input.zig");
 const Screen = @import("screen/Screen.zig");
 const Region = @import("screen/Region.zig");
 const input_parser = @import("input/input_parser.zig");
+const Capabilities = @import("escape/Capabilities.zig");
 const TerminalGuard = @import("../../os/TerminalGuard.zig");
 const ResizeWatcher = @import("../../os/ResizeWatcher.zig");
 
@@ -55,6 +56,9 @@ pub const Options = struct {
     /// The colours of the terminal. `null` reads them from `environ`, and means
     /// all colours without it.
     colour_depth: ?terminal_module.ColourDepth = null,
+    /// The longest wait at the start for the terminal to tell what it can do.
+    /// Most answer at once. `null` does not ask, and uses `environ` only.
+    query_timeout: ?Io.Duration = .fromMilliseconds(200),
     /// Lets other tasks end the wait of `next` with `wake`. The session then
     /// looks for news 50 times each second while no key comes.
     wake: bool = false,
@@ -112,6 +116,12 @@ guard: TerminalGuard,
 output_buffer: [1 << 16]u8,
 /// Holds input.
 input_buffer: [1024]u8,
+/// What the terminal can do, from `environ` and its answers.
+capabilities: Capabilities,
+/// The title of `setTitle`.
+title_buffer: [title_len_max]u8,
+/// The bytes of the title. 0 keeps the title of the window.
+title_len: usize,
 /// `true` between `pause` and `unpause`.
 is_paused: bool,
 /// `wake` sets it.
@@ -160,12 +170,11 @@ pub fn start(
     session.mode = try terminal_module.detectMode(io, options.output);
     session.screen = try .init(gpa, try windowSize(io, options.output));
     errdefer session.screen.deinit(gpa);
-    if (options.colour_depth) |depth| {
-        session.screen.colour_depth = depth;
-    } else if (options.environ) |environ| {
-        session.screen.colour_depth = .detect(environ);
-    }
+    session.capabilities = if (options.environ) |environ| .fromEnvironment(environ) else .{};
+    session.title_len = 0;
     try session.setUp();
+    errdefer session.stop();
+    try session.askTerminal();
 
     return session;
 }
@@ -191,12 +200,34 @@ fn setUp(session: *Session) StartError!void {
     try session.enterScreen();
 }
 
+/// The most bytes of the title of `setTitle`.
+pub const title_len_max = 128;
+
+/// Asks the terminal what it can do, and sets the screen from it. A terminal that
+/// does not answer keeps the guess.
+fn askTerminal(session: *Session) (Io.Writer.Error || Io.Cancelable)!void {
+    if (session.options.query_timeout) |limit| {
+        try session.writer.interface.writeAll(Capabilities.query);
+        try session.writer.interface.flush();
+        session.input.readCapabilities(session.io, &session.capabilities, limit) catch |err| switch (err) {
+            error.Canceled => return error.Canceled,
+            // lint:allow switch_else: a failed read here shows again in `next`.
+            else => {},
+        };
+    }
+    session.screen.styled_underlines = session.capabilities.styled_underlines;
+    session.screen.colour_depth = session.options.colour_depth orelse session.capabilities.colour_depth;
+}
+
 /// Writes the codes that `start` needs.
 fn enterScreen(session: *Session) Io.Writer.Error!void {
     // These codes are not colour, so `NO_COLOR` does not stop them.
     const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
     try terminal_module.enterAlternateScreen(control);
     try terminal_module.hideCursor(control);
+    // Keeps the title of the window, for `leaveScreen`.
+    try control.writer.writeAll("\x1b[22;2t");
+    if (session.title_len > 0) try terminal_module.setTitle(control, session.title_buffer[0..session.title_len]);
     // The extended keys belong to a screen, so they come after the change.
     if (session.options.extended_keys) try terminal_module.enableExtendedKeys(control);
     if (session.options.mouse or session.options.hover) try terminal_module.enableMouse(control);
@@ -233,6 +264,7 @@ fn leaveScreen(session: *Session) void {
     if (session.screen.shown_pointer != .default) terminal_module.setPointer(control, .default) catch {};
     if (session.options.extended_keys) terminal_module.disableExtendedKeys(control) catch {};
     terminal_module.showCursor(control) catch {};
+    control.writer.writeAll("\x1b[23;2t") catch {};
     terminal_module.leaveAlternateScreen(control) catch {};
     control.writer.flush() catch {};
 }
@@ -356,6 +388,51 @@ fn waitFor(io: Io, options: Options, argv: []const []const u8) RunProgramError!s
 const has_signals = builtin.os.tag != .windows and builtin.os.tag != .wasi;
 
 fn onInterrupt(_: std.posix.SIG) callconv(.c) void {}
+
+/// Changes the title of the window. `stop` and `pause` put the old title back,
+/// and `unpause` sets this one again. A title longer than `title_len_max` is cut.
+///
+/// ```zig
+/// try session.setTitle("check: 2 errors");
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn setTitle(
+    /// The session.
+    session: *Session,
+    /// The new title.
+    title: []const u8,
+) Io.Writer.Error!void {
+    const len = @min(title.len, title_len_max);
+    @memcpy(session.title_buffer[0..len], title[0..len]);
+    session.title_len = len;
+    const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
+    try terminal_module.setTitle(control, session.title_buffer[0..len]);
+    try control.writer.flush();
+}
+
+/// Asks the terminal to show a notification, with the code that it reads. A
+/// terminal that cannot does nothing.
+///
+/// ```zig
+/// try session.notify("check", "2 errors");
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn notify(
+    /// The session.
+    session: *Session,
+    /// Who the notification is from, or `""`.
+    title: []const u8,
+    /// What it says.
+    body: []const u8,
+) Io.Writer.Error!void {
+    const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
+    try terminal_module.notify(control, session.capabilities.notifications, title, body);
+    try control.writer.flush();
+}
 
 /// Starts a frame. It gives the screen the size of the window, and empties it.
 ///

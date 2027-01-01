@@ -15,6 +15,7 @@
 const std = @import("std");
 const Io = std.Io;
 const input_parser = @import("input_parser.zig");
+const Capabilities = @import("../escape/Capabilities.zig");
 const builtin = @import("builtin");
 const ResizeWatcher = @import("../../../os/ResizeWatcher.zig");
 const windows_console = @import("../../../os/windows_console.zig");
@@ -131,6 +132,42 @@ pub fn nextTimeout(
 }
 
 /// Waits for the next event, until `deadline` if there is one.
+/// The most bytes of the answers to `Capabilities.query`.
+const replies_len_max = 1024;
+
+/// Reads the answers to `Capabilities.query`, which the caller wrote. It ends at
+/// the last answer, or after `limit`. Keys that came with them stay for `next`.
+///
+/// ```zig
+/// try input.readCapabilities(io, &capabilities, .fromMilliseconds(200));
+/// ```
+///
+/// Errors: those of `next`.
+pub fn readCapabilities(
+    /// The input. It has no bytes that wait.
+    input: *Input,
+    /// Does the reads.
+    io: Io,
+    /// Gets the answers.
+    capabilities: *Capabilities,
+    /// The longest wait.
+    limit: Io.Duration,
+) NextError!void {
+    var buffer: [replies_len_max]u8 = undefined;
+    var replies: Input = .init(input.file, &buffer);
+    const deadline = Io.Timestamp.now(io, .awake).addDuration(limit);
+    while (replies.end < buffer.len and !replies.at_end) {
+        const left = remaining(io, deadline);
+        if (left.nanoseconds == 0) break;
+        _ = try replies.fill(io, left);
+        if (capabilities.read(buffer[0..replies.end])) break;
+    }
+    const len = @min(Capabilities.keepTyped(buffer[0..replies.end]), input.buffer.len);
+    @memcpy(input.buffer[0..len], buffer[0..len]);
+    input.start = 0;
+    input.end = len;
+}
+
 fn nextUntil(input: *Input, io: Io, deadline: ?Io.Timestamp) (NextError || error{Timeout})!?input_parser.Event {
     // lint:allow unbounded_loops: it waits for the user. Each turn uses or adds bytes.
     while (true) {

@@ -197,11 +197,11 @@ pub fn restyleLines(
 ) void {
     for (0..region.rows) |index| {
         const cells = region.row(@intCast(index)).line();
-        for (cells) |*cell| {
-            const bytes = cell.bytes();
+        for (cells) |*old| {
+            const bytes = old.bytes();
             // U+2500 to U+257F in UTF-8.
             const is_line = bytes.len == 3 and bytes[0] == 0xe2 and (bytes[1] == 0x94 or bytes[1] == 0x95);
-            if (is_line) cell.* = .init(bytes, 1, style);
+            if (is_line) old.* = region.makeCell(bytes, 1, style);
         }
     }
 }
@@ -258,7 +258,7 @@ pub fn printAt(
     if (position.row >= region.rows) return column;
     const one = region.row(position.row);
     var index: usize = 0;
-    var template: Cell = .init(" ", 1, style);
+    var template = region.makeCell(" ", 1, style);
 
     while (index < text.len) {
         const byte = text[index];
@@ -362,15 +362,23 @@ fn put(region: Region, column: u16, bytes: []const u8, width: u2, style: Style) 
     if (column >= region.columns) return;
     // A wide character with no room for its second cell becomes a space.
     if (width == 2 and column + 1 >= region.line().len) {
-        return region.store(column, .init(" ", 1, style));
+        return region.store(column, region.makeCell(" ", 1, style));
     }
     const short = glyph_module.fit(bytes, cell_module.text_len_max);
 
-    region.store(column, .init(short, width, style));
-    if (width == 2) region.store(column + 1, .init("", 0, style));
+    region.store(column, region.makeCell(short, width, style));
+    if (width == 2) region.store(column + 1, region.makeCell("", 0, style));
 }
 
 /// Puts one cell, and removes the other half of a wide character that it breaks.
+/// Makes a cell, with the number of its link.
+fn makeCell(region: Region, text: []const u8, width: u4, style: Style) Cell {
+    var made: Cell = .init(text, width, style);
+    if (style.link.len > 0) made.link = region.screen.links.intern(style.link);
+
+    return made;
+}
+
 fn store(region: Region, column: u16, cell: Cell) void {
     const cells = region.line();
     if (column >= cells.len) return;
@@ -402,9 +410,9 @@ fn join(region: Region, column: u16, bytes: []const u8) void {
     before -= 1;
     if (cells[before].shape.width == 0 and before > 0) before -= 1;
 
-    const cell = &cells[before];
-    const len: usize = cell.shape.len;
+    const target = &cells[before];
+    const len: usize = target.shape.len;
     if (len + bytes.len > cell_module.text_len_max) return;
-    @memcpy(cell.text[len..][0..bytes.len], bytes);
-    cell.shape.len = @intCast(len + bytes.len);
+    @memcpy(target.text[len..][0..bytes.len], bytes);
+    target.shape.len = @intCast(len + bytes.len);
 }

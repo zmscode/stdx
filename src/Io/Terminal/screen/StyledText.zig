@@ -228,15 +228,21 @@ fn lineDrawing(byte: u8) ?[]const u8 {
 
 /// Changes `style` as the numbers of an `ESC [ … m` code tell.
 fn applyStyle(style: *Style, parameters: []const u8) void {
-    var numbers = std.mem.splitAny(u8, parameters, ";:");
+    var numbers = std.mem.splitScalar(u8, parameters, ';');
     while (numbers.next()) |part| {
+        // A `:` joins the parts of one code, such as `4:3` for a curly underline.
+        if (std.mem.findScalar(u8, part, ':') != null) {
+            applyGroup(style, part);
+            continue;
+        }
         const number = std.fmt.parseInt(u8, part, 10) catch if (part.len == 0) 0 else continue;
         switch (number) {
             0 => style.* = .{},
             1 => style.bold = true,
             2 => style.dim = true,
             3 => style.italic = true,
-            4 => style.underline = true,
+            4 => setUnderline(style, .single),
+            21 => setUnderline(style, .double),
             9 => style.strikethrough = true,
             22 => {
                 style.bold = false;
@@ -249,6 +255,8 @@ fn applyStyle(style: *Style, parameters: []const u8) void {
             40...47, 100...107 => style.background = basic(number % 10, number >= 100),
             38 => style.foreground = extended(&numbers) orelse style.foreground,
             48 => style.background = extended(&numbers) orelse style.background,
+            58 => style.underline_colour = extended(&numbers) orelse style.underline_colour,
+            59 => style.underline_colour = .default,
             39 => style.foreground = .default,
             49 => style.background = .default,
             // lint:allow switch_else: each other number changes nothing here.
@@ -257,12 +265,39 @@ fn applyStyle(style: *Style, parameters: []const u8) void {
     }
 }
 
+fn setUnderline(style: *Style, shape: terminal_module.UnderlineStyle) void {
+    style.underline = true;
+    style.underline_style = shape;
+}
+
+/// Applies one code with `:` between its parts.
+fn applyGroup(style: *Style, group: []const u8) void {
+    var numbers = std.mem.splitScalar(u8, group, ':');
+    const head = nextNumber(&numbers) orelse return;
+    switch (head) {
+        4 => switch (nextNumber(&numbers) orelse 1) {
+            0 => style.underline = false,
+            2 => setUnderline(style, .double),
+            3 => setUnderline(style, .curly),
+            4 => setUnderline(style, .dotted),
+            5 => setUnderline(style, .dashed),
+            // lint:allow switch_else: 1 and unknown shapes are a plain line.
+            else => setUnderline(style, .single),
+        },
+        38 => style.foreground = extended(&numbers) orelse style.foreground,
+        48 => style.background = extended(&numbers) orelse style.background,
+        58 => style.underline_colour = extended(&numbers) orelse style.underline_colour,
+        // lint:allow switch_else: each other code has no parts.
+        else => {},
+    }
+}
+
 fn basic(number: u8, is_bright: bool) Colour {
     return .{ .basic = @fromBackingInt(if (is_bright) number + 8 else number) };
 }
 
 /// Reads `5;n` or `2;r;g;b`, which follow 38 and 48.
-fn extended(numbers: *std.mem.SplitIterator(u8, .any)) ?Colour {
+fn extended(numbers: *std.mem.SplitIterator(u8, .scalar)) ?Colour {
     const kind = nextNumber(numbers) orelse return null;
     if (kind == 5) return .{ .indexed = nextNumber(numbers) orelse return null };
     if (kind != 2) return null;
@@ -273,6 +308,10 @@ fn extended(numbers: *std.mem.SplitIterator(u8, .any)) ?Colour {
     return .{ .rgb = .{ .r = r, .g = g, .b = b } };
 }
 
-fn nextNumber(numbers: *std.mem.SplitIterator(u8, .any)) ?u8 {
-    return std.fmt.parseInt(u8, numbers.next() orelse return null, 10) catch null;
+fn nextNumber(numbers: *std.mem.SplitIterator(u8, .scalar)) ?u8 {
+    // The colon form of a colour has an empty part for the colour space.
+    var part = numbers.next() orelse return null;
+    if (part.len == 0) part = numbers.next() orelse return null;
+
+    return std.fmt.parseInt(u8, part, 10) catch null;
 }

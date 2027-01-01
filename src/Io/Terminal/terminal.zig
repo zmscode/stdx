@@ -38,6 +38,9 @@ pub const Span = StyledText.Span;
 pub const Focus = @import("widgets/focus.zig").Focus;
 pub const Tabs = @import("widgets/Tabs.zig");
 pub const Dialog = @import("widgets/Dialog.zig");
+pub const Capabilities = @import("escape/Capabilities.zig");
+/// Which escape code a terminal reads for a notification.
+pub const Notifications = Capabilities.Notifications;
 pub const Menu = @import("widgets/Menu.zig");
 pub const Theme = @import("Theme.zig");
 pub const Hits = @import("widgets/hits.zig").Hits;
@@ -93,6 +96,28 @@ pub const Style = struct {
     underline: bool = false,
     /// A line through the text.
     strikethrough: bool = false,
+    /// The shape of the line, when `underline` is on. A terminal that cannot show
+    /// it gets a plain line.
+    underline_style: UnderlineStyle = .single,
+    /// The colour of the line. The default is the colour of the text.
+    underline_colour: Colour = .default,
+    /// Where the text goes on a click, or `""` for no link. It must have printable
+    /// ASCII only: see `writeFileUri` for a file. A `Screen` copies it.
+    link: []const u8 = "",
+};
+
+/// The shape of an underline.
+pub const UnderlineStyle = enum {
+    /// One straight line.
+    single,
+    /// Two lines.
+    double,
+    /// A wave, as an editor marks an error.
+    curly,
+    /// Dots.
+    dotted,
+    /// Short lines.
+    dashed,
 };
 
 /// The size of a terminal window, in character cells.
@@ -259,7 +284,9 @@ pub fn writeStyled(
     text: []const u8,
 ) StyleError!void {
     const is_plain = std.meta.eql(style, Style{});
+    const is_link = terminal.mode == .escape_codes and isUri(style.link);
 
+    if (is_link) try terminal.writer.print("\x1b]8;;{s}\x1b\\", .{style.link});
     switch (terminal.mode) {
         .no_color => return terminal.writer.writeAll(text),
         .escape_codes => if (!is_plain) try writeStyleCode(terminal.writer, style),
@@ -267,6 +294,7 @@ pub fn writeStyled(
     }
     try terminal.writer.writeAll(text);
     if (!is_plain) try terminal.setColor(.reset);
+    if (is_link) try terminal.writer.writeAll("\x1b]8;;\x1b\\");
 }
 
 /// Writes one escape code with all the parts of `style`, which is not the default.
@@ -282,7 +310,19 @@ fn writeStyleCode(
     if (style.bold) try out.writeAll(";1");
     if (style.dim) try out.writeAll(";2");
     if (style.italic) try out.writeAll(";3");
-    if (style.underline) try out.writeAll(";4");
+    if (style.underline) switch (style.underline_style) {
+        .single => try out.writeAll(";4"),
+        .double => try out.writeAll(";4:2"),
+        .curly => try out.writeAll(";4:3"),
+        .dotted => try out.writeAll(";4:4"),
+        .dashed => try out.writeAll(";4:5"),
+    };
+    switch (style.underline_colour) {
+        .default => {},
+        .basic => |basic| try out.print(";58:5:{d}", .{@backingInt(basic)}),
+        .indexed => |index| try out.print(";58:5:{d}", .{index}),
+        .rgb => |rgb| try out.print(";58:2::{d}:{d}:{d}", .{ rgb.r, rgb.g, rgb.b }),
+    }
     if (style.strikethrough) try out.writeAll(";9");
     try writeColourCode(out, style.foreground, 30);
     try writeColourCode(out, style.background, 40);
@@ -350,10 +390,7 @@ pub fn writeHyperlink(
     /// What the user sees. The function writes its escape codes as they are.
     text: []const u8,
 ) HyperlinkError!void {
-    if (uri.len == 0) return error.InvalidUri;
-    for (uri) |byte| {
-        if (!std.ascii.isPrint(byte)) return error.InvalidUri;
-    }
+    if (!isUri(uri)) return error.InvalidUri;
 
     switch (terminal.mode) {
         .no_color, .windows_api => try terminal.writer.writeAll(text),
@@ -361,6 +398,120 @@ pub fn writeHyperlink(
             "\x1b]8;;{s}\x1b\\{s}\x1b]8;;\x1b\\",
             .{ uri, text },
         ),
+    }
+}
+
+/// Tells if `uri` can go into the escape code of a link.
+fn isUri(uri: []const u8) bool {
+    for (uri) |byte| {
+        if (!std.ascii.isPrint(byte)) return false;
+    }
+
+    return uri.len > 0;
+}
+
+/// Writes the `file:` URI of `path`, for a link. It encodes the bytes that a URI
+/// cannot have, such as a space.
+///
+/// ```zig
+/// var buffer: [1024]u8 = undefined;
+/// var uri: std.Io.Writer = .fixed(&buffer);
+/// try stdx.Io.Terminal.writeFileUri(&uri, "/home/me/my notes.txt");
+/// const style: stdx.Io.Terminal.Style = .{ .link = uri.buffered() };
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn writeFileUri(
+    /// Gets the URI.
+    out: *Io.Writer,
+    /// An absolute path.
+    path: []const u8,
+) Io.Writer.Error!void {
+    try out.writeAll("file://");
+    // A Windows path starts with a drive, and needs one more `/`.
+    if (path.len > 0 and path[0] != '/') try out.writeByte('/');
+    for (path) |byte| {
+        if (std.ascii.isAlphanumeric(byte) or std.mem.findScalar(u8, "/-._~:", byte) != null) {
+            try out.writeByte(byte);
+        } else if (byte == '\\' and builtin.os.tag == .windows) {
+            try out.writeByte('/');
+        } else try out.print("%{X:0>2}", .{byte});
+    }
+}
+
+/// Changes the title of the window. Control bytes are removed. To put the old title
+/// back, `Session.setTitle` is easier.
+///
+/// ```zig
+/// try stdx.Io.Terminal.setTitle(terminal, "check: 2 errors");
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn setTitle(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+    /// The new title.
+    title: []const u8,
+) Io.Writer.Error!void {
+    if (terminal.mode != .escape_codes) return;
+    try terminal.writer.writeAll("\x1b]2;");
+    try writeClean(terminal.writer, title);
+    try terminal.writer.writeAll("\x1b\\");
+}
+
+/// Asks the terminal to show a notification of the system. A terminal that cannot
+/// does nothing. Some show it only when their window does not have the focus.
+///
+/// ```zig
+/// const kind = session.capabilities.notifications;
+/// try stdx.Io.Terminal.notify(terminal, kind, "check", "2 errors");
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn notify(
+    /// Gets the escape code.
+    terminal: Io.Terminal,
+    /// Which code the terminal reads, from `Capabilities`.
+    kind: Notifications,
+    /// Who the notification is from, or `""`.
+    title: []const u8,
+    /// What it says.
+    body: []const u8,
+) Io.Writer.Error!void {
+    if (terminal.mode != .escape_codes) return;
+    const out = terminal.writer;
+    switch (kind) {
+        .none => return,
+        // This code has one text only.
+        .iterm => {
+            try out.writeAll("\x1b]9;");
+            try writeClean(out, title);
+            if (title.len > 0) try out.writeAll(": ");
+        },
+        .rxvt => {
+            try out.writeAll("\x1b]777;notify;");
+            try writeClean(out, title);
+            try out.writeByte(';');
+        },
+        // Two parts with one number: the title, then the body, which shows it.
+        .kitty => {
+            try out.writeAll("\x1b]99;i=1:d=0;");
+            try writeClean(out, if (title.len > 0) title else body);
+            try out.writeAll("\x1b\\\x1b]99;i=1:d=1:p=body;");
+            if (title.len == 0) return out.writeAll("\x1b\\");
+        },
+    }
+    try writeClean(out, body);
+    try out.writeAll("\x1b\\");
+}
+
+/// Writes `text` without the bytes that could end an escape code.
+fn writeClean(out: *Io.Writer, text: []const u8) Io.Writer.Error!void {
+    for (text) |byte| {
+        if (byte >= ' ' and byte != 0x7f) try out.writeByte(byte);
     }
 }
 

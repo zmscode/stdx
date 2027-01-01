@@ -22,7 +22,7 @@ const TerminalGuard = @This();
 /// pointer shape, the paste marks, the reports, the hidden cursor and the
 /// alternate screen. The extended keys come before the alternate screen, because
 /// each screen has its own.
-pub const reset_all = "\x1b[?2026l\x1b[0m\x1b[<u\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b]22;default\x1b\\\x1b[?2004l\x1b[?1004l\x1b[?2031l\x1b[?2048l\x1b[?2027l\x1b[?25h\x1b[?1049l";
+pub const reset_all = "\x1b[?2026l\x1b]8;;\x1b\\\x1b[23;2t\x1b[0m\x1b[<u\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b]22;default\x1b\\\x1b[?2004l\x1b[?1004l\x1b[?2031l\x1b[?2048l\x1b[?2027l\x1b[?25h\x1b[?1049l";
 
 /// What to put back.
 pub const Options = struct {

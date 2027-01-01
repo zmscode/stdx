@@ -16,6 +16,7 @@ const Io = std.Io;
 const terminal_module = @import("../terminal.zig");
 const Region = @import("Region.zig");
 const Cell = @import("cell.zig").Cell;
+const LinkTable = @import("LinkTable.zig");
 const render_module = @import("render.zig");
 const Pointer = @import("../escape/pointer.zig").Pointer;
 
@@ -56,6 +57,10 @@ shown_pointer: Pointer = .default,
 /// The colours of the terminal. `render` writes the nearest colour that it shows.
 /// Call `invalidate` if you change it after a `render`.
 colour_depth: terminal_module.ColourDepth = .full,
+/// `false` for a terminal that shows plain underlines only.
+styled_underlines: bool = true,
+/// The links of the cells.
+links: *LinkTable,
 /// `true` when the terminal can show something other than `shown`.
 stale: bool = true,
 
@@ -82,10 +87,13 @@ pub fn init(
     const cells = try gpa.alloc(Cell, count);
     errdefer gpa.free(cells);
     const shown = try gpa.alloc(Cell, count);
+    errdefer gpa.free(shown);
+    const links = try gpa.create(LinkTable);
+    links.* = .{};
     @memset(cells, .empty);
     @memset(shown, .empty);
 
-    return .{ .size = size, .cells = cells, .shown = shown };
+    return .{ .size = size, .cells = cells, .shown = shown, .links = links };
 }
 
 /// Frees the cells.
@@ -101,6 +109,7 @@ pub fn deinit(
 ) void {
     gpa.free(screen.cells);
     gpa.free(screen.shown);
+    gpa.destroy(screen.links);
     screen.* = undefined;
 }
 
@@ -125,6 +134,7 @@ pub fn resize(
     new.pointer = screen.pointer;
     new.shown_pointer = screen.shown_pointer;
     new.colour_depth = screen.colour_depth;
+    new.styled_underlines = screen.styled_underlines;
     screen.deinit(gpa);
     screen.* = new;
 }
@@ -154,6 +164,11 @@ pub fn clear(
     screen: *Screen,
 ) void {
     @memset(screen.cells, .empty);
+    // The numbers start again, so a cell as before can have another link.
+    if (screen.links.is_full) {
+        screen.links.reset();
+        screen.stale = true;
+    }
     screen.cursor = null;
     screen.pointer = .default;
 }

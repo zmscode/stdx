@@ -16,6 +16,9 @@ const ColourDepth = terminal_module.ColourDepth;
 const frame_start = "\x1b[?2026h\x1b[?25l\x1b[0m";
 /// Ends synchronized output.
 const frame_end = "\x1b[?2026l";
+const link_end = "\x1b]8;;\x1b\\";
+/// The attributes that are on or off. The others are the shape of the underline.
+const flag_bits: u8 = 0x1f;
 
 /// What the terminal has now, as far as this frame knows.
 const Pen = struct {
@@ -27,6 +30,10 @@ const Pen = struct {
     attributes: Attributes = .{},
     foreground: u32 = 0,
     background: u32 = 0,
+    underline_colour: u32 = 0,
+    /// The link that is open.
+    link: u16 = 0,
+    styled_underlines: bool,
     /// `true` after the start of the frame is written.
     started: bool = false,
 
@@ -58,6 +65,7 @@ pub fn render(
         .out = terminal.writer,
         .colours = terminal.mode == .escape_codes,
         .depth = screen.colour_depth,
+        .styled_underlines = screen.styled_underlines,
     };
 
     try writeCells(screen, &pen, all);
@@ -76,9 +84,27 @@ fn writeCells(screen: *Screen, pen: *Pen, all: bool) Io.Writer.Error!void {
             old.* = cell.*;
             // The first cell of a wide character also draws this one.
             if (cell.shape.width == 0) continue;
-            try writeCell(pen, cell, .{ .row = @intCast(row), .column = @intCast(column) }, columns);
+            const position: Position = .{ .row = @intCast(row), .column = @intCast(column) };
+            try writeLink(screen, pen, cell.link);
+            try writeCell(pen, cell, position, columns);
         }
     }
+}
+
+/// Opens the link of the next cell, or closes the one before.
+fn writeLink(screen: *const Screen, pen: *Pen, link: u16) Io.Writer.Error!void {
+    if (link == pen.link) return;
+    pen.link = link;
+    try pen.start();
+    if (link == 0) return pen.out.writeAll(link_end);
+    // The number joins the cells of one link that are on more than one line.
+    var code: Code = .{};
+    code.add("\x1b]8;id=");
+    code.addNumber(link);
+    code.add(";");
+    try pen.out.writeAll(code.bytes[0..code.len]);
+    try pen.out.writeAll(screen.links.get(link));
+    try pen.out.writeAll("\x1b\\");
 }
 
 /// Writes one cell at its place.
@@ -115,6 +141,7 @@ fn finish(screen: *Screen, pen: *Pen, all: bool) Io.Writer.Error!void {
     if (!pen.started and !moved and !reshaped) return;
     try pen.start();
     if (reshaped) try pen.out.writeAll(screen.pointer.code());
+    if (pen.link != 0) try pen.out.writeAll(link_end);
 
     try pen.out.writeAll("\x1b[0m");
     if (cursor) |position| {
@@ -130,7 +157,7 @@ fn finish(screen: *Screen, pen: *Pen, all: bool) Io.Writer.Error!void {
 /// A short escape code that is made in memory and written at once. It is much
 /// faster than `std.fmt`.
 const Code = struct {
-    bytes: [64]u8 = undefined,
+    bytes: [96]u8 = undefined,
     len: usize = 0,
 
     fn add(code: *Code, text: []const u8) void {
@@ -168,26 +195,37 @@ fn writeMove(out: *Io.Writer, position: Position) Io.Writer.Error!void {
 fn writeStyle(pen: *Pen, cell: *const Cell) Io.Writer.Error!void {
     const foreground = if (pen.colours) shownColour(pen.depth, cell.foreground) else 0;
     const background = if (pen.colours) shownColour(pen.depth, cell.background) else 0;
+    var attributes = cell.attributes;
+    if (!pen.styled_underlines) attributes.underline_style = 0;
+    const underline_colour = if (pen.colours and pen.styled_underlines)
+        shownColour(pen.depth, cell.underline_colour)
+    else
+        0;
     const old: u8 = @bitCast(pen.attributes);
-    const new: u8 = @bitCast(cell.attributes);
-    if (old == new and foreground == pen.foreground and background == pen.background) return;
+    const new: u8 = @bitCast(attributes);
+    const is_same = old == new and underline_colour == pen.underline_colour;
+    if (is_same and foreground == pen.foreground and background == pen.background) return;
 
     var code: Code = .{};
     code.add("\x1b[");
     // One code removes bold and dim together, so a removal starts from nothing.
-    const reset = old & ~new != 0;
+    const reset = old & ~new & flag_bits != 0;
     if (reset) {
         code.add("0;");
+        pen.attributes = .{};
         pen.foreground = 0;
         pen.background = 0;
+        pen.underline_colour = 0;
     }
-    addAttributes(&code, if (reset) new else new & ~old);
+    addUnderline(&code, pen.attributes, attributes);
+    if (underline_colour != pen.underline_colour) addUnderlineColour(&code, underline_colour);
     if (foreground != pen.foreground) addColour(&code, foreground, 30);
     if (background != pen.background) addColour(&code, background, 40);
     // Each part ends in `;`. The last one becomes the end of the code.
     code.bytes[code.len - 1] = 'm';
 
-    pen.attributes = cell.attributes;
+    pen.underline_colour = underline_colour;
+    pen.attributes = attributes;
     pen.foreground = foreground;
     pen.background = background;
     try pen.out.writeAll(code.bytes[0..code.len]);
@@ -212,6 +250,42 @@ fn addAttributes(code: *Code, bits: u8) void {
     for ([_][]const u8{ "1;", "2;", "3;", "4;", "9;" }, 0..) |number, bit| {
         if (bits & @as(u8, 1) << @intCast(bit) != 0) code.add(number);
     }
+}
+
+/// Adds the attributes that `new` has and `was` does not, and the shape of the
+/// underline.
+fn addUnderline(code: *Code, was: Attributes, new: Attributes) void {
+    const old_bits: u8 = @bitCast(was);
+    const new_bits: u8 = @bitCast(new);
+    addAttributes(code, new_bits & flag_bits & ~old_bits);
+    if (!new.underline or new.underline_style == was.underline_style) return;
+    // A new line has the plain shape already.
+    if (!was.underline and new.underline_style == 0) return;
+    code.add("4:");
+    code.addNumber(@as(u32, new.underline_style) + 1);
+    code.add(";");
+}
+
+/// Adds the colour of the underline, from `packColour`.
+fn addUnderlineColour(code: *Code, colour: u32) void {
+    const value = colour & 0xff_ffff;
+    switch (colour >> 24) {
+        0 => code.add("59"),
+        1, 2 => {
+            code.add("58:5:");
+            code.addNumber(value);
+        },
+        // lint:allow switch_else: `packColour` makes only the kinds 0 to 3.
+        else => {
+            code.add("58:2::");
+            code.addNumber(value >> 16);
+            code.add(":");
+            code.addNumber(value >> 8 & 0xff);
+            code.add(":");
+            code.addNumber(value & 0xff);
+        },
+    }
+    code.add(";");
 }
 
 /// Adds the numbers of one colour, from `packColour`. `base` is 30 for the

@@ -73,6 +73,10 @@ const App = struct {
     /// Open after a right click.
     menu: ?Terminal.Menu = null,
     actions: []const Action = &.{},
+    /// The title of the window has the name of this folder.
+    title_hash: u64 = 0,
+    /// What the terminal can do, for the Info tab.
+    terminal_info: []const u8 = "",
     /// Set to give the terminal to the editor before the next frame.
     wants_editor: bool = false,
     hits: Terminal.Hits(Part) = .{},
@@ -83,7 +87,7 @@ const App = struct {
     preview: []const u8 = "",
     info: []const u8 = "",
     preview_buffer: []u8,
-    info_buffer: [512]u8 = undefined,
+    info_buffer: [std.fs.max_path_bytes + 512]u8 = undefined,
 
     fn path(app: *const App) []const u8 {
         return app.path_buffer[0..app.path_len];
@@ -122,7 +126,9 @@ pub fn main(init: std.process.Init) !void {
     defer session.stop();
 
     const editor = try editorCommand(init.arena.allocator(), init.environ_map);
+    app.terminal_info = try describeTerminal(init.arena.allocator(), &session.capabilities);
     while (true) {
+        try retitle(&app, session);
         if (app.wants_editor) try edit(&app, session, editor);
         load(&app);
         try view(&app, try session.frame());
@@ -150,6 +156,30 @@ fn editorCommand(arena: std.mem.Allocator, environ: *const std.process.Environ.M
     try argv.append(arena, "");
 
     return argv.items;
+}
+
+/// Puts the folder in the title of the window, when it changed.
+fn retitle(app: *App, session: *Terminal.Session) !void {
+    const hash = std.hash.Wyhash.hash(0, app.path());
+    if (hash == app.title_hash) return;
+    app.title_hash = hash;
+    var buffer: [Terminal.Session.title_len_max]u8 = undefined;
+    const name = std.fs.path.basename(app.path());
+    try session.setTitle(std.fmt.bufPrint(&buffer, "browse: {s}", .{name}) catch "browse");
+}
+
+fn describeTerminal(arena: std.mem.Allocator, can: *const Terminal.Capabilities) ![]const u8 {
+    return std.fmt.allocPrint(arena,
+        \\Terminal: {s}
+        \\Colours: {t}
+        \\Curly underlines: {s}
+        \\Notifications: {t}
+    , .{
+        if (can.name().len > 0) can.name() else if (can.answered) "no name" else "no answer",
+        can.colour_depth,
+        if (can.styled_underlines) "yes" else "no",
+        can.notifications,
+    });
 }
 
 /// Runs the editor on the selected file, and reads the file again.
@@ -253,8 +283,8 @@ fn read(app: *App, entry: Entry) !void {
     var dir = try Io.Dir.cwd().openDir(app.io, app.path(), .{});
     defer dir.close(app.io);
     const stat = try dir.statFile(app.io, entry.name, .{});
-    app.info = try std.fmt.bufPrint(&app.info_buffer, "Name: {s}\nKind: {t}\nSize: {d} bytes\nFolder: {s}", .{
-        entry.name, stat.kind, stat.size, app.path(),
+    app.info = try std.fmt.bufPrint(&app.info_buffer, "Name: {s}\nKind: {t}\nSize: {d} bytes\nFolder: {s}\n\n{s}", .{
+        entry.name, stat.kind, stat.size, app.path(), app.terminal_info,
     });
     if (stat.kind != .file) {
         app.preview = if (entry.is_dir) "A folder. Press Enter to open it." else "Not a usual file.";
@@ -472,9 +502,23 @@ fn drawFiles(app: *App, area: Terminal.Region) !void {
 
     var rows = draw.listRows(list, app.count, &app.list, app.theme.list());
     while (rows.next()) |row| {
-        _ = row.line.printAt(.{ .column = 1 }, app.names[app.matches[row.index]], row.style);
+        // The name is a link to the file, which the terminal opens on a click.
+        var buffer: [1024]u8 = undefined;
+        var style = row.style;
+        style.link = linkOf(&buffer, app.path(), app.entries[app.matches[row.index]].name);
+        _ = row.line.printAt(.{ .column = 1 }, app.names[app.matches[row.index]], style);
     }
     app.hits.add(.files, list);
+}
+
+/// The `file:` URI of an entry, or `""` when it does not fit.
+fn linkOf(buffer: []u8, folder: []const u8, name: []const u8) []const u8 {
+    var path: [std.fs.max_path_bytes]u8 = undefined;
+    const joined = std.fmt.bufPrint(&path, "{s}/{s}", .{ folder, name }) catch return "";
+    var out: Io.Writer = .fixed(buffer);
+    Terminal.writeFileUri(&out, joined) catch return "";
+
+    return out.buffered();
 }
 
 fn drawPreview(app: *App, area: Terminal.Region) !void {

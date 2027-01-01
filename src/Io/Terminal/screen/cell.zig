@@ -21,8 +21,8 @@ pub const Attributes = packed struct(u8) {
     underline: bool = false,
     /// A line through the text.
     strikethrough: bool = false,
-    /// Always 0.
-    unused: u3 = 0,
+    /// The shape of the underline, from `UnderlineStyle`. 0 without one.
+    underline_style: u3 = 0,
 };
 
 /// The number of cells of a character, and the length of its text.
@@ -33,7 +33,7 @@ pub const Shape = packed struct(u8) {
     width: u4,
 };
 
-/// A character with its style, in 24 bytes. Bytes of `text` that it does not use
+/// A character with its style, in 32 bytes. Bytes of `text` that it does not use
 /// are 0, so that two equal cells have equal bits.
 pub const Cell = extern struct {
     /// UTF-8 of one character, with its combining marks.
@@ -46,6 +46,12 @@ pub const Cell = extern struct {
     foreground: u32,
     /// The colour behind the text.
     background: u32,
+    /// The colour of the underline. 0 without one.
+    underline_colour: u32,
+    /// The link, as a number of the `LinkTable` of the screen. 0 for none.
+    link: u16,
+    /// Always 0.
+    unused: u16,
 
     /// A space with no style.
     pub const empty: Cell = .init(" ", 1, .{});
@@ -74,9 +80,15 @@ pub const Cell = extern struct {
                 .italic = style.italic,
                 .underline = style.underline,
                 .strikethrough = style.strikethrough,
+                .underline_style = if (style.underline) @backingInt(style.underline_style) else 0,
             },
             .foreground = packColour(style.foreground),
             .background = packColour(style.background),
+            // A line that does not show must not make two cells differ.
+            .underline_colour = if (style.underline) packColour(style.underline_colour) else 0,
+            // The region sets it, because the screen holds the links.
+            .link = 0,
+            .unused = 0,
         };
         @memcpy(cell.text[0..text.len], text);
 
@@ -124,15 +136,15 @@ pub const Cell = extern struct {
         /// The other cell.
         other: *const Cell,
     ) bool {
-        const a: *align(4) const [3]u64 = @ptrCast(cell);
-        const b: *align(4) const [3]u64 = @ptrCast(other);
+        const a: *align(4) const [4]u64 = @ptrCast(cell);
+        const b: *align(4) const [4]u64 = @ptrCast(other);
 
-        return ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2])) == 0;
+        return ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2]) | (a[3] ^ b[3])) == 0;
     }
 };
 
 comptime {
-    std.debug.assert(@sizeOf(Cell) == 24);
+    std.debug.assert(@sizeOf(Cell) == 32);
 }
 
 /// Puts a colour into 32 bits: the kind in the top byte, and the value below.

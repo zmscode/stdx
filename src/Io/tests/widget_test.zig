@@ -328,6 +328,103 @@ test "a menu opens at the click, and chooses with the mouse or the keys" {
     try expectText(&screen, "\n\n  ╭────────╮\n  │ Open   │\n  │ Delete │\n  ╰────────╯\n");
 }
 
+test "a link and a curly underline reach the terminal once" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 1, .columns = 4 });
+    defer screen.deinit(testing.allocator);
+    var buffer: [512]u8 = undefined;
+    var out: std.Io.Writer = .fixed(&buffer);
+    const output: std.Io.Terminal = .{ .writer = &out, .mode = .escape_codes };
+    const style: terminal.Style = .{
+        .underline = true,
+        .underline_style = .curly,
+        .underline_colour = .{ .indexed = 1 },
+        .link = "file:///a",
+    };
+
+    screen.area().print("ab", style);
+    try screen.render(output);
+    try testing.expect(std.mem.find(u8, out.buffered(), "\x1b]8;id=1;file:///a\x1b\\\x1b[1;1H\x1b[4;4:3;58:5:1mab") != null);
+    try testing.expect(std.mem.find(u8, out.buffered(), "\x1b]8;;\x1b\\") != null);
+
+    // The same link in the next frame is no change.
+    out.end = 0;
+    screen.clear();
+    screen.area().print("ab", style);
+    try screen.render(output);
+    try testing.expectEqualStrings("", out.buffered());
+
+    // A terminal with plain underlines gets one, with no colour.
+    screen.styled_underlines = false;
+    screen.invalidate();
+    try screen.render(output);
+    try testing.expect(std.mem.find(u8, out.buffered(), "\x1b[4mab") != null);
+    try testing.expect(std.mem.find(u8, out.buffered(), "4:3") == null);
+}
+
+test "codes of a program set the shape and colour of an underline" {
+    var styled: terminal.StyledText = .{};
+    defer styled.deinit(testing.allocator);
+    try styled.appendAnsi(testing.allocator, "\x1b[4:3;58:2::1:2:3mx\x1b[0m");
+    const style = styled.spans.items[0].style;
+    try testing.expectEqual(.curly, style.underline_style);
+    try testing.expect(!style.italic);
+    try testing.expectEqualDeep(terminal.Colour{ .rgb = .{ .r = 1, .g = 2, .b = 3 } }, style.underline_colour);
+}
+
+test "the answers of a terminal set what it can do, and typed keys stay" {
+    var capabilities: terminal.Capabilities = .{ .colour_depth = .basic };
+    var replies = ("q\x1bP>|kitty(0.40)\x1b\\\x1bP1$r0;48:2:1:2:3m\x1b\\\x1b[?2026;2$y" ++
+        "\x1b[?2027;0$y\x1b[?0u\x1b[?62;22c\x1b[A").*;
+
+    try testing.expect(!capabilities.read(replies[0..20]));
+    try testing.expect(capabilities.read(&replies));
+    try testing.expectEqualStrings("kitty(0.40)", capabilities.name());
+    try testing.expectEqual(.full, capabilities.colour_depth);
+    try testing.expectEqual(.kitty, capabilities.notifications);
+    try testing.expect(capabilities.styled_underlines);
+    try testing.expect(capabilities.synchronized_output);
+    try testing.expect(capabilities.kitty_keyboard);
+    try testing.expect(!capabilities.graphemes);
+    const len = terminal.Capabilities.keepTyped(&replies);
+    try testing.expectEqualStrings("q\x1b[A", replies[0..len]);
+}
+
+test "an answer that comes late is not a key" {
+    var buffer: [64]u8 = undefined;
+    var input: terminal.Input = .init(.stdin(), &buffer);
+    const reply = "\x1bP>|kitty\x1b\\";
+    const parsed = input.parser.parse(reply).?;
+    try testing.expectEqual(reply.len, parsed.len);
+    try testing.expectEqualStrings(reply, parsed.event.?.unknown);
+
+    // Alt with Shift and P stays a key.
+    try testing.expect(input.parser.parse("\x1bPa").?.event.?.key.mods.alt);
+}
+
+test "fuzz the answers of a terminal" {
+    try testing.fuzz({}, fuzzReplies, .{});
+}
+
+fn fuzzReplies(_: void, smith: *testing.Smith) !void {
+    var buffer: [128]u8 = undefined;
+    const bytes = buffer[0..smith.slice(&buffer)];
+    var capabilities: terminal.Capabilities = .{};
+    _ = capabilities.read(bytes);
+    try testing.expect(terminal.Capabilities.keepTyped(bytes) <= bytes.len);
+}
+
+test "a file link and a notification have no bytes that end their code" {
+    var buffer: [128]u8 = undefined;
+    var out: std.Io.Writer = .fixed(&buffer);
+    try terminal.writeFileUri(&out, "/a b/é.zig");
+    try testing.expectEqualStrings("file:///a%20b/%C3%A9.zig", out.buffered());
+
+    out.end = 0;
+    const output: std.Io.Terminal = .{ .writer = &out, .mode = .escape_codes };
+    try terminal.notify(output, .rxvt, "check", "2 errors\x1b\\\x07");
+    try testing.expectEqualStrings("\x1b]777;notify;check;2 errors\\\x1b\\", out.buffered());
+}
+
 test "fuzz a text view with any text" {
     try testing.fuzz({}, fuzzView, .{});
 }

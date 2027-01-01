@@ -9,6 +9,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- A cell of a `Screen` has 32 bytes, not 24.
 - The `parse` function of a `stdx.flags` value type must take `[]const u8`, as
   `flags.md` says. One that takes `[:0]const u8` no longer compiles.
 - `stdx.Io.Terminal.draw.Gradient` mixes in OKLab, so the colours between two
@@ -47,6 +48,15 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.Io.FileType`: the common types of file, with the category, media type
   and extensions of each. It finds a type from a path, an extension or the
   magic number.
+- `link`, `underline_style` and `underline_colour` of `stdx.Io.Terminal.Style`,
+  for links and curly or coloured underlines, and `writeFileUri`.
+- `setTitle` and `notify` of `stdx.Io.Terminal`, and `Session.setTitle` and
+  `Session.notify`.
+- `stdx.Io.Terminal.Capabilities`. `Session` asks the terminal what it can do,
+  and waits at most `query_timeout`, 200 ms by default.
+- `zig build browse` links each name to its file, and its Info tab shows what
+  the terminal can do. `zig build live` sets the title, sends a notification
+  when the command ends, and marks the first error with a curly underline.
 - `stdx.trace`: spans, counters and instant events of each thread, written as a
   file for Perfetto. The build option `-Dtrace=true` turns it on.
 - `stdx.trace.onPanic` and `onSegfault`, which write the last events to a file

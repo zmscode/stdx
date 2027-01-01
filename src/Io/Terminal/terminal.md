@@ -76,6 +76,13 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Menu`](widgets/Menu.zig): a list of actions at the pointer, such as for a right
   click. A terminal gives the right click to the program only with the mouse on.
   Many terminals then show their own menu with Shift and a right click.
+- Links, curly and coloured underlines: `.link`, `.underline_style` and
+  `.underline_colour` of a `Style`. `writeFileUri` makes the link of a file. With
+  the mouse on, many terminals open a link only with Shift also down.
+- `Session.setTitle` and `notify`: the title of the window, and a notification.
+- [`Capabilities`](escape/Capabilities.zig): what the terminal can do. `Session`
+  guesses from the environment, asks the terminal, and waits at most
+  `query_timeout`. A terminal that does not answer keeps the guess.
 - `Session.pause`, `unpause` and `runProgram`: give the terminal to an editor or
   a pager, and come back.
 - [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of
