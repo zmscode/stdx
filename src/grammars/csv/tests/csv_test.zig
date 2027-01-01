@@ -321,6 +321,21 @@ fn fuzzRoundTrip(_: void, smith: *testing.Smith) !void {
     }
 }
 
+test "writeRecord writes no part of a row that it refuses" {
+    const Wide = struct {
+        pub fn format(_: @This(), writer: *Io.Writer) Io.Writer.Error!void {
+            try writer.splatByteAll('x', csv.Writer.value_len_max + 1);
+        }
+    };
+    var buffer: [64]u8 = undefined;
+    var out: Io.Writer = .fixed(&buffer);
+    const writer: csv.Writer = .{ .out = &out };
+
+    const row = .{ .name = @as([]const u8, "a"), .wide = Wide{} };
+    try testing.expectError(error.ValueTooLong, writer.writeRecord(row));
+    try testing.expectEqualStrings("", out.buffered());
+}
+
 test "records reads an IP address" {
     var fixed: Fixed = .{};
     var reader = fixed.start("bind\n[::1]:80\n", .{});

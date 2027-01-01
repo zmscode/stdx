@@ -57,7 +57,8 @@ each setting in the code.
   source a buffer that is longer than a usual row.
 - Input: the reader skips empty lines and a byte order mark at the start. It
   ignores columns that the struct does not have.
-- Output: the writer does not flush. Flush your `std.Io.Writer`.
+- Output: the writer does not flush. Flush your `std.Io.Writer`. `writeRecord`
+  checks each value before it writes, so a row that it refuses writes nothing.
 - Preconditions: `Reader.init` asserts that the delimiter is not `"`, `\r` or
   `\n`. `writeRow` asserts that it has at least one field. The writer does not
   check its delimiter.
@@ -82,8 +83,6 @@ works in both.
 - A `"` in a field with no quotes is an error. Some programs write such files.
 - `writeRecord` writes `null` and empty text the same. `Reader.records` gives
   `null` or the default for an empty cell, except for a `[]const u8` field.
-- `writeRecord` can fail with `error.ValueTooLong` after it wrote a part of the
-  row.
 - The reader does not guess the delimiter or the encoding.
 - Quotes work the same for each delimiter. Strict TSV has no quotes.
 - A spreadsheet can read a field that starts with `=` as a formula. The writer

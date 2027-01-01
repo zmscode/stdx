@@ -99,7 +99,7 @@ pub fn writeHeader(
 ///
 /// Errors:
 /// - `error.ValueTooLong`: the text of a number or of a value with `format` is
-///   longer than `value_len_max`. The fields before it are already in `out`.
+///   longer than `value_len_max`. Then `out` gets nothing.
 /// - `error.WriteFailed`: `out` refused.
 pub fn writeRecord(
     /// The writer.
@@ -108,6 +108,11 @@ pub fn writeRecord(
     record: anytype,
 ) RecordError!void {
     const names = comptime std.meta.fieldNames(@TypeOf(record));
+    // Checks each value first, so that a wrong one leaves no part of a row.
+    inline for (names) |name| {
+        var buffer: [value_len_max]u8 = undefined;
+        _ = try render(&buffer, @field(record, name));
+    }
     inline for (names, 0..) |name, index| {
         if (index > 0) try writer.out.writeByte(writer.delimiter);
         var buffer: [value_len_max]u8 = undefined;
