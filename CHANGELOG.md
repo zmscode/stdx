@@ -25,6 +25,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `Terminal.graph`: flowcharts and call graphs with automatic layout and routed
   lines. `graph.write` prints one into a report, and `graph.View` selects, pans
   and drags.
+- `draw.writeLineChart`, `draw.writeColumnChart` and `draw.Dots`: line, scatter
+  and column charts, with a canvas of Braille dots and an ASCII form.
 
 #### Changed
 

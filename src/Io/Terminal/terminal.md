@@ -160,6 +160,12 @@ For a question with the arrow keys and no full screen, use
 - [`graph`](widgets/graph/graph.zig): node graphs and flowcharts, laid out in layers.
 - [`graph.View`](widgets/graph/View.zig): select, pan and drag nodes with keys and the mouse.
 
+### Line and column charts
+
+- [`draw.writeLineChart`](widgets/charts/line_chart.zig): line and scatter charts with axes and a legend.
+- [`draw.writeColumnChart`](widgets/charts/column_chart.zig): vertical bars from zero.
+- [`draw.Dots`](widgets/charts/dots.zig): a canvas of Braille dots.
+
 ### Colour
 
 - [`setColourMode`](terminal.zig): `.auto`, `.always` or `.never`, for the whole program.

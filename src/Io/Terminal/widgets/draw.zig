@@ -38,6 +38,10 @@ const diverging_module = @import("charts/diverging.zig");
 const histogram_module = @import("charts/histogram.zig");
 const range_module = @import("charts/range.zig");
 const keys_module = @import("controls/keys.zig");
+const dots_module = @import("charts/dots.zig");
+const plot_module = @import("charts/plot.zig");
+const line_chart_module = @import("charts/line_chart.zig");
+const column_chart_module = @import("charts/column_chart.zig");
 
 pub const writeScrollbar = scrollbar_module.writeScrollbar;
 pub const ScrollbarOptions = scrollbar_module.ScrollbarOptions;
@@ -273,3 +277,27 @@ pub const writeHints = keys_module.writeHints;
 pub const writeKeyHelp = keys_module.writeKeyHelp;
 /// A few rows that change in place at the cursor.
 pub const InlineView = @import("live/InlineView.zig");
+/// The characters of a dot canvas and of a chart.
+pub const Marks = dots_module.Marks;
+/// A grid of Braille dots that draws into a `Region`.
+pub const Dots = dots_module.Dots;
+/// The values of one line, or of one set of columns.
+pub const Series = plot_module.Series;
+/// The most series of one chart.
+pub const series_max = plot_module.series_max;
+/// How a line chart shows its values.
+pub const ChartKind = line_chart_module.ChartKind;
+/// How `writeLineChart` draws.
+pub const LineChartOptions = line_chart_module.LineChartOptions;
+/// Where the parts of a line chart are.
+pub const ChartPlot = line_chart_module.ChartPlot;
+/// The values of one series in one column of a plot.
+pub const ChartSample = line_chart_module.ChartSample;
+/// Gives where `writeLineChart` puts the plot.
+pub const lineChartPlot = line_chart_module.lineChartPlot;
+/// A line chart or a scatter chart, with axes and a legend.
+pub const writeLineChart = line_chart_module.writeLineChart;
+/// How `writeColumnChart` draws.
+pub const ColumnChartOptions = column_chart_module.ColumnChartOptions;
+/// Vertical bars from zero, with a y axis.
+pub const writeColumnChart = column_chart_module.writeColumnChart;
