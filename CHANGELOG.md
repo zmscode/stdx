@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `docs/ideas.md` rejects the list of error types for a module and the memory
+  policy by reflection.
 - `docs/style.md` has rules for types and pointers: prefer strong types and
   tagged unions, make a pointer read-only when possible, and avoid pointers to
   pointers and function pointers.

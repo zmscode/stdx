@@ -6,15 +6,30 @@
 - a `(?)` indicates an idea that might need more fleshing out or possibly abandoning
 - a (*) indicates that this can probably be deprioritised and saved for later
 
+---
+
 ### project level
 
-- [ ] formalise and polish the `style.md` guide, look for shortcomings and room for improvement
-- [ ] enforce stronger types (in particular tagged unions?) to avoid unintentional behaviour
-- [ ] (?) a way of enumerating over all possible error types for a module
-- [ ] enforce better memory management techniques
-    - [ ] more use of read-only functions
-    - [ ] avoid pointers to pointers and function pointers where possible
-    - [ ] enforce a memory policy via compile time reflection
+- [ ] formalise and strengthen the `documentation.md` and `style.md` guides
+    - [ ] `documentation.md` covers:
+        - [ ] functions, parameters, errors, constants etc
+        - [ ] this documentation is used in `toolsx docs` to make the site
+    - [ ] `style.md` covers:
+        - [ ] coding patterns and best practices
+        - [ ] enforced code behaviour rules
+        - [ ] naming conventions
+        - [ ] files and project layout
+        - [ ] API design, errors, control flow
+        - [ ] testing
+
+### `stdx.flags`
+
+- [ ] review the [baskingspot/cli](https://github.com/baskingspot/cli) project for additional cli functionality
+    - [ ] ease of use mainly
+    - [ ] potentially for help and errors, input and output, tests and patterns
+- [ ] capability to generate usage text just from the command definitions
+    - [ ] may need to make a more fomalised structure for commands
+- [ ] (?)(*) add functionality for generating `man` pages for certain cli commands
 
 ### `stdx.config`
 
@@ -25,60 +40,65 @@
 - [ ] (?) add some more standardisation to `config.zon` and hence some functions for facilitating that
     - [ ] have required fields with some room for custom fields
 
-### `stdx.debug`
+### `stdx.Io`
 
-- [ ] a build option for the checks
-
-    `debug.assert` stays on in every build mode, unlike `std.debug.assert`. Once
-    `stdx` has its configuration support, let the program choose:
-
-    ```bash
-    zig build -Dassert_checks=safe
-    ```
-
-    | Value              | `assert` and `internalAssert` are checked in            |
-    | ------------------ | ------------------------------------------------------- |
-    | `always` (default) | every build mode, as they are now                       |
-    | `safe`             | Debug and ReleaseSafe only (`std.debug.runtime_safety`) |
-
-    - A build option, not a runtime setting: the check can then compile to nothing.
-    - A check that is off is skipped. It does not become `unreachable`, so a false
-      condition is not illegal behaviour, unlike `std.debug.assert`.
-    - The condition is still evaluated when it has side effects.
-    - `guard` checks the caller's input, so it stays on with either value.
-    - `assertComptime`, `panic` and `fatal` are not affected.
-    - A project that depends on `stdx` passes the option on, as with `log_export`.
+- [ ] (?) add the capacity for a cross-platform `uring` implementation
+    - [ ] automatic detection of the platform and a compile time swap of functionality
+    - [ ] one seamless, easy to use API for cross-platform `uring` work
+    - [ ] as far as i can tell: Linux = `io_uring`, Mac = `kqueue`, Windows = `IOCP` (?)
+    - [ ] similar projects:
+        - [ ] [baskingspot/uring](https://github.com/baskingspot/uring) (for zig)
+        - [ ] [lalinsky/zio](https://github.com/lalinsky/zio) (unsure here)
+        - [ ] [mitchellh/libxev](https://github.com/mitchellh/libxev) (probs good, mitchellh is a well-known zig dev)
 
 ### `stdx.math`
 
-- [ ] (*) add in 3d capabilities
+- [ ] add some functions that make calculating weight sums, products etc easier
 
-### `stdx.Io`
+### `stdx.mem`
 
-- [ ] add some functionality for making async io easier
+- [ ] (?) comparison functions for network related inputs (ip addresses, ports, http methods etc)
 
 ### `stdx.Io.Terminal`
 
-- [ ] add `terminal.zig` that expands on terminal functionality and allows for the easier creation of TUI's in zig
 - [ ] easier terminal text:
-    - [ ] resizing
+    - [ ] (?) resizing
 - [ ] clipboard interaction (writing is done, reading is not)
 - [ ] (?)(*) kitty graphics protocol compatibility
-- [ ] (?) look at the zig library [libvaxis](https://github.com/rockorager/libvaxis) for comparison
-    - [ ] (?) possibly also [libghostty](https://github.com/ghostty-org/ghostty) given it is a terminal-related project written in zig
-- [ ] (?) possibly lock/grant permission from `config.zon`?
 
 ### `stdx.fmt`
 
-- [ ] add formatting support for network related inputs (ip addresses, ports, http methods)
+- [ ] add formatting / parsing support for network related inputs (ip addresses, ports, http methods etc)
 - [ ] (?) add conversions between numbers with different bases (detect base from how it's written?)
 - [ ] (?) add conversions from text to a specifc based number (as a number)
 
+### `stdx.time`
+
+- [ ] (?) is there any useful functionality we can utilise similarly:
+    - [ ] [baskingspot/time](https://github.com/baskingspot/time)
+
+### `stdx.testing`
+
+- [ ] (?) add mutation test result types to `stdx.testing`
+    - [ ] will likely utilise `stdx.math` statistical functionality
+    - [ ] ensures scoring and all results are structured properly and consistent
+
 ### custom `stdx` modules
 
-- [ ] (?)(*) `stdx.data`
-    - [ ] toml support
-    - [ ] xml support
+- [ ] (?)(*) `stdx.parsers`
+    - [ ] move `stdx.csv` into here
+    - [ ] make a more generic basic file parser
+    - [ ] add support for the following data types:
+        - [ ] csv
+        - [ ] toml
+        - [ ] xml
+        - [ ] markdown
+        - [ ] yaml
+        - [ ] ini
+        - [ ] mermaid
+        - [ ] sql
+
+---
 
 ## completed
 
@@ -227,24 +247,50 @@
     - done: 2026-12-31 02:24 +1100, commit `440eb201`
     - the sketch of the idea:
 
-      ```zig
-      // e.g.
+        ```zig
+        // e.g.
 
-      pub fn panic(comptime format: []const u8, args: anytype) noreturn {
-          std.debug.panic(format, args);
-      }
+        pub fn panic(comptime format: []const u8, args: anytype) noreturn {
+            std.debug.panic(format, args);
+        }
 
-      pub inline fn assert(ok: bool, comptime message: []const u8, args: anytype) void {
-          if (!ok) {
-              @branchHint(.cold);
-              panic(message, args);
-          }
-      }
-      ```
+        pub inline fn assert(ok: bool, comptime message: []const u8, args: anytype) void {
+            if (!ok) {
+                @branchHint(.cold);
+                panic(message, args);
+            }
+        }
+        ```
 - [x] some Io functions to reduce boilerplate when using readers/writers
     - from: `stdx.Io`
     - `stdx.Io.print`, the prompts and the file functions of `stdx.Io.Path`
     - done: 2027-01-01 15:45 +1100, commit `7026772a`
+- [x] (?) look at these libraries:
+    - from: `stdx.Io.Terminal`
+    - done: 2027-01-01
+- [x] enforce stronger types (in particular tagged unions?) to avoid unintentional behaviour
+    - from: project level
+    - done: 2027-01-01 18:06 +1100, commit `cd2a0bea`
+    - the result is a rule in `docs/style.md`
+- [x] more use of read-only functions
+    - from: project level, "enforce better memory management techniques"
+    - done: 2027-01-01 18:06 +1100, commit `cd2a0bea`
+    - the result is a rule in `docs/style.md`
+- [x] avoid pointers to pointers and function pointers where possible
+    - from: project level, "enforce better memory management techniques"
+    - done: 2027-01-01 18:06 +1100, commit `cd2a0bea`
+    - the result is a rule in `docs/style.md`
+
+
+---
+
+## parked
+
+### `stdx.math`
+
+- (*) add in 3d capabilities
+
+---
 
 ## rejected
 
@@ -323,3 +369,18 @@
 - (?) Promise/Future types
     - from: `stdx.Io`, "add some functionality for making async io easier"
     - `std.Io` has futures, groups and queues
+- add some functionality for making async io easier
+    - from: `stdx.Io`
+    - as above
+- (?)(*) `stdx.data` with toml & xml parsing support
+    - from: custom `stdx` modules
+    - rejected as `stdx.csv` was added for maximum impact
+- formalise and polish the `style.md` guide, look for shortcomings and room for improvement
+    - from: project level
+    - rejected in favour of splitting `style.md` into `documentation.md` and `style.md`
+- (?) a way of enumerating over all possible error types for a module
+    - from: project level
+    - no use for it yet
+- enforce a memory policy via compile time reflection
+    - from: project level, "enforce better memory management techniques"
+    - reflection sees types and signatures, not the code of a function
