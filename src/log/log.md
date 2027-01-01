@@ -1,7 +1,8 @@
 # stdx.log
 
-A backend for `std.log`. You log with `std.log` as usual, and this adds what its
-default output does not have.
+A `std.log` backend that adds what the default output does not have.
+
+You log with `std.log` as usual.
 
 ## When to use it
 
@@ -13,16 +14,27 @@ default output does not have.
 
 ## What is in it
 
-- `logFn`: the backend. Set it as `std_options.logFn`.
-- `setLevel` and `getLevel`: the level at run time.
-- `setStream` and `getStream`: stderr, the start value, stdout, or the file only.
-- `Settings`: the `log` section of `config.zon`. Its `apply` sends the records to
-  the file of `path` only, or to stdout without a `path`.
-- `exportTo` and `closeExport`: the copy in a file.
-- `export_format` and `Format`: the file format of this build.
-- `dropped`: the number of records that the file did not get.
-- `Throttle`: one line in each interval, with a count of the others.
+### Lines
+
+- `logFn`: the backend, which `std.log` then uses.
+- `setLevel`: selects the level while the program runs.
+- `getLevel`: the level that is in use.
+- `setStream`: selects stderr, stdout or the file only.
+- `getStream`: the stream that is in use.
 - `message_len_max`: the longest message.
+
+### The copy in a file
+
+- `exportTo`: adds each later record to a file also.
+- `closeExport`: closes that file.
+- `export_format`: the file format of this build.
+- `Format`: the formats that a build can have.
+- `dropped`: the number of records that the file did not get.
+
+### Settings and repeats
+
+- `Settings`: the log section of the config file.
+- `Throttle`: one line in each interval, with a count of the others.
 
 ## Example
 
@@ -53,6 +65,16 @@ default is `none`. A project that depends on `stdx` passes the option on:
 ```zig
 const stdx = b.dependency("stdx", .{ .target = target, .optimize = optimize, .log_export = log_export });
 ```
+
+## Defaults
+
+- `level`: `std.log.default_level`. Change it with `setLevel`.
+- `stream`: `.stderr`. Change it with `setStream`.
+- `export_format`: `none`, so there is no file. Build with `-Dlog_export`.
+- `message_len_max`: 4,096 bytes. You cannot change it.
+- `Settings.level`: `.info`. Set it in `config.zon`.
+- `Settings.path`: `null`, which sends the records to stdout. Set it in `config.zon`.
+- `Throttle.default`: one line each 1 second. Make another with `Throttle.init`.
 
 ## Design
 

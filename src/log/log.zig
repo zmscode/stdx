@@ -46,10 +46,15 @@ pub const export_format: Format =
 /// The errors of `exportTo`: those of opening the file, and one of its own.
 ///
 /// ```zig
-/// // A second export has no effect on the first one.
-/// const result: stdx.log.ExportError!void = stdx.log.exportTo(io, .cwd(), "first.log");
-/// try result;
+/// try stdx.log.exportTo(io, .cwd(), "first.log");
 /// defer stdx.log.closeExport();
+/// // In a build with a file format, a second export is an error.
+/// const second = stdx.log.exportTo(io, .cwd(), "second.log");
+/// if (stdx.log.export_format == .none) {
+///     try second;
+/// } else {
+///     try std.testing.expectError(error.AlreadyExporting, second);
+/// }
 /// ```
 pub const ExportError = error{
     /// There is an export already.
@@ -242,9 +247,12 @@ fn enabled(
 /// stdx.log.logFn(.warn, .net, "slow peer={s}", .{"a"});
 /// ```
 ///
-/// It takes the lock on stderr while it writes. It escapes control bytes, so a
-/// message is always one line. It reports no error. A failed write to the export
-/// adds 1 to `dropped`.
+/// `args` is a tuple with one value for each placeholder of `format`. A message
+/// longer than `message_len_max` is cut and ends in `...`.
+///
+/// It takes the lock on stderr while it writes, and blocks until the write ends.
+/// It escapes control bytes other than a tab, so a message is always one line. It
+/// reports no error. A failed write to the export adds 1 to `dropped`.
 pub fn logFn(
     /// The level of the record.
     comptime level: std.log.Level,
@@ -608,6 +616,11 @@ fn ExportFile(
 }
 
 /// Private parts that `log_test.zig` tests. Do not use them in a program.
+///
+/// ```zig
+/// // In the test of this module only: a record of level `.err` is always written.
+/// std.debug.assert(stdx.log.internals.passes(.err));
+/// ```
 pub const internals = struct {
     /// One record.
     pub const LogEntry = Entry;
