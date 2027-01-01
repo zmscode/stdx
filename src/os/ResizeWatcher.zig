@@ -14,6 +14,7 @@ const std = @import("std");
 const Io = std.Io;
 const terminal = @import("../Io/Terminal/terminal.zig");
 
+/// This file as a type.
 const ResizeWatcher = @This();
 
 /// The errors of `install`.
@@ -24,14 +25,18 @@ pub const InstallError = Io.Cancelable || error{
 
 /// The file of the terminal.
 file: Io.File,
-/// The last size that Windows gave. Other systems send a signal.
+/// The size at the last look, or `null` when the file gave none. Only a system
+/// with no `SIGWINCH` signal, such as Windows, updates it.
 size: ?terminal.Size,
 
+/// Tells if a watcher is installed.
 var is_installed = false;
 /// The signal handler sets it.
 var is_changed: std.atomic.Value(bool) = .init(false);
 
+/// Tells if the system sends `SIGWINCH`.
 const has_signal = builtin.os.tag != .windows and builtin.os.tag != .wasi;
+/// What `SIGWINCH` did before `install`.
 var previous: if (has_signal) std.posix.Sigaction else void = undefined;
 
 /// Starts to watch the window, for the whole process. Call it from one thread. On
@@ -109,7 +114,11 @@ pub fn changed(
     return !std.meta.eql(size, watcher.size);
 }
 
-fn onSignal(signal: std.posix.SIG) callconv(.c) void {
+/// Records that the window changed. It runs in a signal handler.
+fn onSignal(
+    /// The signal, which is `SIGWINCH`.
+    signal: std.posix.SIG,
+) callconv(.c) void {
     _ = signal;
     is_changed.store(true, .monotonic);
 }

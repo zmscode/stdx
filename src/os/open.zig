@@ -6,7 +6,7 @@ const Io = std.Io;
 
 /// The errors of `openWithDefaultApp`.
 pub const OpenError = std.process.SpawnError || std.process.Child.WaitError || error{
-    /// The target is empty, starts with `-`, or has a control byte.
+    /// The target is empty, starts with `-`, or has an ASCII control byte.
     InvalidTarget,
     /// The system could not open the target.
     OpenFailed,
@@ -24,10 +24,12 @@ pub const OpenError = std.process.SpawnError || std.process.Child.WaitError || e
 /// ```
 ///
 /// Errors:
-/// - `error.InvalidTarget`: `target` could be read as an option, or is empty.
-/// - `error.OpenFailed`: the helper reported a failure.
+/// - `error.InvalidTarget`: `target` is empty, starts with `-`, or has an ASCII
+///   control byte.
+/// - `error.OpenFailed`: the helper did not exit with code 0.
 /// - The errors of `std.process.spawn`, such as `error.FileNotFound` when
 ///   `xdg-open` is not installed.
+/// - The errors of `std.process.Child.wait`, such as `error.Canceled`.
 pub fn openWithDefaultApp(
     /// Starts the helper.
     io: Io,

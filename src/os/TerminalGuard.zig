@@ -15,6 +15,7 @@ const Io = std.Io;
 const RawMode = @import("../Io/Terminal/input/RawMode.zig");
 const windows_console = @import("windows_console.zig");
 
+/// This file as a type. Its value proves that `install` was called.
 const TerminalGuard = @This();
 
 /// The escape codes that undo each change that `stdx.Io.Terminal` can make: a
@@ -25,6 +26,13 @@ const TerminalGuard = @This();
 pub const reset_all = "\x1b[?2026l\x1b]8;;\x1b\\\x1b[23;2t\x1b[0m\x1b[<u\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b]22;default\x1b\\\x1b[?2004l\x1b[?1004l\x1b[?2031l\x1b[?2048l\x1b[?2027l\x1b[?25h\x1b[?1049l";
 
 /// What to put back.
+///
+/// ```zig
+/// // Leave raw mode and reset the screen when a signal ends the program.
+/// const options: stdx.os.TerminalGuard.Options = .{ .raw = raw, .output = .stdout() };
+/// const guard = try stdx.os.TerminalGuard.install(options);
+/// defer guard.uninstall();
+/// ```
 pub const Options = struct {
     /// The result of `RawMode.enable`, or `null` when there is no raw mode.
     raw: ?RawMode = null,
@@ -46,6 +54,7 @@ pub const InstallError = error{
 /// A handler has no parameters of its own, so it reads this.
 var active: ?Options = null;
 
+/// Tells if the system has POSIX signals.
 const is_posix = builtin.os.tag != .windows and builtin.os.tag != .wasi;
 
 /// The signals that end a program, and that a person or the system sends.
@@ -53,6 +62,7 @@ const signals = if (is_posix) [_]std.posix.SIG{ .INT, .TERM, .HUP, .QUIT } else 
 
 /// The signals of a crash. A panic ends with `ABRT`.
 const fault_signals = if (is_posix) [_]std.posix.SIG{ .SEGV, .BUS, .ILL, .FPE } else [_]void{};
+/// Each signal that the guard handles.
 const all_signals = if (is_posix) signals ++ fault_signals ++ [_]std.posix.SIG{.ABRT} else [_]void{};
 
 /// What each signal did before.
@@ -67,7 +77,13 @@ var previous: if (is_posix) [all_signals.len]std.posix.Sigaction else void = und
 /// ```
 pub const panic = std.debug.FullPanic(onPanic);
 
-fn onPanic(message: []const u8, first_trace_address: ?usize) noreturn {
+/// Puts the terminal back, then gives the panic to `std.debug.defaultPanic`.
+fn onPanic(
+    /// The text of the panic.
+    message: []const u8,
+    /// The first address of the stack trace, or `null` for the caller.
+    first_trace_address: ?usize,
+) noreturn {
     @branchHint(.cold);
     restore();
     std.debug.defaultPanic(message, first_trace_address orelse @returnAddress());
@@ -75,6 +91,10 @@ fn onPanic(message: []const u8, first_trace_address: ?usize) noreturn {
 
 /// Puts the terminal back now, if there is a guard. It does this only one time, and
 /// it is safe in a signal handler. Call it from a panic handler of your own.
+///
+/// The guard stays installed. Call `uninstall` before you call `install` again.
+/// Without it, `SIGTERM` or a different guarded signal then does not end the
+/// program, because the handler runs again and again.
 ///
 /// ```zig
 /// stdx.os.TerminalGuard.restore();
@@ -97,10 +117,14 @@ pub fn restore() void {
 
 /// Starts the guard for the whole process. Call it from one thread.
 ///
-/// After the terminal is back, the signal has its usual effect, so the program
-/// still ends. A signal that the program ignores stays ignored. A crash, such as a
+/// After the terminal is back, `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT` and
+/// `SIGABRT` have their usual effect, so the program still ends. A signal that the program ignores stays ignored. A crash, such as a
 /// segmentation fault, also puts the terminal back, before its stack trace. A panic
-/// needs `panic` in the root file also.
+/// needs `panic` in the root file to keep its message.
+///
+/// A different program can send `SIGSEGV`, `SIGBUS`, `SIGILL` or `SIGFPE`. The
+/// guard then puts the terminal back, but that one signal does not end the
+/// program.
 ///
 /// ```zig
 /// const guard = try stdx.os.TerminalGuard.install(.{ .output = .stdout() });
@@ -152,6 +176,8 @@ pub fn uninstall(
     active = null;
 }
 
+/// Saves what each signal did before, and installs the handlers. It does not
+/// change a signal that the program ignores.
 fn installSignals() void {
     for (all_signals, &previous) |signal, *old| {
         const is_fault = std.mem.findScalar(std.posix.SIG, &fault_signals, signal) != null;
@@ -165,14 +191,21 @@ fn installSignals() void {
     }
 }
 
-fn putBack(signal: std.posix.SIG) void {
+/// Gives one signal its earlier action again.
+fn putBack(
+    /// A signal of `all_signals`.
+    signal: std.posix.SIG,
+) void {
     for (all_signals, &previous) |other, *action| {
         if (other == signal) std.posix.sigaction(signal, action, null);
     }
 }
 
 /// Runs in a signal handler, so it calls only functions that are safe there.
-fn onSignal(signal: std.posix.SIG) callconv(.c) void {
+fn onSignal(
+    /// The signal that came.
+    signal: std.posix.SIG,
+) callconv(.c) void {
     restore();
     putBack(signal);
     // The signal waits until this handler returns, and then has its old effect.
@@ -181,13 +214,22 @@ fn onSignal(signal: std.posix.SIG) callconv(.c) void {
 
 /// A fault happens again when its handler returns. The old handler then gets it,
 /// with the address and the stack of the fault.
-fn onFault(signal: std.posix.SIG) callconv(.c) void {
+fn onFault(
+    /// The signal of the fault.
+    signal: std.posix.SIG,
+) callconv(.c) void {
     restore();
     putBack(signal);
 }
 
-/// Windows runs this on a thread of its own.
-fn onConsoleEvent(event: u32) callconv(.winapi) c_int {
+/// Puts the terminal back at a console event, such as Ctrl-C. Windows runs this
+/// on a thread of its own.
+///
+/// Returns 0, which means that it did not handle the event.
+fn onConsoleEvent(
+    /// The kind of console event. Each kind has the same effect.
+    event: u32,
+) callconv(.winapi) c_int {
     _ = event;
     restore();
 

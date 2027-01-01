@@ -6,6 +6,13 @@ const Allocator = std.mem.Allocator;
 const Environ = std.process.Environ;
 
 /// What a folder holds.
+///
+/// ```zig
+/// // The folder for files that the program can make again.
+/// const folder: stdx.os.Folder = .cache;
+/// const path = try stdx.os.folderPath(gpa, init.environ_map, folder, "notes");
+/// defer gpa.free(path);
+/// ```
 pub const Folder = enum {
     /// Settings that the user can edit.
     config,
@@ -17,9 +24,9 @@ pub const Folder = enum {
 
 /// The errors of `folderPath`.
 pub const FolderPathError = Allocator.Error || error{
-    /// The environment does not say where the home folder is.
+    /// A variable that gives the folder is not set or is empty.
     NoHomeFolder,
-    /// The name is empty, is `.` or `..`, or has a slash or a zero byte.
+    /// The name is empty, is `.` or `..`, or has `/`, `\` or a zero byte.
     InvalidName,
 };
 
@@ -33,7 +40,9 @@ pub const FolderPathError = Allocator.Error || error{
 /// Returns the path, which the caller frees with `gpa`.
 ///
 /// Errors:
-/// - `error.NoHomeFolder`: `HOME`, or `APPDATA` on Windows, is not set.
+/// - `error.NoHomeFolder`: a variable that the system's rules need is not set or
+///   is empty. This is `HOME`. On Windows it is `APPDATA` for `.config`, and
+///   `LOCALAPPDATA` for the other folders. A usable XDG variable replaces `HOME`.
 /// - `error.InvalidName`: `app_name` is not one name of a folder.
 /// - `error.OutOfMemory`: the allocator had no memory.
 pub fn folderPath(
@@ -52,8 +61,9 @@ pub fn folderPath(
 /// As `folderPath`, for a system that you give. Use it in tests.
 ///
 /// Linux and other systems follow the XDG rules: `XDG_CONFIG_HOME`,
-/// `XDG_CACHE_HOME` and `XDG_DATA_HOME` win when they are full paths. macOS uses
-/// `Library`. Windows uses `APPDATA` for settings, and `LOCALAPPDATA` for the rest.
+/// `XDG_CACHE_HOME` and `XDG_DATA_HOME` win when they start with `/`. macOS uses
+/// `Library`, where `.config` and `.data` give the same folder. Windows uses
+/// `APPDATA` for settings, and `LOCALAPPDATA` for the rest.
 ///
 /// ```zig
 /// const path = try stdx.os.folderPathFor(gpa, .linux, &environ, .config, "notes");
@@ -84,20 +94,47 @@ pub fn folderPathFor(
     };
 }
 
-fn isName(name: []const u8) bool {
+/// Tells if `name` can be the name of one folder.
+///
+/// Returns `false` for an empty name, `.`, `..`, or a name with `/`, `\` or a zero byte.
+fn isName(
+    /// The name to check.
+    name: []const u8,
+) bool {
     if (name.len == 0 or std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) return false;
 
     return std.mem.findAny(u8, name, "/\\\x00") == null;
 }
 
 /// The value of a variable, or `null` when it is not set or is empty.
-fn variable(environ: *const Environ.Map, name: []const u8) ?[]const u8 {
+///
+/// The value belongs to the environment map.
+fn variable(
+    /// The environment to read.
+    environ: *const Environ.Map,
+    /// The name of the variable.
+    name: []const u8,
+) ?[]const u8 {
     const value = environ.get(name) orelse return null;
 
     return if (value.len == 0) null else value;
 }
 
-fn windowsPath(gpa: Allocator, environ: *const Environ.Map, folder: Folder, app: []const u8) FolderPathError![]u8 {
+/// The folder by the Windows rules. `.cache` adds `\Cache` to the path.
+///
+/// Returns the path, which the caller frees with `gpa`. It returns
+/// `error.NoHomeFolder` when `APPDATA` or `LOCALAPPDATA` give no folder, and
+/// `error.OutOfMemory` when the allocator has no memory. It does not check `app`.
+fn windowsPath(
+    /// Owns the result.
+    gpa: Allocator,
+    /// The environment to read.
+    environ: *const Environ.Map,
+    /// What the folder holds.
+    folder: Folder,
+    /// The name of the program, which `isName` accepted.
+    app: []const u8,
+) FolderPathError![]u8 {
     const name = if (folder == .config) "APPDATA" else "LOCALAPPDATA";
     const root = variable(environ, name) orelse return error.NoHomeFolder;
     const end = if (folder == .cache) "\\Cache" else "";
@@ -105,14 +142,42 @@ fn windowsPath(gpa: Allocator, environ: *const Environ.Map, folder: Folder, app:
     return std.fmt.allocPrint(gpa, "{s}\\{s}{s}", .{ root, app, end });
 }
 
-fn macosPath(gpa: Allocator, environ: *const Environ.Map, folder: Folder, app: []const u8) FolderPathError![]u8 {
+/// The folder by the macOS rules, in `$HOME/Library`.
+///
+/// Returns the path, which the caller frees with `gpa`. It returns
+/// `error.NoHomeFolder` when `HOME` give no folder, and
+/// `error.OutOfMemory` when the allocator has no memory. It does not check `app`.
+fn macosPath(
+    /// Owns the result.
+    gpa: Allocator,
+    /// The environment to read.
+    environ: *const Environ.Map,
+    /// What the folder holds.
+    folder: Folder,
+    /// The name of the program, which `isName` accepted.
+    app: []const u8,
+) FolderPathError![]u8 {
     const home = variable(environ, "HOME") orelse return error.NoHomeFolder;
     const part = if (folder == .cache) "Caches" else "Application Support";
 
     return std.fmt.allocPrint(gpa, "{s}/Library/{s}/{s}", .{ home, part, app });
 }
 
-fn xdgPath(gpa: Allocator, environ: *const Environ.Map, folder: Folder, app: []const u8) FolderPathError![]u8 {
+/// The folder by the XDG rules.
+///
+/// Returns the path, which the caller frees with `gpa`. It returns
+/// `error.NoHomeFolder` when the XDG variable and `HOME` give no folder, and
+/// `error.OutOfMemory` when the allocator has no memory. It does not check `app`.
+fn xdgPath(
+    /// Owns the result.
+    gpa: Allocator,
+    /// The environment to read.
+    environ: *const Environ.Map,
+    /// What the folder holds.
+    folder: Folder,
+    /// The name of the program, which `isName` accepted.
+    app: []const u8,
+) FolderPathError![]u8 {
     const name, const fallback = switch (folder) {
         .config => .{ "XDG_CONFIG_HOME", ".config" },
         .cache => .{ "XDG_CACHE_HOME", ".cache" },

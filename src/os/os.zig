@@ -1,5 +1,5 @@
-//! Things that depend on the operating system and that `std.os` does not have. See
-//! os.md.
+//! Things that depend on the operating system, and that `std.os` does not have.
+//! Refer to os.md.
 //!
 //! ```zig
 //! // The folder for the settings of a program named "notes".

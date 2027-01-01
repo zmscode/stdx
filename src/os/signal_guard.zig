@@ -39,6 +39,13 @@ var user_count: usize = 0;
 var previous: [signals.len]posix.Sigaction = undefined;
 
 /// The place of one program in the guard.
+///
+/// ```zig
+/// const slot = try Slot.acquire(io);
+/// defer slot.release(io);
+/// // Start the program in a new process group, then record it.
+/// slot.started(pid);
+/// ```
 pub const Slot = struct {
     /// The index in the list of groups.
     index: usize,
@@ -53,7 +60,7 @@ pub const Slot = struct {
     /// Returns the place. Call `release` on it.
     ///
     /// Errors:
-    /// - `error.SystemResources`: too many programs with a limit run now.
+    /// - `error.SystemResources`: all 256 places are in use.
     pub fn acquire(
         /// The system interface.
         io: Io,
@@ -108,6 +115,9 @@ pub const Slot = struct {
     }
 };
 
+/// Tells if a program has a place but no process group yet.
+///
+/// Returns `true` when there is one or more.
 fn isStarting() bool {
     for (&slots) |*slot| {
         if (slot.load(.seq_cst) == slot_starting) return true;
@@ -125,6 +135,8 @@ fn raiseDeferred() void {
     if (number != 0) posix.raise(@fromBackingInt(@intCast(number))) catch {};
 }
 
+/// Saves what each signal did before, and installs the handler. It does not
+/// change a signal that the program ignores. The caller holds `mutex`.
 fn install() void {
     const action: posix.Sigaction = .{
         .handler = .{ .sigaction = onSignal },
@@ -138,6 +150,8 @@ fn install() void {
     }
 }
 
+/// Gives each signal its earlier action, unless different code replaced the
+/// handler. The caller holds `mutex`.
 fn uninstall() void {
     for (signals, &previous) |signal, *old| {
         var current: posix.Sigaction = undefined;
@@ -148,7 +162,14 @@ fn uninstall() void {
 }
 
 /// Runs in a signal handler, so it calls only functions that are safe there.
-fn onSignal(signal: posix.SIG, info: *const posix.siginfo_t, context: ?*anyopaque) callconv(.c) void {
+fn onSignal(
+    /// The signal that came.
+    signal: posix.SIG,
+    /// The facts about the signal, for an earlier handler.
+    info: *const posix.siginfo_t,
+    /// The state of the processor, for an earlier handler.
+    context: ?*anyopaque,
+) callconv(.c) void {
     deferred_signal.store(@intCast(@backingInt(signal)), .seq_cst);
     for (&slots) |*slot| {
         const group = slot.load(.seq_cst);
@@ -166,9 +187,13 @@ fn onSignal(signal: posix.SIG, info: *const posix.siginfo_t, context: ?*anyopaqu
 
 /// Gives the signal the effect that it had before the guard.
 fn forward(
+    /// The signal that came.
     signal: posix.SIG,
+    /// What the signal did before. It is not "ignore".
     old: *const posix.Sigaction,
+    /// Goes to an earlier handler that takes it.
     info: *const posix.siginfo_t,
+    /// Goes to an earlier handler that takes it.
     context: ?*anyopaque,
 ) void {
     if (old.handler.handler == posix.SIG.DFL) {

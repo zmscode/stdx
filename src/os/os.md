@@ -14,21 +14,26 @@ Things that depend on the operating system, and that `std.os` does not have.
 
 ### Terminal
 
-- [`TerminalGuard`](TerminalGuard.zig): puts the terminal back on a signal, a
-  crash or a panic.
+- [`TerminalGuard`](TerminalGuard.zig): puts the terminal back on a signal or a
+  crash, and on a panic with its handler.
 - [`ResizeWatcher`](ResizeWatcher.zig): tells when the window size changed.
 
 ### Programs
 
-- [`runStreaming`](process.zig): as `run`, and gives the output as it comes, for
-  a screen that shows a build while it works.
-- [`run`](process.zig): runs a program, with input, captured output, a time limit
-  and a memory limit. It reports the time, the processor time and the peak memory.
+- [`run`](process.zig): runs a program, with input, captured output and limits,
+  and reports its time and memory.
+- [`runStreaming`](process.zig): gives the output as it comes, for a screen that
+  shows a build while it works.
+- [`RunOptions`](process.zig): the input, the output and the limits.
+- [`RunResult`](process.zig): the captured text, the times and the peak memory.
+- [`Status`](process.zig): how the program ended.
+- [`Output`](process.zig): where one stream of the program goes.
 
 ### Files
 
-- [`folderPath` and `folderPathFor`](folders.zig): the folders of a program.
-- [`openWithDefaultApp`](open.zig): as a double click.
+- [`folderPath`](folders.zig): a folder of your program on this system.
+- [`folderPathFor`](folders.zig): the same for a system that you give, for tests.
+- [`openWithDefaultApp`](open.zig): opens a file or a URL, as a double click does.
 
 ## Example
 
@@ -54,10 +59,25 @@ while (try input.next(io)) |event| switch (event) {
 };
 ```
 
+## Defaults
+
+- `RunOptions.stdout` and `RunOptions.stderr`: `.capture`. Set an `Output`.
+- `RunOptions.capture_size_max`: 16 MiB for each captured stream.
+- `RunOptions.timeout`: `null`, no time limit. Set an `Io.Duration`.
+- `RunOptions.memory_size_max`: `null`, no memory limit. Set a number of bytes.
+- `RunOptions.stop_children`: `false`. A limit gives the same effect.
+- `RunOptions.input`: `null`, no input.
+- `RunOptions.cwd` and `RunOptions.environ_map`: `null`, as this program.
+- The time between two looks at a program with a limit: 5 ms. You cannot change it.
+- The most programs with their own process group at one time: 256. You cannot change it.
+- `TerminalGuard.Options.raw`: `null`, no raw mode to leave.
+- `TerminalGuard.Options.reset`: `TerminalGuard.reset_all`, which undoes each
+  change that `stdx.Io.Terminal` can make.
+
 ## Design
 
-`run` returns a result for each program that started. A failure of the program is
-in `status`, and an error means that `run` could not do its work.
+A program that fails is not an error: its failure is in `status`. An error means
+that `run` could not do its work, for example when a stream is too long.
 
 A signal handler belongs to the whole process. Thus `install` and `uninstall` of
 the guard and the watcher are explicit, and there is one of each kind.
@@ -83,6 +103,12 @@ are safe in a signal handler.
   `pub const panic = stdx.os.TerminalGuard.panic;`. Without it, only the message
   is lost, because the abort still puts the terminal back.
 - A stack overflow can leave the terminal as it is.
+- `run` waits until each captured or discarded pipe closes. A program in the
+  background that keeps a pipe open delays it. With a time limit, the result is
+  then `.timed_out`.
+- A `SIGSEGV`, `SIGBUS`, `SIGILL` or `SIGFPE` that a different program sends does
+  not end a program with a guard. A second one gets the earlier action.
+- After `TerminalGuard.restore`, call `uninstall` before you call `install` again.
 - `run` works on macOS and Linux only. Its memory limit does not count the
   children of the program.
 - The Windows code compiles, but did not run on Windows.

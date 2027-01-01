@@ -12,8 +12,10 @@ const utf8_code_page: u32 = 65001;
 /// The most time between two checks for a cancel request, in milliseconds.
 const slice_ms_max: u32 = 100;
 
+/// A function that Windows calls at a console event.
 const Handler = *const fn (event: u32) callconv(.winapi) c_int;
 
+/// `KEY_EVENT_RECORD`. `unit` is a UTF-16 code unit.
 const KeyEvent = extern struct {
     is_down: c_int,
     repeat_count: u16,
@@ -29,46 +31,130 @@ const Record = extern struct {
     key: KeyEvent,
 };
 
+/// The `kind` of a record that holds a key.
 const key_kind: u16 = 1;
 
-extern "kernel32" fn SetConsoleCtrlHandler(handler: ?Handler, add: c_int) callconv(.winapi) c_int;
-extern "kernel32" fn SetConsoleMode(console: HANDLE, mode: u32) callconv(.winapi) c_int;
-extern "kernel32" fn SetConsoleOutputCP(code_page: u32) callconv(.winapi) c_int;
+/// Adds or removes a handler of console events. Returns 0 on failure.
+extern "kernel32" fn SetConsoleCtrlHandler(
+    /// The handler.
+    handler: ?Handler,
+    /// 1 adds it, and 0 removes it.
+    add: c_int,
+) callconv(.winapi) c_int;
+/// Sets the mode of a console. Returns 0 on failure.
+extern "kernel32" fn SetConsoleMode(
+    /// The console.
+    console: HANDLE,
+    /// The mode flags.
+    mode: u32,
+) callconv(.winapi) c_int;
+/// Sets the code page of the console output. Returns 0 on failure.
+extern "kernel32" fn SetConsoleOutputCP(
+    /// The number of the code page.
+    code_page: u32,
+) callconv(.winapi) c_int;
+/// Returns the code page of the console output, or 0 on failure.
 extern "kernel32" fn GetConsoleOutputCP() callconv(.winapi) u32;
+/// Writes bytes to a file or a console. Returns 0 on failure.
 extern "kernel32" fn WriteFile(
+    /// The file.
     file: HANDLE,
+    /// The bytes.
     buffer: [*]const u8,
+    /// The number of bytes.
     len: u32,
+    /// Gets the number of bytes that it wrote.
     written: ?*u32,
+    /// `null` for a write that blocks.
     overlapped: ?*anyopaque,
 ) callconv(.winapi) c_int;
-extern "kernel32" fn WaitForSingleObject(handle: HANDLE, timeout_ms: u32) callconv(.winapi) u32;
-extern "kernel32" fn GetNumberOfConsoleInputEvents(console: HANDLE, count: *u32) callconv(.winapi) c_int;
-extern "kernel32" fn ReadConsoleInputW(
+/// Waits until the handle is signalled, or the time ends.
+extern "kernel32" fn WaitForSingleObject(
+    /// The console.
+    handle: HANDLE,
+    /// The time limit in milliseconds.
+    timeout_ms: u32,
+) callconv(.winapi) u32;
+/// Counts the records that wait. Returns 0 on failure, such as for a pipe.
+extern "kernel32" fn GetNumberOfConsoleInputEvents(
+    /// The console input.
     console: HANDLE,
+    /// Gets the number of records.
+    count: *u32,
+) callconv(.winapi) c_int;
+/// Takes records from the console input. Returns 0 on failure.
+extern "kernel32" fn ReadConsoleInputW(
+    /// The console input.
+    console: HANDLE,
+    /// Gets the records.
     records: [*]Record,
+    /// The room in `records`.
     len: u32,
+    /// Gets the number of records.
     count: *u32,
 ) callconv(.winapi) c_int;
 
-pub fn setControlHandler(handler: Handler, change: enum { add, remove }) error{Unsupported}!void {
+/// Adds or removes a handler of console events.
+///
+/// ```zig
+/// try setControlHandler(&onConsoleEvent, .add);
+/// defer setControlHandler(&onConsoleEvent, .remove) catch {};
+/// ```
+///
+/// Errors:
+/// - `error.Unsupported`: Windows refused the change.
+pub fn setControlHandler(
+    /// The function that Windows calls.
+    handler: Handler,
+    /// What to do with it.
+    change: enum { add, remove },
+) error{Unsupported}!void {
     if (SetConsoleCtrlHandler(handler, @intFromBool(change == .add)) == 0) return error.Unsupported;
 }
 
-/// For a control handler, which has no `Io`.
-pub fn write(file: HANDLE, bytes: []const u8) void {
+/// Writes bytes with one call, for a control handler, which has no `Io`. It
+/// ignores a failure and a short write.
+///
+/// ```zig
+/// write(output, "\x1b[0m");
+/// ```
+pub fn write(
+    /// The file or the console.
+    file: HANDLE,
+    /// The bytes. Their length must fit in a `u32`.
+    bytes: []const u8,
+) void {
     var written: u32 = 0;
     // The process ends, so a failure has no one to tell.
     _ = WriteFile(file, bytes.ptr, @intCast(bytes.len), &written, null);
 }
 
-/// For a control handler, which has no `Io`.
-pub fn restore(input: HANDLE, mode: u32, output_code_page: u32) void {
+/// Puts back the input mode and the output code page, for a control handler, which
+/// has no `Io`. It ignores a failure.
+///
+/// ```zig
+/// restore(input, saved_mode, saved_code_page);
+/// ```
+pub fn restore(
+    /// The console input.
+    input: HANDLE,
+    /// The mode from before.
+    mode: u32,
+    /// The code page from before.
+    output_code_page: u32,
+) void {
     _ = SetConsoleMode(input, mode);
     _ = SetConsoleOutputCP(output_code_page);
 }
 
 /// Makes the console read output as UTF-8, and gives the code page from before.
+///
+/// ```zig
+/// const before = useUtf8Output();
+/// defer setOutputCodePage(before);
+/// ```
+///
+/// Returns the code page, or 0 when Windows gave none.
 pub fn useUtf8Output() u32 {
     const before = GetConsoleOutputCP();
     _ = SetConsoleOutputCP(utf8_code_page);
@@ -76,18 +162,49 @@ pub fn useUtf8Output() u32 {
     return before;
 }
 
-pub fn setOutputCodePage(code_page: u32) void {
+/// Sets the code page of the console output. It ignores a failure.
+///
+/// ```zig
+/// setOutputCodePage(before);
+/// ```
+pub fn setOutputCodePage(
+    /// The number of the code page.
+    code_page: u32,
+) void {
     _ = SetConsoleOutputCP(code_page);
 }
 
 /// Changes UTF-16 code units, one at a time, to UTF-8.
+///
+/// ```zig
+/// // The two halves of one character come in two records.
+/// var decoder: Utf16Decoder = .{};
+/// var out: [8]u8 = undefined;
+/// _ = decoder.add(0xd83d, &out); // 0: it waits for the second half
+/// const len = decoder.add(0xde00, &out); // 4: U+1F600 in `out`
+/// ```
 pub const Utf16Decoder = struct {
     /// The first unit of a pair, until the second one comes.
     high: u16 = 0,
 
-    /// Returns the number of bytes in `out`, which is 0 for the first half of a
-    /// pair. A half without its other half gives U+FFFD, the replacement sign.
-    pub fn add(decoder: *Utf16Decoder, unit: u16, out: *[8]u8) usize {
+    /// Adds one code unit.
+    ///
+    /// ```zig
+    /// const len = decoder.add(unit, &out);
+    /// try writer.writeAll(out[0..len]);
+    /// ```
+    ///
+    /// Returns the number of bytes in `out`. It is 0 for the first half of a pair. A
+    /// half without its other half gives U+FFFD, the replacement character. A first
+    /// half that follows a first half gives the 3 bytes of U+FFFD, and then waits.
+    pub fn add(
+        /// The decoder.
+        decoder: *Utf16Decoder,
+        /// The UTF-16 code unit.
+        unit: u16,
+        /// Gets the UTF-8 bytes.
+        out: *[8]u8,
+    ) usize {
         var len: usize = 0;
         if (decoder.high != 0) {
             const high = decoder.high;
@@ -107,13 +224,28 @@ pub const Utf16Decoder = struct {
         return len + encode(point, out[len..][0..4]);
     }
 
-    fn encode(point: u21, out: *[4]u8) usize {
+    /// Writes one code point as UTF-8.
+    ///
+    /// Returns the number of bytes.
+    fn encode(
+        /// The code point, which is not a surrogate.
+        point: u21,
+        /// Gets the bytes.
+        out: *[4]u8,
+    ) usize {
         // Each caller gives a code point that is not half of a pair.
         return std.unicode.utf8Encode(point, out) catch unreachable;
     }
 };
 
 /// What `read` got.
+///
+/// ```zig
+/// switch (try read(io, console, &buffer, null, &decoder)) {
+///     .count => |count| try handle(buffer[0..count]),
+///     .timeout, .not_console => {},
+/// }
+/// ```
 pub const Read = union(enum) {
     /// The number of bytes in the buffer.
     count: usize,
@@ -125,11 +257,31 @@ pub const Read = union(enum) {
 
 /// Reads keys as UTF-8, with a time limit. `ReadFile` cannot do this: it has no
 /// time limit, and it uses the code page of the console.
+///
+/// ```zig
+/// var buffer: [64]u8 = undefined;
+/// var decoder: Utf16Decoder = .{};
+/// const got = try read(io, console, &buffer, .fromMilliseconds(100), &decoder);
+/// ```
+///
+/// It blocks until a key comes or the time ends. It drops records that are not
+/// typed keys, and it does not use the repeat count of a record.
+///
+/// Returns `.count`, `.timeout` or `.not_console`.
+///
+/// Errors:
+/// - `error.Canceled`: the task was cancelled. It looks each 100 ms.
 pub fn read(
+    /// Reads the clock and the cancel state.
     io: Io,
+    /// The console input.
     console: HANDLE,
+    /// Gets the UTF-8 bytes. It must have room for 8 bytes or more, or no key
+    /// ever fits.
     buffer: []u8,
+    /// The longest wait. `null` waits with no limit.
     timeout: ?Io.Duration,
+    /// Keeps the first half of a pair between calls.
     decoder: *Utf16Decoder,
 ) Io.Cancelable!Read {
     var waiting: u32 = 0;
@@ -154,7 +306,16 @@ pub fn read(
 }
 
 /// Takes the records that are there. A record that is not a typed key is dropped.
-fn drain(console: HANDLE, buffer: []u8, decoder: *Utf16Decoder) usize {
+///
+/// Returns the number of bytes in `buffer`.
+fn drain(
+    /// The console input.
+    console: HANDLE,
+    /// Gets the UTF-8 bytes.
+    buffer: []u8,
+    /// Keeps the first half of a pair.
+    decoder: *Utf16Decoder,
+) usize {
     var len: usize = 0;
     // One turn for each byte of room, so the loop has an end.
     for (0..buffer.len) |_| {
@@ -176,7 +337,14 @@ fn drain(console: HANDLE, buffer: []u8, decoder: *Utf16Decoder) usize {
     return len;
 }
 
-fn isTyped(key: KeyEvent) bool {
+/// Tells if a key record gives a character.
+///
+/// Returns `true` for a key that goes down with a character, for Ctrl with Space,
+/// and for Alt that comes up with a character.
+fn isTyped(
+    /// The record.
+    key: KeyEvent,
+) bool {
     const alt_key = 0x12;
     // Alt with the number pad gives its character when Alt comes up.
     if (key.is_down == 0) return key.virtual_key == alt_key and key.unit != 0;
