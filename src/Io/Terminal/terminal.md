@@ -155,6 +155,11 @@ replaced.
 For a question with the arrow keys and no full screen, use
 [`stdx.Io.select` and `stdx.Io.selectMany`](../select.zig).
 
+### Graphs
+
+- [`graph`](widgets/graph/graph.zig): node graphs and flowcharts, laid out in layers.
+- [`graph.View`](widgets/graph/View.zig): select, pan and drag nodes with keys and the mouse.
+
 ### Colour
 
 - [`setColourMode`](terminal.zig): `.auto`, `.always` or `.never`, for the whole program.

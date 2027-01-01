@@ -57,6 +57,7 @@ pub const Choices = @import("widgets/controls/Choices.zig");
 pub const Filter = @import("widgets/controls/Filter.zig");
 pub const CodeField = @import("widgets/controls/CodeField.zig");
 pub const checks = @import("widgets/controls/checks.zig");
+pub const graph = @import("widgets/graph/graph.zig");
 
 const input_parser = @import("input/input_parser.zig");
 const colour_module = @import("../../colour/colour.zig");

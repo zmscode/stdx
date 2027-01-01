@@ -22,6 +22,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.Io.select` and `stdx.Io.selectMany`: questions with the arrow keys.
 - `TextField` takes a `mask`, `suggestions` and a `message`, and has `wipe`.
 - `Terminal.checks` for typed text, and `CodeField` for a code of fixed length.
+- `Terminal.graph`: flowcharts and call graphs with automatic layout and routed
+  lines. `graph.write` prints one into a report, and `graph.View` selects, pans
+  and drags.
 
 #### Changed
 
