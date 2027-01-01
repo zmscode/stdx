@@ -432,9 +432,10 @@ const Parser = struct {
         var items: std.ArrayList(Child) = .empty;
         if (!self.take(']')) {
             // Each turn reads one item.
-            while (true) {
+            var more = true;
+            while (more) {
                 try items.append(self.arena, try self.value(Child));
-                if (!self.another(']')) break;
+                more = self.another(']');
             }
             try self.expect(']');
         }
@@ -465,13 +466,14 @@ const Parser = struct {
             // The field that comes next when the keys are in the order of `T`.
             var expected: usize = 0;
             // Each turn reads one key and its value.
-            while (true) {
+            var more = true;
+            while (more) {
                 if (!try self.expectedField(T, &result, &seen, &expected)) {
                     const key = try self.string(true);
                     try self.expect(':');
                     try self.field(T, &result, &seen, &expected, key);
                 }
-                if (!self.another('}')) break;
+                more = self.another('}');
             }
             try self.expect('}');
         }
@@ -536,7 +538,8 @@ const Parser = struct {
         var objects: u64 = 0;
         var depth: u7 = 0;
         // Each turn reads one value or opens one list.
-        while (true) {
+        var done = false;
+        while (!done) {
             const object_start = self.take('{');
             if (object_start or self.take('[')) {
                 if (depth == skip_depth_max) return error.Fallback;
@@ -560,7 +563,7 @@ const Parser = struct {
                 try self.expect(if (in_object) '}' else ']');
                 depth -= 1;
             }
-            if (depth == 0) return;
+            done = depth == 0;
         }
     }
 
