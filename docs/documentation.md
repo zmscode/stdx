@@ -39,12 +39,14 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
    Each name has its line as a tooltip. Use only headings, paragraphs, lists,
    links, tables, inline code and code blocks. `src/math/math.md` is the model.
 6. In `examples.md`, put one `##` heading for each task, then a sentence, then a
-   `zig` block. Each block is a complete file: its imports and at least one
-   `test`. `zig build test` compiles and runs it, so it must not use the network,
-   a real terminal or the files of the user. A large module has more than one.
+   `zig` block. Each block is a complete program with a `pub fn main`, written
+   as a user writes it. `zig build test` compiles it. To run one, use
+   `zig build doc-example -Dexample=uuid.examples.md.1`. A large module has
+   more than one.
 7. In `visual.md`, put one `##` heading for each diagram, then a sentence, then a
-   `mermaid` block. Draw what the code cannot show: a data flow, a lifecycle, a
-   sequence of calls or a choice between types. Do not draw a list of names.
+   `mermaid` block. Add a diagram only if it helps a reader understand. If two
+   sentences do the same, write the sentences. Render each diagram and look at
+   it before you commit.
 8. Declare each default value that the module uses in the "Defaults" part of the
    overview. A default value is a value that the module uses when the caller
    gives none. Examples are an option, a limit, a timeout and a setting of

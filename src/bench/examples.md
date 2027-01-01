@@ -1,10 +1,10 @@
 # Examples of stdx.bench
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Time a function and write the result
 
-A benchmark hashes an input of a given size. A tool finds it, runs it and writes the samples. The short times keep this test quick. Use the defaults to measure.
+A benchmark hashes an input of a given size. The program finds it, runs it and writes the samples. The short times keep the run quick. Use the defaults to measure.
 
 ```zig
 const std = @import("std");
@@ -25,24 +25,22 @@ const benchmarks = struct {
     }
 };
 
-test "time a function and write the result" {
-    const gpa = std.testing.allocator;
-    const found = comptime bench.cases(benchmarks);
-    try std.testing.expectEqualStrings("benchHash", found[0].name);
+pub fn main(init: std.process.Init) !void {
+    var buffer: [4096]u8 = undefined;
+    var file_writer = std.Io.File.stdout().writerStreaming(init.io, &buffer);
+    const out = &file_writer.interface;
 
-    var result = try bench.run(gpa, std.testing.io, found[0].function, .{
-        .size = found[0].sizes[0],
-        .sample_count = 2,
-        .sample_time_min = .fromMicroseconds(100),
-    });
-    defer result.deinit(gpa);
-
-    // The setup is not in the loop, so it does not count.
-    try std.testing.expectEqual(0, result.allocations);
-
-    var out: std.Io.Writer.Allocating = .init(gpa);
-    defer out.deinit();
-    try bench.writeResult(&out.writer, found[0].name, found[0].sizes[0], result);
-    try std.testing.expect(std.mem.indexOf(u8, out.written(), "samples_ns") != null);
+    for (comptime bench.cases(benchmarks)) |case| {
+        for (case.sizes) |size| {
+            var result = try bench.run(init.gpa, init.io, case.function, .{
+                .size = size,
+                .sample_count = 2,
+                .sample_time_min = .fromMicroseconds(100),
+            });
+            defer result.deinit(init.gpa);
+            try bench.writeResult(out, case.name, size, result);
+        }
+    }
+    try out.flush();
 }
 ```

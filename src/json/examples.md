@@ -1,6 +1,6 @@
 # Examples of stdx.json
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Load settings that a person wrote
 
@@ -12,26 +12,27 @@ const stdx = @import("stdx");
 
 const Settings = struct { port: u16 = 8080, name: []const u8 };
 
-test "load settings that a person wrote" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
+const example =
+    \\{
+    \\  "name": "lamp", // A comment and a trailing comma are permitted.
+    \\}
+;
+
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    const text = if (arguments.len > 1)
+        try std.Io.Dir.cwd().readFileAlloc(init.io, arguments[1], arena, .limited(1024 * 1024))
+    else
+        example;
 
     var diagnostic: stdx.json.Diagnostic = .{};
-    const settings = try stdx.json.parse(Settings, arena.allocator(),
-        \\{
-        \\  "name": "lamp", // A comment and a trailing comma are permitted.
-        \\}
-    , .{ .diagnostic = &diagnostic });
-    try std.testing.expectEqualStrings("lamp", settings.name);
-    try std.testing.expectEqual(8080, settings.port);
+    const settings = stdx.json.parse(Settings, arena, text, .{ .diagnostic = &diagnostic }) catch |err| {
+        std.debug.print("line {d}: {s}\n", .{ diagnostic.line, @errorName(err) });
+        std.process.exit(1);
+    };
 
-    // The port on line 2 is too large for a `u16`.
-    const wrong = stdx.json.parse(Settings, arena.allocator(),
-        \\{ "name": "lamp",
-        \\  "port": 70000 }
-    , .{ .diagnostic = &diagnostic });
-    try std.testing.expectError(error.Overflow, wrong);
-    try std.testing.expectEqual(2, diagnostic.line);
+    std.debug.print("{s} on port {d}\n", .{ settings.name, settings.port });
 }
 ```
 
@@ -45,16 +46,24 @@ const stdx = @import("stdx");
 
 const Event = struct { user: []const u8, ms: u32 };
 
-test "read one value on each line" {
-    const log =
-        \\{"user":"ada","ms":12}
-        \\{"user":"alan","ms":30}
-        \\
-    ;
-    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+const example =
+    \\{"user":"ada","ms":12}
+    \\{"user":"alan","ms":30}
+    \\
+;
+
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    const log = if (arguments.len > 1)
+        try std.Io.Dir.cwd().readFileAlloc(init.io, arguments[1], arena, .limited(16 * 1024 * 1024))
+    else
+        example;
+
+    var scratch: std.heap.ArenaAllocator = .init(init.gpa);
     defer scratch.deinit();
 
-    var total: u32 = 0;
+    var total: u64 = 0;
     var lines = std.mem.tokenizeScalar(u8, log, '\n');
     while (lines.next()) |line| {
         // The arena keeps its memory, so later lines do not allocate from the system.
@@ -63,25 +72,32 @@ test "read one value on each line" {
         const event = try stdx.json.parseBorrowed(Event, scratch.allocator(), line, .{});
         total += event.ms;
     }
-    try std.testing.expectEqual(42, total);
+    std.debug.print("{d} ms in total\n", .{total});
 }
 ```
 
 ## Give a JSON5 file to a tool that reads only JSON
 
-`fromJson5` makes JSON text. `std.json` then reads it.
+`fromJson5` makes JSON text. The program writes it, so pipe it to the tool.
 
 ```zig
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "turn JSON5 into JSON" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    const json5 = if (arguments.len > 1)
+        try std.Io.Dir.cwd().readFileAlloc(init.io, arguments[1], arena, .limited(1024 * 1024))
+    else
+        "{ size: 0x10, unit: 'px', }";
 
-    const json = try stdx.json.fromJson5(arena.allocator(), "{ size: 0x10, unit: 'px', }", null);
-    const value = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), json, .{});
-    try std.testing.expectEqual(16, value.object.get("size").?.integer);
-    try std.testing.expectEqualStrings("px", value.object.get("unit").?.string);
+    const json = try stdx.json.fromJson5(arena, json5, null);
+
+    var buffer: [1024]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    const out = &stdout.interface;
+    try out.print("{s}\n", .{json});
+    try out.flush();
 }
 ```

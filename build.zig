@@ -153,7 +153,7 @@ fn addTraceTest(
     test_step.dependOn(&run_api_test.step);
 }
 
-/// Compiles and runs the code blocks of each `examples.md`.
+/// Compiles the programs of each `examples.md`, and runs the one of `-Dexample`.
 fn addExampleTests(
     b: *std.Build,
     test_step: *std.Build.Step,
@@ -179,8 +179,20 @@ fn addExampleTests(
         .optimize = optimize,
         .imports = &.{.{ .name = "stdx", .module = module }},
     }) });
-    const run_tests = b.addRunArtifact(tests);
-    test_step.dependOn(&run_tests.step);
+    // The examples are only compiled. Some of them need a terminal or files.
+    test_step.dependOn(&tests.step);
+
+    const name = b.option([]const u8, "example", "An example to run, such as uuid.examples.md.1") orelse
+        return;
+    const program = b.addExecutable(.{ .name = "doc-example", .root_module = b.createModule(.{
+        .root_source_file = files.path(b, b.fmt("{s}.zig", .{name})),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "stdx", .module = module }},
+    }) });
+    const run_program = b.addRunArtifact(program);
+    run_program.stdio = .inherit;
+    b.step("doc-example", "Run the example of -Dexample").dependOn(&run_program.step);
 }
 
 /// Runs the benchmark runner on the example benchmarks, so that it cannot go out

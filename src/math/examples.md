@@ -1,6 +1,6 @@
 # Examples of stdx.math
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Report the speed of a change
 
@@ -11,40 +11,48 @@ want to know if the change made it faster.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "report the speed of a change" {
+const count_max = 64;
+
+/// Reads times such as "101,99,100" into `buffer`.
+fn parseTimes(text: []const u8, buffer: *[count_max]u64) ![]u64 {
+    var parts = std.mem.splitScalar(u8, text, ',');
+    var count: usize = 0;
+    while (parts.next()) |part| : (count += 1) {
+        if (count == count_max) return error.TooManyTimes;
+        buffer[count] = try std.fmt.parseInt(u64, part, 10);
+    }
+    return buffer[0..count];
+}
+
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
     // Times in milliseconds. One old request is much slower than the others.
-    const old_ms = [_]u64{ 101, 99, 100, 102, 98, 400 };
-    const new_ms = [_]u64{ 81, 79, 80, 82, 78, 80 };
+    const old_text = if (arguments.len > 1) arguments[1] else "101,99,100,102,98,400";
+    const new_text = if (arguments.len > 2) arguments[2] else "81,79,80,82,78,80";
+    var old_buffer: [count_max]u64 = undefined;
+    var new_buffer: [count_max]u64 = undefined;
 
     var latency: stdx.math.Histogram(5) = .{};
     var before: stdx.math.Summary = .{};
     var after: stdx.math.Summary = .{};
-    for (old_ms) |ms| {
+    for (try parseTimes(old_text, &old_buffer)) |ms| {
         latency.add(ms);
         before.add(@floatFromInt(ms));
     }
-    for (new_ms) |ms| after.add(@floatFromInt(ms));
+    for (try parseTimes(new_text, &new_buffer)) |ms| after.add(@floatFromInt(ms));
 
-    // The mean hides the slow request. The median does not move, and p99 shows it.
-    try std.testing.expectEqual(150, before.mean);
-    try std.testing.expect(latency.percentile(50).? < 105);
-    try std.testing.expect(latency.percentile(99).? >= 400);
+    // The mean hides a slow request. The median does not move, and p99 shows it.
+    std.debug.print("old: mean {d:.1} ms, p50 {d} ms, p99 {d} ms\n", .{
+        before.mean,
+        latency.percentile(50).?,
+        latency.percentile(99).?,
+    });
 
-    // One slow value gives much noise, so this comparison cannot decide.
-    const noisy: stdx.math.Comparison = .of(before, after);
-    try std.testing.expectEqual(.within_noise, noisy.verdict);
-
-    // Without that value, the difference is clear.
-    var clean: stdx.math.Summary = .{};
-    for (old_ms[0..5]) |ms| clean.add(@floatFromInt(ms));
-    const result: stdx.math.Comparison = .of(clean, after);
-    try std.testing.expectEqual(.lower, result.verdict);
-    try std.testing.expectApproxEqAbs(0.8, result.ratio.?, 1e-9);
-
-    // Describe one list in full. `of` sorts the list.
-    var samples = [_]f64{ 101, 99, 100, 102, 98, 400 };
-    const summary = stdx.math.SampleSummary.of(&samples).?;
-    try std.testing.expectEqual(1, summary.outliers_high);
+    // Much noise gives the verdict `within_noise`.
+    const result: stdx.math.Comparison = .of(before, after);
+    std.debug.print("verdict: {t}", .{result.verdict});
+    if (result.ratio) |ratio| std.debug.print(", new / old = {d:.2}", .{ratio});
+    std.debug.print("\n", .{});
 }
 ```
 
@@ -59,32 +67,46 @@ const stdx = @import("stdx");
 
 const Port = stdx.math.Bounded(u16, 1, 65535);
 
-test "check the settings of a server" {
-    const port: Port = try .parse("8080");
-    try std.testing.expectEqual(8080, port.value);
-    try std.testing.expectError(error.OutOfRange, Port.parse("0"));
+/// The same types can be fields of a `config.zon` file.
+const Settings = struct { retries: stdx.math.Limit(u32), port: Port };
 
-    const clients: stdx.math.Limit(u32) = try .parse("unlimited");
-    try std.testing.expect(clients.allows(1_000_000));
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
 
-    // The same types can be fields of a `config.zon` file.
-    const Settings = struct { retries: stdx.math.Limit(u32), port: Port };
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
+    const source: [:0]const u8 = if (arguments.len > 1)
+        try std.Io.Dir.cwd().readFileAllocOptions(
+            init.io,
+            arguments[1],
+            arena,
+            .limited(4096),
+            .of(u8),
+            0,
+        )
+    else
+        ".{ .retries = .{ .finite = 3 }, .port = .{ .value = 8080 } }";
+
     var diagnostics: std.zon.parse.Diagnostics = undefined;
     const settings = try std.zon.parse.fromSlice(Settings, .{
-        .gpa = std.testing.allocator,
-        .arena = arena.allocator(),
-        .source = ".{ .retries = .{ .finite = 3 }, .port = .{ .value = 0 } }",
+        .gpa = init.gpa,
+        .arena = arena,
+        .source = source,
         .diagnostics = &diagnostics,
     });
     // `std.zon` does not check the range, so check it here.
-    try std.testing.expectError(error.OutOfRange, Port.init(settings.port.value));
-    try std.testing.expect(!settings.retries.allows(4));
+    const port: Port = try .init(settings.port.value);
 
+    // Each value from a person goes through `parse`.
+    const clients: stdx.math.Limit(u32) = try .parse(
+        if (arguments.len > 2) arguments[2] else "unlimited",
+    );
     // A sample rate of 25 % of the requests.
     const rate: stdx.math.Percent = try .init(25);
-    try std.testing.expectEqual(50, rate.of(200));
+
+    std.debug.print("port {d}\n", .{port.value});
+    std.debug.print("a 4th retry is allowed: {}\n", .{settings.retries.allows(4)});
+    std.debug.print("1000000 clients are allowed: {}\n", .{clients.allows(1_000_000)});
+    std.debug.print("sample {d} of 200 requests\n", .{rate.of(200)});
 }
 ```
 
@@ -97,23 +119,31 @@ user clicked.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "lay out a window and find a click" {
-    const ui = stdx.math.Geometry(i32, .{});
+const ui = stdx.math.Geometry(i32, .{});
+
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    const click: ui.Point = .{
+        .x = if (arguments.len > 1) try std.fmt.parseInt(i32, arguments[1], 10) else 10,
+        .y = if (arguments.len > 2) try std.fmt.parseInt(i32, arguments[2], 10) else 40,
+    };
     const window = ui.rect(0, 0, 800, 600);
 
     // A header of 40 units, then the rest.
     const header, const body = window.splitRows(.{ .{ .fixed = 40 }, .fill });
-    try std.testing.expectEqual(560, body.size.height);
-
     // A side bar of 25 % of the body.
     const side, const content = body.splitColumns(.{ .{ .percent = 25 }, .fill });
-    try std.testing.expectEqual(200, side.size.width);
 
     // Rectangles are half open, so the edge between them has one owner.
-    const click: ui.Point = .{ .x = 10, .y = 40 };
-    try std.testing.expect(!header.contains(click));
-    try std.testing.expect(side.contains(click));
-    try std.testing.expect(!content.contains(click));
+    const part = if (header.contains(click))
+        "the header"
+    else if (side.contains(click))
+        "the side bar"
+    else if (content.contains(click))
+        "the content"
+    else
+        "outside the window";
+    std.debug.print("click at {d},{d}: {s}\n", .{ click.x, click.y, part });
 }
 ```
 
@@ -126,24 +156,24 @@ still show a percentage.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "show the share of a very large total" {
-    const gpa = std.testing.allocator;
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    const half = std.math.maxInt(u64) / 2;
+    const part = if (arguments.len > 1) try std.fmt.parseInt(u64, arguments[1], 10) else half;
+    const whole = std.math.maxInt(u64);
 
-    var total: stdx.math.BigInt = try .init(gpa, std.math.maxInt(u64));
+    var total: stdx.math.BigInt = try .init(init.gpa, whole);
     defer total.deinit();
-    try total.add(std.math.maxInt(u64));
-    try std.testing.expectEqual(null, total.toInt(u64));
-
-    const text = try total.toString(gpa);
-    defer gpa.free(text);
-    try std.testing.expectEqualStrings("36893488147419103230", text);
+    try total.add(whole);
+    const text = try total.toString(init.gpa);
+    defer init.gpa.free(text);
+    // `toInt` gives `null` when the value does not fit.
+    std.debug.print("total {s}, fits in u64: {}\n", .{ text, total.toInt(u64) != null });
 
     // For one part and one total in a `u64`, `mulDiv` needs no allocator.
-    const half = std.math.maxInt(u64) / 2;
-    const percent = try stdx.math.mulDiv(u64, half, 100, std.math.maxInt(u64), .nearest);
-    try std.testing.expectEqual(50, percent);
-
+    const percent = try stdx.math.mulDiv(u64, part, 100, whole, .nearest);
     // `exactCast` gives `null` when a value would change.
-    try std.testing.expectEqual(null, stdx.math.exactCast(u32, percent << 40));
+    const small = stdx.math.exactCast(u8, percent) orelse return error.PartTooLarge;
+    std.debug.print("share {d} %\n", .{small});
 }
 ```

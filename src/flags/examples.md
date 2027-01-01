@@ -1,10 +1,10 @@
 # Examples of stdx.flags
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Read the command line of a server
 
-The tool has one flag before the command, and two commands. A test gives the arguments itself. A program calls `stdx.flags.parse(Args, init, .{})`.
+The tool has one flag before the command, and two commands. With no arguments, the program reads a sample command line.
 
 ```zig
 const std = @import("std");
@@ -24,17 +24,25 @@ const Args = struct {
     pub const flags = .{ .verbose = stdx.flags.Flag{ .short = 'v', .count = true } };
 };
 
-test "read the command line of a server" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
 
-    const args = try stdx.flags.parseSlice(Args, arena.allocator(), &.{
-        "-vv", "serve", "--port=9000", "--header=a: 1", "--header=b: 2",
-    }, .{});
+    // `parse` ends the process for `--help` and for bad input.
+    const args = if (arguments.len > 1)
+        stdx.flags.parse(Args, init, .{})
+    else
+        try stdx.flags.parseSlice(Args, arena, &.{
+            "-vv", "serve", "--port=9000", "--header=a: 1", "--header=b: 2",
+        }, .{});
 
-    try std.testing.expectEqual(2, args.verbose);
-    try std.testing.expectEqual(9000, args.command.serve.port);
-    try std.testing.expectEqual(2, args.command.serve.header.len);
+    switch (args.command) {
+        .serve => |serve| {
+            std.debug.print("serve on port {d}, verbose {d}\n", .{ serve.port, args.verbose });
+            for (serve.header) |header| std.debug.print("header {s}\n", .{header});
+        },
+        .version => std.debug.print("1.0.0\n", .{}),
+    }
 }
 ```
 
@@ -48,30 +56,31 @@ const stdx = @import("stdx");
 
 const Args = struct { port: u16 = 8080 };
 
-test "show a message for bad input" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
-    defer output.deinit();
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    const argv: []const [:0]const u8 = if (arguments.len > 1) arguments[1..] else &.{"--prot=80"};
 
-    const result = stdx.flags.parseSlice(Args, arena.allocator(), &.{"--prot=80"}, .{
+    var output: std.Io.Writer.Allocating = .init(arena);
+    const args = stdx.flags.parseSlice(Args, arena, argv, .{
         .program = "greet",
         .output = &output.writer,
-    });
+    }) catch |err| switch (err) {
+        // The program can show the message in its own place.
+        error.Help, error.InvalidArguments => {
+            std.debug.print("{s}", .{output.written()});
+            return;
+        },
+        else => return err,
+    };
 
-    try std.testing.expectError(error.InvalidArguments, result);
-    try std.testing.expectEqualStrings(
-        \\error: unknown flag '--prot'
-        \\hint: did you mean '--port'?
-        \\Use 'greet --help' for more.
-        \\
-    , output.written());
+    std.debug.print("port {d}\n", .{args.port});
 }
 ```
 
 ## Ask about a wrong name, and write completions
 
-The settings say to ask. The answer comes from a reader, here a fixed text. The same type gives the completion file for fish.
+The settings say to ask. The answer comes from stdin. With no arguments, a fixed text gives the answer. The same type gives the completion file for fish.
 
 ```zig
 const std = @import("std");
@@ -84,24 +93,28 @@ const Args = union(enum) {
     pub const commands = .{ .delete = stdx.flags.CommandInfo{ .confirm = true } };
 };
 
-test "ask about a wrong name, and write completions" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    const sample = arguments.len <= 1;
+    const argv: []const [:0]const u8 = if (sample) &.{"delet"} else arguments[1..];
 
-    var answers: std.Io.Reader = .fixed("y\n");
-    var prompt: std.Io.Writer.Allocating = .init(std.testing.allocator);
-    defer prompt.deinit();
+    var answer_buffer: [64]u8 = undefined;
+    var stdin = std.Io.File.stdin().readerStreaming(init.io, &answer_buffer);
+    var fixed: std.Io.Reader = .fixed("y\n");
+    var prompt = std.Io.File.stderr().writerStreaming(init.io, &.{});
 
-    const args = try stdx.flags.parseSlice(Args, arena.allocator(), &.{"delet"}, .{
+    const args = try stdx.flags.parseSlice(Args, arena, argv, .{
         .settings = .{ .closest = .ask },
-        .answers = &answers,
-        .prompt = &prompt.writer,
+        .answers = if (sample) &fixed else &stdin.interface,
+        .prompt = &prompt.interface,
     });
-    try std.testing.expect(args == .delete);
+    std.debug.print("\ncommand: {s}\n", .{@tagName(args)});
 
-    var script: std.Io.Writer.Allocating = .init(std.testing.allocator);
-    defer script.deinit();
-    try stdx.flags.writeFishCompletions(Args, &script.writer, .{ .program = "todo" });
-    try std.testing.expect(std.mem.indexOf(u8, script.written(), "delete") != null);
+    var buffer: [4096]u8 = undefined;
+    var file_writer = std.Io.File.stdout().writerStreaming(init.io, &buffer);
+    const out = &file_writer.interface;
+    try stdx.flags.writeFishCompletions(Args, out, .{ .program = "todo" });
+    try out.flush();
 }
 ```

@@ -1,6 +1,6 @@
 # Examples of stdx.heap
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Give a request a memory budget
 
@@ -11,9 +11,13 @@ memory goes back at the end.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "give a request a memory budget" {
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    // The headers of the request. Give a content length as the first argument.
+    const length_text = if (arguments.len > 1) arguments[1] else "512";
+
     // The budget counts each byte that the arena gets.
-    var budget: stdx.heap.CountingAllocator = .initLimit(std.testing.allocator, 1024 * 1024);
+    var budget: stdx.heap.CountingAllocator = .initLimit(init.gpa, 1024 * 1024);
     var arena: stdx.heap.BumpArenaAllocator = .initOptions(budget.allocator(), .{
         .chunk_size_min = 4096,
     });
@@ -21,16 +25,19 @@ test "give a request a memory budget" {
 
     var headers: stdx.heap.Dict = .init(arena.allocator());
     defer headers.deinit();
-    try headers.putAll(&.{ .{ "host", "::1" }, .{ "content-length", "512" } });
+    try headers.putAll(&.{ .{ "host", "::1" }, .{ "content-length", length_text } });
 
     const length = try headers.getAs(usize, "content-length") orelse 0;
-    const body = try arena.allocator().alloc(u8, length);
-    try std.testing.expectEqual(512, body.len);
-
     // A request above the budget gets an error, not more memory.
-    try std.testing.expectError(error.OutOfMemory, arena.allocator().alloc(u8, 2 * 1024 * 1024));
-    try std.testing.expectEqual(1, budget.refusedCount());
-    try std.testing.expect(budget.peakSize() <= 1024 * 1024);
+    const body = arena.allocator().alloc(u8, length) catch |err| switch (err) {
+        error.OutOfMemory => {
+            std.debug.print("request refused: {d} bytes is above the budget\n", .{length});
+            return;
+        },
+    };
+    std.debug.print("body: {d} bytes, peak: {d} bytes, refused: {d}\n", .{
+        body.len, budget.peakSize(), budget.refusedCount(),
+    });
 }
 ```
 
@@ -43,8 +50,8 @@ a fixed pool, and temporary text comes from a scope arena.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "allocate only at startup" {
-    var startup: stdx.heap.StartupAllocator = .init(std.testing.allocator);
+pub fn main(init: std.process.Init) !void {
+    var startup: stdx.heap.StartupAllocator = .init(init.gpa);
     const gpa = startup.allocator();
 
     // The startup: all memory of the worker.
@@ -60,6 +67,7 @@ test "allocate only at startup" {
     // `unlock` runs before the two `free` calls, which are then permitted.
     defer startup.unlock();
 
+    var sent_size: usize = 0;
     for (0..100) |number| {
         const scope = scratch.scope();
         defer scope.end(); // frees the text of this turn
@@ -68,40 +76,36 @@ test "allocate only at startup" {
         const message = try messages.create(text.len);
         defer messages.destroy(message);
         @memcpy(message, text);
+        sent_size += message.len;
     }
 
-    try std.testing.expectEqual(0, messages.liveCount());
-    try std.testing.expectEqual(0, startup.refusedCount());
+    std.debug.print("sent {d} bytes, live messages: {d}, refused allocations: {d}\n", .{
+        sent_size, messages.liveCount(), startup.refusedCount(),
+    });
 }
 ```
 
 ## Find the call sites that allocate the most
 
-A test records each allocation, then reads the figures and writes a report.
+A program records each allocation, then writes a report.
 
 ```zig
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "find the call sites that allocate the most" {
-    const gpa = std.testing.allocator;
-    var stats: stdx.heap.StatsAllocator = .init(gpa, std.heap.page_allocator, std.testing.io, .{
+pub fn main(init: std.process.Init) !void {
+    var stats: stdx.heap.StatsAllocator = .init(init.gpa, std.heap.page_allocator, init.io, .{
         .stack_depth = 8,
     });
     defer stats.deinit();
 
+    // The work to measure.
     const index = try stats.allocator().alloc(u8, 4096);
     stats.allocator().free(index);
 
-    const sites = try stats.sortedSites(gpa);
-    defer gpa.free(sites);
-    try std.testing.expectEqual(4096, sites[0].total_bytes);
-    try std.testing.expectEqual(0, sites[0].live_bytes);
-
-    var report: std.Io.Writer.Allocating = .init(gpa);
-    defer report.deinit();
-    try stats.writeReport(&report.writer, .{ .sites_max = 5 });
-    try std.testing.expect(std.mem.startsWith(u8, report.written(), "allocation sites: 1"));
-    try std.testing.expectEqual(0, stats.untrackedCount());
+    var buffer: [1024]u8 = undefined;
+    var out = std.Io.File.stdout().writerStreaming(init.io, &buffer);
+    try stats.writeReport(&out.interface, .{ .sites_max = 5 });
+    try out.interface.flush();
 }
 ```

@@ -1,11 +1,11 @@
 # Examples of stdx.testing
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Check an encoder on random inputs
 
 A run-length encoder must give back the same bytes. `check` makes a failed
-input short.
+input short. `check` runs only in a test, so this program also has one.
 
 ```zig
 const std = @import("std");
@@ -36,6 +36,17 @@ fn decode(pairs: []const u8, out: []u8) []const u8 {
     return out[0..len];
 }
 
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    const text = if (arguments.len > 1) arguments[1] else "aaaabccc";
+
+    // Each byte needs at most one pair.
+    const encoded = encode(text, try arena.alloc(u8, 2 * text.len));
+    const decoded = decode(encoded, try arena.alloc(u8, text.len));
+    std.debug.print("{d} bytes as {d} bytes: {s}\n", .{ text.len, encoded.len, decoded });
+}
+
 fn roundTrip(_: void, gen: *stdx.testing.Gen) !void {
     // A short list is easier to read after a failure.
     var buffer: [32]u8 = undefined;
@@ -53,68 +64,87 @@ test "round trip" {
 
 ## Compare output with a snapshot file
 
-The output of a command must not change by accident. This test makes its own
-file in a temporary directory.
+The output of a command must not change by accident. The test compares it with
+the file `help.txt`, which it makes in a temporary directory. `expectFile` runs
+only in a test.
 
 ```zig
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "compare output with a snapshot file" {
+const help = "usage: tool <file>\n";
+
+pub fn main(init: std.process.Init) !void {
+    var out = std.Io.File.stdout().writerStreaming(init.io, &.{});
+    try out.interface.writeAll(help);
+}
+
+test "the help text does not change" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(io, .{ .sub_path = "help.txt", .data = "usage: tool <file>\n" });
 
-    // The code under test makes this text.
-    const output = "usage: tool <file>\n";
-    try stdx.testing.expectFile(io, tmp.dir, "help.txt", output);
+    try stdx.testing.expectFile(io, tmp.dir, "help.txt", help);
 }
 ```
 
 ## Find a use of freed memory
 
-A test runs a list with a guard. A pointer into a list that grew would then stop
-the program.
+A program runs a list with a guard. A pointer into a list that grew would then
+stop the program.
 
 ```zig
 const std = @import("std");
+const builtin = @import("builtin");
 const stdx = @import("stdx");
 
-test "run a list with a guard" {
+pub fn main() !void {
     // GuardAllocator works on macOS and Linux only.
-    const os = @import("builtin").os.tag;
-    if (os != .linux and os != .macos) return error.SkipZigTest;
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) {
+        std.debug.print("GuardAllocator needs macOS or Linux\n", .{});
+    } else {
+        var guard: stdx.testing.GuardAllocator = try .init(.{ .allocation_count_max = 100 });
+        defer if (guard.deinit() != .ok) @panic("leak");
+        const gpa = guard.allocator();
 
-    var guard: stdx.testing.GuardAllocator = try .init(.{ .allocation_count_max = 100 });
-    defer std.testing.expectEqual(.ok, guard.deinit()) catch @panic("leak");
-    const gpa = guard.allocator();
+        var names: std.ArrayList([]const u8) = .empty;
+        defer names.deinit(gpa);
+        for (0..20) |_| try names.append(gpa, "worker");
 
-    var names: std.ArrayList([]const u8) = .empty;
-    defer names.deinit(gpa);
-    for (0..20) |_| try names.append(gpa, "worker");
-
-    try std.testing.expectEqual(20, names.items.len);
-    try std.testing.expectEqual(1, guard.liveCount());
+        std.debug.print("{d} names, {d} live allocation\n", .{ names.items.len, guard.liveCount() });
+    }
 }
 ```
 
 ## Give real text to a fuzz test
 
-`corpus` adds the length that `Smith.slice` reads, so no byte is lost.
+`corpus` adds the length that `Smith.slice` reads, so no byte is lost. A fuzz
+test is a `test` block, so this program has one too.
 
 ```zig
 const std = @import("std");
 const stdx = @import("stdx");
 
-fn parseLine(_: void, smith: *std.testing.Smith) !void {
-    var buffer: [64]u8 = undefined;
-    const text = buffer[0..smith.slice(&buffer)];
-    var parts = std.mem.splitScalar(u8, text, '=');
-    try std.testing.expect(parts.first().len <= text.len);
+/// The key of a `key=value` line.
+fn parseKey(line: []const u8) []const u8 {
+    var parts = std.mem.splitScalar(u8, line, '=');
+    return parts.first();
 }
 
-test "parse a line" {
-    try std.testing.fuzz({}, parseLine, .{ .corpus = stdx.testing.corpus(&.{ "a=1", "b=" }) });
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    const line = if (arguments.len > 1) arguments[1] else "width=80";
+    std.debug.print("key: {s}\n", .{parseKey(line)});
+}
+
+fn fuzzParseKey(_: void, smith: *std.testing.Smith) !void {
+    var buffer: [64]u8 = undefined;
+    const text = buffer[0..smith.slice(&buffer)];
+    try std.testing.expect(parseKey(text).len <= text.len);
+}
+
+test "parse a key" {
+    try std.testing.fuzz({}, fuzzParseKey, .{ .corpus = stdx.testing.corpus(&.{ "a=1", "b=" }) });
 }
 ```

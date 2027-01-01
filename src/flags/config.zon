@@ -1,6 +1,9 @@
-// The keys of stdx.flags in config.zon, with their defaults.
+// A part of the config.zon of your program, not a whole file.
+// It shows only the settings of stdx.flags, with their defaults.
 // The program selects the name of the section. Here it is `command_line`.
 .{
+    // ... your other settings ...
+
     .command_line = .{
         // What a wrong command or flag name does:
         // .hint stops, .ask asks, .run uses the closest name.
@@ -8,4 +11,6 @@
         // Whether -vx means -v -x, for flags without a value.
         .group_short = false,
     },
+
+    // ... your other settings ...
 }

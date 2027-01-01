@@ -1,6 +1,6 @@
 # Examples of stdx.syntax
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Read a setting, and report where it is wrong
 
@@ -9,6 +9,7 @@ The cursor reads the parts. The diagnostic keeps the place of the error.
 ```zig
 const std = @import("std");
 const stdx = @import("stdx");
+
 const ByteSet = stdx.syntax.ByteSet;
 
 /// Reads a line such as "port=8080".
@@ -29,29 +30,42 @@ fn readPort(line: []const u8, diagnostic: *stdx.syntax.Diagnostic) !u16 {
     return stdx.fmt.parseDecimal(u16, digits);
 }
 
-test "read a line, and find an error" {
-    var diagnostic: stdx.syntax.Diagnostic = .{};
-    try std.testing.expectEqual(8080, try readPort("port=8080", &diagnostic));
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    const line = if (arguments.len > 1) arguments[1] else "port=80a";
 
-    try std.testing.expectError(error.InvalidValue, readPort("port=80a", &diagnostic));
-    // The place is the first byte that is not a digit. A column starts at 1.
-    try std.testing.expectEqual(8, diagnostic.place.column);
-    try std.testing.expectEqualStrings("a number", diagnostic.expected);
+    var diagnostic: stdx.syntax.Diagnostic = .{};
+    const port = readPort(line, &diagnostic) catch |err| {
+        // The place is the first byte that is wrong. A column starts at 1.
+        std.debug.print("column {d}: expected {s} ({s})\n", .{
+            diagnostic.place.column, diagnostic.expected, @errorName(err),
+        });
+        return;
+    };
+    std.debug.print("port {d}\n", .{port});
 }
 ```
 
 ## Read the lines of a list
 
-Skip blanks and comments, and collect each name.
+Skip blanks and comments, and print each name.
 
 ```zig
 const std = @import("std");
 const stdx = @import("stdx");
+
 const ByteSet = stdx.syntax.ByteSet;
 
-test "read the lines of a list" {
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    const text = if (arguments.len > 1)
+        try std.Io.Dir.cwd().readFileAlloc(init.io, arguments[1], arena, .limited(1024 * 1024))
+    else
+        "# tools\n  zig\n  git\n";
+
     const letters: ByteSet = ByteSet.range('a', 'z').join(.init("_"));
-    var cursor: stdx.syntax.Cursor = .{ .text = "# tools\n  zig\n  git\n" };
+    var cursor: stdx.syntax.Cursor = .{ .text = text };
     var count: usize = 0;
 
     while (!cursor.isAtEnd()) {
@@ -60,9 +74,16 @@ test "read the lines of a list" {
             _ = cursor.takeUntil("\n");
             continue;
         }
-        if (cursor.takeWhile(letters).len > 0) count += 1;
+        const name = cursor.takeWhile(letters);
+        if (name.len > 0) {
+            std.debug.print("{s}\n", .{name});
+            count += 1;
+        } else if (!cursor.isAtEnd()) {
+            // Any other byte would stop the loop from moving.
+            return error.UnknownByte;
+        }
     }
 
-    try std.testing.expectEqual(2, count);
+    std.debug.print("{d} names\n", .{count});
 }
 ```

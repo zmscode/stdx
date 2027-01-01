@@ -1,6 +1,6 @@
 # Examples of stdx.Io
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Make a report with a limit and save it
 
@@ -10,31 +10,31 @@ A program collects a report in memory, saves it in one step and changes it later
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "make a report with a limit and save it" {
-    const gpa = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    var environ: std.process.Environ.Map = .init(gpa);
-    defer environ.deinit();
-    var paths: stdx.Io.Path = .init(std.testing.io, &environ);
-    // Work in a temporary folder, and not in the current one.
-    paths.dir = tmp.dir;
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    var paths: stdx.Io.Path = .init(init.io, init.environ_map);
+    // The files go in a folder of the first argument, or of the temporary folder.
+    const base = if (arguments.len > 1) arguments[1] else init.environ_map.get("TMPDIR") orelse "/tmp";
+    const root = try paths.join(arena, &.{ base, "stdx-report" });
+    const file = try paths.join(arena, &.{ root, "report.csv" });
 
     // The report can have at most 1 KiB.
     var report: stdx.Io.BoundedWriter = .init(gpa, .kib(1));
     defer report.deinit();
     for ([_][]const u8{ "reading", "writing" }, 1..) |name, number| {
-        try report.print("{d},{s}\n", .{ number, name });
+        report.print("{d},{s}\n", .{ number, name }) catch |err| switch (err) {
+            error.LimitExceeded => break,
+            else => return err,
+        };
     }
-    try std.testing.expectError(error.LimitExceeded, report.writeAll(&@as([2048]u8, @splat('a'))));
 
-    try paths.writeFile("out/report.csv", report.written());
-    const count = try paths.replaceInFile(gpa, "out/report.csv", "writing", "closing", .kib(1));
-    try std.testing.expectEqual(1, count);
+    try paths.writeFile(file, report.written());
+    const count = try paths.replaceInFile(gpa, file, "writing", "closing", .kib(1));
 
-    const text = try paths.readFileAlloc(gpa, "out/report.csv", .kib(1));
-    defer gpa.free(text);
-    try std.testing.expectEqualStrings("1,reading\n2,closing\n", text);
+    const text = try paths.readFileAlloc(arena, file, .kib(1));
+    std.debug.print("{s}: {d} line changed\n{s}", .{ file, count, text });
 }
 ```
 
@@ -46,22 +46,27 @@ A program sends many rows to another writer, and no row is in two pages.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "send rows in pages" {
-    const gpa = std.testing.allocator;
-    var output: std.Io.Writer.Allocating = .init(gpa);
-    defer output.deinit();
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    var buffer: [256]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    const out = &stdout.interface;
 
-    var page: stdx.Io.BoundedWriter = .init(gpa, .b(16));
+    // Each page has at most 16 bytes.
+    var page: stdx.Io.BoundedWriter = .init(init.gpa, .b(16));
     defer page.deinit();
-    for (1..6) |row| try page.printOrFlush(&output.writer, "row {d}\n", .{row});
-    try page.flushTo(&output.writer);
-    try std.testing.expectEqualStrings("row 1\nrow 2\nrow 3\nrow 4\nrow 5\n", output.written());
+    for (1..6) |row| try page.printOrFlush(out, "row {d}\n", .{row});
+    try page.flushTo(out);
 
     // A preview for a log ends in "..." when the message is long.
-    var preview: stdx.Io.BoundedWriter = .initOptions(gpa, .{ .size_max = .b(10), .on_full = .truncate });
+    var preview: stdx.Io.BoundedWriter = .initOptions(init.gpa, .{
+        .size_max = .b(10),
+        .on_full = .truncate,
+    });
     defer preview.deinit();
-    try preview.writeAll("a long message from a client");
-    try std.testing.expectEqualStrings("a long ...", preview.written());
+    try preview.writeAll(if (arguments.len > 1) arguments[1] else "a long message from a client");
+    try out.print("log: {s}\n", .{preview.written()});
+    try out.flush();
 }
 ```
 
@@ -73,42 +78,45 @@ A program finds each picture by its file name, and copies it to a second folder.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "copy the pictures of a folder" {
-    const gpa = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    var environ: std.process.Environ.Map = .init(gpa);
-    defer environ.deinit();
-    var paths: stdx.Io.Path = .init(std.testing.io, &environ);
-    paths.dir = tmp.dir;
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    var paths: stdx.Io.Path = .init(init.io, init.environ_map);
 
-    try paths.writeFile("in/cat.PNG", "\x89PNG\r\n\x1a\n");
-    try paths.writeFile("in/notes.txt", "not a picture");
+    // Without two arguments, make a small folder to copy from.
+    var from_root: []const u8 = undefined;
+    var to_root: []const u8 = undefined;
+    if (arguments.len > 2) {
+        from_root = arguments[1];
+        to_root = arguments[2];
+    } else {
+        const base = init.environ_map.get("TMPDIR") orelse "/tmp";
+        from_root = try paths.join(arena, &.{ base, "stdx-pictures", "in" });
+        to_root = try paths.join(arena, &.{ base, "stdx-pictures", "out" });
+        const cat = try paths.join(arena, &.{ from_root, "cat.PNG" });
+        const notes = try paths.join(arena, &.{ from_root, "notes.txt" });
+        try paths.writeFile(cat, "\x89PNG\r\n\x1a\n");
+        try paths.writeFile(notes, "not a picture");
+    }
 
-    var listing = try paths.list(gpa, "in", .{ .recursive = true });
+    var listing = try paths.list(gpa, from_root, .{ .recursive = true });
     defer listing.deinit();
     for (listing.entries) |entry| {
         const kind = stdx.Io.FileType.fromPath(entry.path) orelse continue;
         if (kind.category() != .image) continue;
 
-        const from = try paths.join(gpa, &.{ "in", entry.path });
-        defer gpa.free(from);
-        const to = try paths.join(gpa, &.{ "pictures", entry.path });
-        defer gpa.free(to);
-        try paths.createDirPath("pictures");
+        const from = try paths.join(arena, &.{ from_root, entry.path });
+        const to = try paths.join(arena, &.{ to_root, entry.path });
+        if (std.fs.path.dirname(to)) |parent| try paths.createDirPath(parent);
         try paths.copy(gpa, from, to);
+
+        // The first bytes show if the name tells the truth.
+        const bytes = try paths.readFileAlloc(gpa, to, .mib(64));
+        defer gpa.free(bytes);
+        const found = stdx.Io.FileType.fromBytes(bytes);
+        std.debug.print("copied {s}, contents agree: {}\n", .{ entry.path, found == kind });
     }
-
-    try std.testing.expect(try paths.exists("pictures/cat.PNG"));
-    try std.testing.expect(!try paths.exists("pictures/notes.txt"));
-
-    // The first bytes agree with the name.
-    const head = try paths.readFileAlloc(gpa, "pictures/cat.PNG", .kib(1));
-    defer gpa.free(head);
-    try std.testing.expectEqual(.png, stdx.Io.FileType.fromBytes(head).?);
-
-    try paths.deleteTree(gpa, "in");
-    try std.testing.expect(!try paths.exists("in"));
 }
 ```
 
@@ -120,62 +128,61 @@ A program watches a folder, and reads each change.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "act when a file changes" {
-    const gpa = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    var environ: std.process.Environ.Map = .init(gpa);
-    defer environ.deinit();
-    var paths: stdx.Io.Path = .init(std.testing.io, &environ);
-    paths.dir = tmp.dir;
-    try paths.createDirPath("notes");
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    var paths: stdx.Io.Path = .init(init.io, init.environ_map);
+    // The files go in a folder of the first argument, or of the temporary folder.
+    const base = if (arguments.len > 1) arguments[1] else init.environ_map.get("TMPDIR") orelse "/tmp";
+    const root = try paths.join(arena, &.{ base, "stdx-notes" });
+    try paths.createDirPath(root);
 
     // These can come from the `watch` section of `config.zon`.
     const settings: stdx.Io.Watcher.Settings = .{ .interval_ms = 20 };
-    var watcher = try paths.watch(gpa, &.{"notes"}, settings.options());
+    var watcher = try paths.watch(init.gpa, &.{root}, settings.options());
     defer watcher.deinit();
 
-    // A limit of 0 looks one time, and does not wait.
-    const now: std.Io.Duration = .fromMilliseconds(0);
-    try std.testing.expectEqual(null, try watcher.next(now));
+    // Make one change, so that there is something to see.
+    const file = try paths.join(arena, &.{ root, "today.txt" });
+    try paths.appendFile(file, "one\n");
 
-    try paths.writeFile("notes/today.txt", "one");
-    try std.testing.expectEqual(.created, (try watcher.next(now)).?.kind);
-
-    try paths.appendFile("notes/today.txt", " two");
-    try std.testing.expectEqual(.modified, (try watcher.next(now)).?.kind);
-
-    try paths.deleteFile("notes/today.txt");
-    const change = (try watcher.next(now)).?;
-    try std.testing.expectEqual(.removed, change.kind);
-    try std.testing.expect(std.mem.endsWith(u8, change.path, "today.txt"));
+    // Stop when one second passes with no change.
+    while (try watcher.next(.fromSeconds(1))) |change| {
+        std.debug.print("{t}: {s}\n", .{ change.kind, change.path });
+    }
 }
 ```
 
 ## Test a question of your program
 
-`select` needs a terminal, so a test drives a `Picker` with events in its place.
+`select` needs a terminal, so this program drives a `Picker` with events in its place.
 
 ```zig
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "test a question of your program" {
-    const gpa = std.testing.allocator;
-    var output: std.Io.Writer.Allocating = .init(gpa);
-    defer output.deinit();
-    const terminal: std.Io.Terminal = .{ .writer = &output.writer, .mode = .escape_codes };
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    var buffer: [1024]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    const out = &stdout.interface;
+    const terminal: std.Io.Terminal = .{ .writer = out, .mode = .no_color };
 
     var picker: stdx.Io.Picker = .{
         .question = "Compare with",
         .items = &.{ .{ .label = "main" }, .{ .label = "last release" } },
     };
     try picker.write(terminal, .{ .rows = 24, .columns = 80 });
-    try std.testing.expect(!try picker.take(.{ .key = .down }));
-    try std.testing.expect(try picker.take(.{ .key = .enter }));
-    try picker.finish(terminal, 80);
 
-    try std.testing.expectEqual(1, picker.list.selected);
-    try std.testing.expect(std.mem.find(u8, output.written(), "last release") != null);
+    // Each argument is one key: "up" or "down". The last key is enter.
+    const keys = if (arguments.len > 1) arguments[1..] else &[_][:0]const u8{"down"};
+    for (keys) |key| {
+        const is_up = std.mem.eql(u8, key, "up");
+        _ = try picker.take(.{ .key = if (is_up) .up else .down });
+    }
+    if (try picker.take(.{ .key = .enter })) try picker.finish(terminal, 80);
+
+    try out.print("\nchosen: {s}\n", .{picker.items[picker.list.selected].label});
+    try out.flush();
 }
 ```

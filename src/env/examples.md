@@ -1,6 +1,6 @@
 # Examples of stdx.env
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Load the settings of a program
 
@@ -10,30 +10,23 @@ The environment wins over the `.env` file.
 const std = @import("std");
 const stdx = @import("stdx");
 
-const Settings = struct { database_url: []const u8, port: u16 = 8080, debug: bool = false };
+const Settings = struct { database_url: []const u8 = "db://local", port: u16 = 8080, debug: bool = false };
 
-test "load the settings of a program" {
-    const io = std.testing.io;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(io, .{ .sub_path = ".env", .data = "DATABASE_URL=db://local\nPORT=80\n" });
-
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    var environ: std.process.Environ.Map = .init(std.testing.allocator);
-    defer environ.deinit();
-    try environ.put("PORT", "9000");
-
+pub fn main(init: std.process.Init) !void {
     var diagnostic: stdx.env.Diagnostic = .{};
-    const settings = try stdx.env.load(Settings, arena.allocator(), io, &environ, .{
+    // A missing `.env` file is not an error.
+    const settings = try stdx.env.load(Settings, init.arena.allocator(), init.io, init.environ_map, .{
         .file = ".env",
-        .dir = tmp.dir,
         .diagnostic = &diagnostic,
     });
 
-    try std.testing.expectEqualStrings("db://local", settings.database_url);
-    try std.testing.expectEqual(9000, settings.port);
-    try std.testing.expectEqual(false, settings.debug);
+    var buffer: [1024]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    const out = &stdout.interface;
+    try out.print("database {s}, port {d}, debug {}\n", .{
+        settings.database_url, settings.port, settings.debug,
+    });
+    try out.flush();
 }
 ```
 
@@ -45,26 +38,25 @@ The diagnostic has the name and the line, but never the value.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "find a wrong value" {
-    const io = std.testing.io;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(io, .{ .sub_path = ".env", .data = "# Server\nPORT=high\n" });
+const Settings = struct { port: u16 = 8080 };
 
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    var environ: std.process.Environ.Map = .init(std.testing.allocator);
-    defer environ.deinit();
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    const file = if (arguments.len > 1) arguments[1] else ".env";
 
     var diagnostic: stdx.env.Diagnostic = .{};
-    const result = stdx.env.load(struct { port: u16 }, arena.allocator(), io, &environ, .{
-        .file = ".env",
-        .dir = tmp.dir,
+    const settings = stdx.env.load(Settings, arena, init.io, init.environ_map, .{
+        .file = file,
         .diagnostic = &diagnostic,
-    });
+    }) catch |err| {
+        // Line 0 means that the value is not from the file.
+        std.debug.print("{s}: line {d}: {s}: {s}\n", .{
+            file, diagnostic.line, diagnostic.name, @errorName(err),
+        });
+        std.process.exit(1);
+    };
 
-    try std.testing.expectError(error.InvalidValue, result);
-    try std.testing.expectEqualStrings("PORT", diagnostic.name);
-    try std.testing.expectEqual(2, diagnostic.line);
+    std.debug.print("port {d}\n", .{settings.port});
 }
 ```

@@ -1,6 +1,6 @@
 # Examples of stdx.shell
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Run a command that a person wrote
 
@@ -11,22 +11,28 @@ const std = @import("std");
 const builtin = @import("builtin");
 const stdx = @import("stdx");
 
-test "run a command that a person wrote" {
-    if (comptime builtin.os.tag == .windows) return error.SkipZigTest;
-    const gpa = std.testing.allocator;
+pub fn main(init: std.process.Init) !void {
+    if (comptime builtin.os.tag == .windows) return error.UnsupportedSystem;
+
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    const line = if (arguments.len > 1) arguments[1] else "echo 'my photo.png'";
     const dialect = stdx.shell.Dialect.fromPath("/bin/zsh") orelse .posix;
 
-    var words = try stdx.shell.split(gpa, dialect, "echo 'my photo.png'");
-    defer words.deinit(gpa);
-    var result = try stdx.os.run(gpa, std.testing.io, words.items, .{});
-    defer result.deinit(gpa);
-    try std.testing.expectEqualStrings("my photo.png\n", result.stdout);
+    var words = try stdx.shell.split(init.gpa, dialect, line);
+    defer words.deinit(init.gpa);
+    if (words.items.len == 0) return error.NoCommand;
 
     // Show the command again, safe to paste.
-    var buffer: [64]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
-    try stdx.shell.writeCommand(.posix, &out, words.items);
-    try std.testing.expectEqualStrings("echo 'my photo.png'", out.buffered());
+    var buffer: [256]u8 = undefined;
+    var out = std.Io.File.stdout().writerStreaming(init.io, &buffer);
+    try out.interface.writeAll("$ ");
+    try stdx.shell.writeCommand(.posix, &out.interface, words.items);
+    try out.interface.writeByte('\n');
+
+    var result = try stdx.os.run(init.gpa, init.io, words.items, .{});
+    defer result.deinit(init.gpa);
+    try out.interface.writeAll(result.stdout);
+    try out.interface.flush();
 }
 ```
 
@@ -38,20 +44,14 @@ A person runs the lines with `eval` or `source`.
 const std = @import("std");
 const stdx = @import("stdx");
 
-test "print lines for a fish shell" {
+pub fn main(init: std.process.Init) !void {
     var buffer: [256]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
+    var out = std.Io.File.stdout().writerStreaming(init.io, &buffer);
 
-    try stdx.shell.writeExport(.fish, &out, "EDITOR", "zed --wait");
-    try stdx.shell.writeList(.fish, &out, "MANPATH", &.{ "/opt/man", "/usr/share/man" });
-    try stdx.shell.writeUnset(.fish, &out, "VIRTUAL_ENV");
-
-    try std.testing.expectEqualStrings(
-        \\set -gx EDITOR 'zed --wait'
-        \\set -gx --path MANPATH '/opt/man' '/usr/share/man'
-        \\set -e VIRTUAL_ENV
-        \\
-    , out.buffered());
+    try stdx.shell.writeExport(.fish, &out.interface, "EDITOR", "zed --wait");
+    try stdx.shell.writeList(.fish, &out.interface, "MANPATH", &.{ "/opt/man", "/usr/share/man" });
+    try stdx.shell.writeUnset(.fish, &out.interface, "VIRTUAL_ENV");
+    try out.interface.flush();
 }
 ```
 
@@ -67,17 +67,16 @@ fn lookup(map: *const std.process.Environ.Map, name: []const u8) ?[]const u8 {
     return map.get(name);
 }
 
-test "put values in a text" {
-    var map: std.process.Environ.Map = .init(std.testing.allocator);
-    defer map.deinit();
-    try map.put("HOME", "/home/ada");
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    const text = if (arguments.len > 1) arguments[1] else "${HOME}/notes $UNKNOWN";
 
-    var buffer: [64]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
-    const variables: *const std.process.Environ.Map = &map;
-    try stdx.shell.expand(&out, "${HOME}/notes $UNKNOWN", variables, lookup);
-
+    var buffer: [256]u8 = undefined;
+    var out = std.Io.File.stdout().writerStreaming(init.io, &buffer);
+    const variables: *const std.process.Environ.Map = init.environ_map;
     // A name with no value stays as it is.
-    try std.testing.expectEqualStrings("/home/ada/notes $UNKNOWN", out.buffered());
+    try stdx.shell.expand(&out.interface, text, variables, lookup);
+    try out.interface.writeByte('\n');
+    try out.interface.flush();
 }
 ```

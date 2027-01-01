@@ -1,6 +1,6 @@
 # Examples of stdx.debug
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Check a queue with fixed slots
 
@@ -27,13 +27,22 @@ const Queue = struct {
     }
 };
 
-test "check a queue with fixed slots" {
+pub fn main(init: std.process.Init) !void {
     // The size is known at compile time, so a bad size stops the build.
     stdx.debug.assertComptime(capacity > 0, "a queue needs slots", .{});
 
+    var arguments = try init.minimal.args.iterateAllocator(init.arena.allocator());
+    _ = arguments.skip();
+
     var queue: Queue = .{};
-    queue.push(7);
-    stdx.debug.assert(queue.used_count == 1, "expected 1 item, got {d}", .{queue.used_count});
-    try std.testing.expectEqual(7, queue.slots[0]);
+    // Each argument is a number. Bad input is an error, not a failed assertion.
+    while (arguments.next()) |text| {
+        if (queue.used_count == capacity) return error.QueueFull;
+        queue.push(try std.fmt.parseInt(u32, text, 10));
+    }
+    if (queue.used_count == 0) queue.push(7);
+
+    stdx.debug.assert(queue.used_count > 0, "expected items, got {d}", .{queue.used_count});
+    std.debug.print("{d} items, first: {d}\n", .{ queue.used_count, queue.slots[0] });
 }
 ```

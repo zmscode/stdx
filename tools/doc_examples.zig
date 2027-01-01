@@ -1,5 +1,6 @@
-//! Turns each `zig` block of each `examples.md` into a test file, so that
-//! `zig build test` compiles and runs the examples of the documentation.
+//! Turns each `zig` block of each `examples.md` into a file, so that
+//! `zig build test` compiles the examples of the documentation. Each block is a
+//! program with a `pub fn main`.
 //!
 //! `build.zig` runs it with the source directory and an output directory. It
 //! writes one file for each block, and `root.zig`, which imports them all.
@@ -59,7 +60,10 @@ fn writeBlocks(
         const name = try std.fmt.allocPrint(gpa, "{s}.{d}.zig", .{ path, number });
         std.mem.replaceScalar(u8, name, '/', '.');
         std.mem.replaceScalar(u8, name, '\\', '.');
-        try output.writeFile(io, .{ .sub_path = name, .data = part[0 .. end + 1] });
-        try root.print(gpa, "    _ = @import(\"{s}\");\n", .{name});
+        const code = part[0 .. end + 1];
+        if (std.mem.find(u8, code, "pub fn main(") == null) return error.ExampleWithoutMain;
+        try output.writeFile(io, .{ .sub_path = name, .data = code });
+        // The address of `main` makes the compiler check its body.
+        try root.print(gpa, "    _ = &@import(\"{s}\").main;\n", .{name});
     }
 }

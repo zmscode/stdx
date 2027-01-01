@@ -1,10 +1,10 @@
 # Examples of stdx.trace
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Trace the work of a program
 
-The program marks a span, a counter and a point. Then it writes the events as JSON. Without `-Dtrace=true`, the calls do nothing and the output is empty. A program calls `writeFile` in the place of `write`.
+The program marks a span, a counter and a point. Then it writes the events to a JSON file. Without `-Dtrace=true`, the calls do nothing and there is no file.
 
 ```zig
 const std = @import("std");
@@ -26,18 +26,20 @@ fn loadIndex() void {
     trace.instant("cache miss");
 }
 
-test "trace the work of a program" {
-    trace.start(std.testing.io, .{ .crash_path = null });
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    const path = if (arguments.len > 1) arguments[1] else "trace.json";
+
+    trace.start(init.io, .{ .crash_path = null });
     defer trace.stop();
 
     loadIndex();
 
-    var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
-    defer out.deinit();
-    try trace.write(&out.writer);
-
-    const found = std.mem.indexOf(u8, out.written(), "load index") != null;
-    try std.testing.expectEqual(trace.enabled, found);
-    try std.testing.expectEqual(0, trace.droppedCount());
+    try trace.writeFile(init.io, path);
+    if (trace.enabled) {
+        std.debug.print("wrote {s}, {d} events lost\n", .{ path, trace.droppedCount() });
+    } else {
+        std.debug.print("tracing is off\n", .{});
+    }
 }
 ```

@@ -1,5 +1,8 @@
-// The section that `stdx.Io` reads from `config.zon`. The values are the defaults.
+// A part of the config.zon of your program, not a whole file.
+// It shows only the settings of stdx.Io.Watcher, with their defaults.
 .{
+    // ... your other settings ...
+
     // How `stdx.Io.Watcher` watches. The program selects the paths.
     .watch = .{
         // The time between two looks at the files, in milliseconds. A value
@@ -13,4 +16,6 @@
         // `error.TooManyEntries`.
         .entries_max = 10000,
     },
+
+    // ... your other settings ...
 }

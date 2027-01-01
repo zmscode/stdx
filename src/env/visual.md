@@ -1,16 +1,17 @@
 # Diagrams of stdx.env
 
-## Where a value comes from
+## The value of one field
 
-`load` does this for each field of your struct.
+`load` does this for each field. The environment wins over the `.env` file.
 
 ```mermaid
 flowchart TD
-    A["Variable in the environment?"] -->|yes| V["Use its value"]
-    A -->|no| B["Variable in the .env file?"]
-    B -->|yes| V
-    B -->|no| D["Use the default or null, else error.MissingVariable"]
-    V --> E{"Empty, and the field is not text?"}
-    E -->|yes| D2["Use the default or null, else parse the empty text"]
-    E -->|no| P["Parse with the type of the field, else error.InvalidValue"]
+    set{"Variable set?"}
+    set -->|"yes"| empty{"Empty, and not a text field?"}
+    empty -->|"no"| parse["Parse the text"]
+    set -->|"no"| fallback{"Default or optional?"}
+    empty -->|"yes"| fallback
+    fallback -->|"yes"| def["Default, or null"]
+    fallback -->|"no, not set"| missing["error.MissingVariable"]
+    fallback -->|"no, empty"| parse
 ```

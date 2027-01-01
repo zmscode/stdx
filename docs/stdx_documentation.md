@@ -57,8 +57,13 @@ use it", "What is in it", "Defaults", "Configuration", "Behaviour", "Design" and
 
 ## Examples
 
-A large module may have more than one example. The build must compile and run
-each example of `examples.md`.
+Each example is a real program, not a test. A large module may have more than
+one. The build must compile each example of `examples.md`.
+
+## Configuration samples
+
+A `config.zon` of a module must show clearly that it is a part of the
+`config.zon` of a program.
 
 ## Benchmarks
 
@@ -67,7 +72,8 @@ build mode, the date and the command that repeats the run.
 
 ## Diagrams
 
-Write a diagram by hand only for what the code cannot show, such as a data flow,
+Add a diagram only if it helps a reader understand. Write one by hand only for
+what the code cannot show, such as a data flow,
 a lifecycle, a sequence of calls or a choice between types. Generate a diagram of
 types or imports, and do not keep it in the repository.
 

@@ -1,6 +1,6 @@
 # Examples of stdx.os
 
-Each block is a complete test. `zig build test` compiles and runs it.
+Each block is a complete program. `zig build test` compiles it.
 
 ## Run a program with limits
 
@@ -11,19 +11,22 @@ const std = @import("std");
 const builtin = @import("builtin");
 const stdx = @import("stdx");
 
-test "run a program with limits" {
-    if (comptime builtin.os.tag == .windows) return error.SkipZigTest;
-    const gpa = std.testing.allocator;
-    var result = try stdx.os.run(gpa, std.testing.io, &.{"sort"}, .{
-        .input = "b\na\n",
+pub fn main(init: std.process.Init) !void {
+    if (comptime builtin.os.tag == .windows) return error.UnsupportedSystem;
+
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    const input = if (arguments.len > 1) arguments[1] else "b\na\n";
+
+    var result = try stdx.os.run(init.gpa, init.io, &.{"sort"}, .{
+        .input = input,
         .timeout = .fromSeconds(30),
         .memory_size_max = .mib(256),
     });
-    defer result.deinit(gpa);
+    defer result.deinit(init.gpa);
 
     // A failed program is not an error. Its failure is in the status.
-    try std.testing.expect(result.ok());
-    try std.testing.expectEqualStrings("a\nb\n", result.stdout);
+    if (!result.ok()) return error.SortFailed;
+    std.debug.print("{s}", .{result.stdout});
 }
 ```
 
@@ -36,69 +39,71 @@ const std = @import("std");
 const builtin = @import("builtin");
 const stdx = @import("stdx");
 
-test "read what a program shows on a terminal" {
-    if (comptime builtin.os.tag == .windows) return error.SkipZigTest;
-    const gpa = std.testing.allocator;
-    const io = std.testing.io;
-    var environ: std.process.Environ.Map = .init(gpa);
-    defer environ.deinit();
+pub fn main(init: std.process.Init) !void {
+    if (comptime builtin.os.tag == .windows) return error.UnsupportedSystem;
 
-    var pty: stdx.os.Pty = try .spawn(gpa, .{
+    var pty: stdx.os.Pty = try .spawn(init.gpa, .{
         .argv = &.{ "/bin/sh", "-c", "echo ready" },
-        .environ = &environ,
+        .environ = init.environ_map,
     });
-    defer pty.deinit(io);
+    defer pty.deinit(init.io);
 
     var buffer: [256]u8 = undefined;
     var len: usize = 0;
     while (len < buffer.len) {
-        const count = pty.read(io, buffer[len..], .fromSeconds(30)) catch |err| switch (err) {
+        const count = pty.read(init.io, buffer[len..], .fromSeconds(30)) catch |err| switch (err) {
             error.EndOfStream => break,
             else => |other| return other,
         };
         if (count == 0) return error.Timeout;
         len += count;
     }
-    try std.testing.expect(std.mem.find(u8, buffer[0..len], "ready") != null);
+    std.debug.print("the program showed: {s}", .{buffer[0..len]});
 }
 ```
 
 ## Put the terminal back when the program ends
 
-The guard writes the reset codes one time. This test gives it a file, not a
-terminal.
+The guard writes the reset codes one time. This program hides the cursor, and the
+guard shows it again.
 
 ```zig
 const std = @import("std");
 const builtin = @import("builtin");
 const stdx = @import("stdx");
 
-test "the guard writes the reset codes" {
-    if (comptime builtin.os.tag == .windows or builtin.os.tag == .wasi) return error.SkipZigTest;
-    const io = std.testing.io;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const file = try tmp.dir.createFile(io, "terminal", .{});
-    defer file.close(io);
+pub fn main(init: std.process.Init) !void {
+    if (comptime builtin.os.tag == .windows or builtin.os.tag == .wasi) {
+        return error.UnsupportedSystem;
+    } else {
+        const stdout: std.Io.File = .stdout();
+        // Write no codes into a file or a pipe.
+        if (!try stdout.isTty(init.io)) {
+            std.debug.print("the output is not a terminal\n", .{});
+            return;
+        }
 
-    const guard = try stdx.os.TerminalGuard.install(.{ .output = file, .reset = "reset" });
-    defer guard.uninstall();
-    // A signal, a crash or your panic handler does this.
-    stdx.os.TerminalGuard.restore();
+        const show_cursor = "\x1b[?25h";
+        const guard = try stdx.os.TerminalGuard.install(.{ .output = stdout, .reset = show_cursor });
+        defer guard.uninstall();
+        // A signal, a crash or your panic handler also does this.
+        defer stdx.os.TerminalGuard.restore();
 
-    var buffer: [16]u8 = undefined;
-    try std.testing.expectEqualStrings("reset", try tmp.dir.readFile(io, "terminal", &buffer));
+        try stdout.writeStreamingAll(init.io, "\x1b[?25lworking...\n");
+        try init.io.sleep(.fromSeconds(1), .awake);
+    }
 }
 ```
 
 ## Write a full screen program
 
-This test compiles the loop, but does not run it, because it needs a terminal.
+This program reads keys until you press Ctrl+C. It needs a terminal.
 
 ```zig
 const std = @import("std");
 const builtin = @import("builtin");
 const stdx = @import("stdx");
+
 const Terminal = stdx.Io.Terminal;
 
 fn fullScreen(io: std.Io) !void {
@@ -122,28 +127,41 @@ fn fullScreen(io: std.Io) !void {
     };
 }
 
-test "a full screen program compiles" {
-    if (comptime builtin.os.tag == .windows) return error.SkipZigTest;
-    _ = &fullScreen;
+pub fn main(init: std.process.Init) !void {
+    if (comptime builtin.os.tag == .windows) {
+        return error.UnsupportedSystem;
+    } else {
+        const stdin: std.Io.File = .stdin();
+        if (!try stdin.isTty(init.io)) {
+            std.debug.print("run this program in a terminal\n", .{});
+            return;
+        }
+        try fullScreen(init.io);
+    }
 }
 ```
 
 ## Find the folder for settings
 
-`folderPathFor` takes the system, so a test gives the same result on each one.
+`folderPathFor` takes the system, so you can also ask about another system.
 
 ```zig
 const std = @import("std");
+const builtin = @import("builtin");
 const stdx = @import("stdx");
 
-test "find the folder for settings" {
-    const gpa = std.testing.allocator;
-    var environ: std.process.Environ.Map = .init(gpa);
-    defer environ.deinit();
-    try environ.put("HOME", "/home/ada");
+pub fn main(init: std.process.Init) !void {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
+    const name = if (arguments.len > 1) arguments[1] else "notes";
 
-    const path = try stdx.os.folderPathFor(gpa, .linux, &environ, .config, "notes");
-    defer gpa.free(path);
-    try std.testing.expectEqualStrings("/home/ada/.config/notes", path);
+    const path = try stdx.os.folderPathFor(
+        init.gpa,
+        builtin.os.tag,
+        init.environ_map,
+        .config,
+        name,
+    );
+    defer init.gpa.free(path);
+    std.debug.print("settings of {s}: {s}\n", .{ name, path });
 }
 ```

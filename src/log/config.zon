@@ -1,6 +1,9 @@
-// The keys of stdx.log in config.zon, with their defaults.
+// A part of the config.zon of your program, not a whole file.
+// It shows only the settings of stdx.log, with their defaults.
 // The program selects the name of the section. `log` is usual.
 .{
+    // ... your other settings ...
+
     .log = .{
         // The least important level to log: .err, .warn, .info or .debug.
         .level = .info,
@@ -8,4 +11,6 @@
         // A path needs a build with -Dlog_export=txt or zon.
         .path = null,
     },
+
+    // ... your other settings ...
 }

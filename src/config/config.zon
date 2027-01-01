@@ -1,8 +1,13 @@
-// The keys of stdx.config in config.zon, with their defaults.
+// A part of the config.zon of your program, not a whole file.
+// It shows only the settings of stdx.config, with their defaults.
 // The program selects the name of the section. `interface` is usual.
 .{
+    // ... your other settings ...
+
     .interface = .{
         // Colour in the output: .auto, .always or .never.
         .colour = .auto,
     },
+
+    // ... your other settings ...
 }

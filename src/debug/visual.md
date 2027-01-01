@@ -6,12 +6,12 @@ Choose by who can break the fact, and by when you know it.
 
 ```mermaid
 flowchart TD
-    first{"Is the failure a bug?"}
-    first -->|"no, such as a bad config"| fatal["fatal"]
-    first -->|"yes"| known{"Known at compile time?"}
-    known -->|"yes"| comptime_check["assertComptime"]
+    bug{"Is the failure a bug?"}
+    bug -->|"no: bad config"| fatal["fatal"]
+    bug -->|"yes"| known{"Known at compile time?"}
+    known -->|"yes"| ct["assertComptime"]
     known -->|"no"| who{"Who can break it?"}
-    who -->|"the caller of a library"| guard["guard"]
+    who -->|"caller of a library"| guard["guard"]
     who -->|"only the library"| internal["internalAssert"]
-    who -->|"any code of your program"| assert_check["assert"]
+    who -->|"any of your code"| check["assert"]
 ```

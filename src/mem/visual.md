@@ -1,14 +1,15 @@
 # Diagrams of stdx.mem
 
-## The life of a slot
+## The life of a SlotMap slot
 
-Each change of a slot changes its generation. An old handle then does not match.
+The generation is odd while the slot holds a value, so an old handle does not match.
 
 ```mermaid
 stateDiagram-v2
+    direction LR
     [*] --> unused: init
-    unused --> live: add (generation 1)
-    live --> free: remove (generation + 1, even)
-    free --> live: add (generation + 1, odd)
-    live --> retired: remove (no generation left)
+    unused --> live: add, generation 1
+    live --> free: remove, even
+    free --> live: add, odd
+    live --> retired: remove at the last generation
 ```
