@@ -11,6 +11,19 @@ beside it. Use `jj` commands for status, diffs and commits.
 - After each commit, move the `main` bookmark to it, because `jj commit` does
   not move it: `jj bookmark set main -r @-`.
 
+## Pushing
+
+Push only when the user asks. Push with the script, not with `jj git push`. The
+script is not in the repository, so it exists only on the computer of the owner:
+
+```bash
+scripts/push.fish
+```
+
+It pushes `main`, then moves the `stdx` pin of `toolsx` to that commit. It
+checks `toolsx` first, and commits only its `build.zig.zon`. It does not push
+`toolsx`.
+
 ## Spelling
 
 Write Australian English everywhere: names in the code, comments, documentation,

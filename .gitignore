@@ -2,3 +2,5 @@
 zig-out/
 zig-pkg/
 .DS_Store
+# The push script of this computer. It also moves the stdx pin of toolsx.
+scripts/push.fish
