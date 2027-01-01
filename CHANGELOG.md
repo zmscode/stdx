@@ -33,8 +33,6 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   the type of the arguments.
 - `stdx.shell.word`, which prints a quoted word with `{f}`, and `writeUnset`
   and `writeList`, which write lines that remove a variable or set a list.
-- [docs/maths-rules.md](docs/maths-rules.md), the good and bad points of maths
-  rules in `config.zon`.
 - `stdx.Io.Terminal.Screen` and `Region`, for a full screen program. `render`
   writes only the cells that changed.
 - `splitRows` and `splitColumns` of `Region`, with `stdx.Io.Terminal.Length`.

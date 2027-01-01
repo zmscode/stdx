@@ -21,9 +21,6 @@
 
 - [ ] refresh the design of the `toolsx docs`
     - [ ] (?) possibly add in react, tailwind and routers for more functionality and components
-    - [ ] more themes (see the local `zig-patterns` project for additional themes/colours)
-    - [ ] a refreshed sidebar
-    - [ ] phosphor icons
     - [ ] a proper navigation system between different modules
 - [ ] keep documentation as derived from the zig files themselves
 - [ ] add a #tag system or some way of linking similar/related concepts or functionality?
@@ -31,14 +28,12 @@
 
 ### `stdx.config`
 
-- [ ] add the ability to add, remove, edit config settings programatically in the codebase
 - [ ] add functionality to adjust `config.zon` based on:
     - [ ] the user's operating system
     - [ ] system settings
     - [ ] ...
 - [ ] (?) add some more standardisation to `config.zon` and hence some functions for facilitating that
     - [ ] have required fields with some room for custom fields
-    - [ ] fallback to default values when fields are left out (will require optionals)
 
 ### `stdx.flags`
 
@@ -53,16 +48,8 @@
 
 ### `stdx.math`
 
+- [ ] some additional support for interacting with "infinity"
 - [ ] (?) add number property validation functions similar to the parsing functions in `stdx.fmt`
-- [ ] add an easier interface for casting numbers from different types (ideally one cast function that handles all backend troubles)
-    - [ ] (?) potential for an Options parameter that controls:
-        - [ ] ignores overflows
-        - [ ] allows truncation
-        - [ ] less precision
-        - [ ] handle comptime ints/floats and isize/usize easily as well
-        - [ ] ignore down or upcasting concerns
-- [ ] add an easy conversion between signedness (e.g. u64 -> i64)
-    - [ ] possibility for `config.zon` maths rules
 - [ ] (?) possibly add concrete types for the following:
     - [ ] time units
     - [ ] ...
@@ -109,11 +96,6 @@
 - [ ] add formatting support for network related inputs (ip addresses, ports, http methods)
 - [ ] (?) add conversions between numbers with different bases (detect base from how it's written?)
 - [ ] (?) add conversions from text to a specifc based number (as a number)
-
-### `stdx.log`
-
-- [ ] add timestamp / civil date compatibility
-- [ ] control through `config.zon` over log output path
 
 ### `stdx.heap`
 
@@ -227,6 +209,42 @@
     - from: `stdx.math`, "(?) possibly add concrete types for the following"
     - the result is `stdx.math.Id`
     - done: 2027-01-01 11:24 +1100, commit `0ef0cda9`
+- [x] add an easier interface for casting numbers from different types
+    - from: `stdx.math`
+    - the result is `stdx.math.exactCast`, which also takes comptime numbers, `isize` and `usize`
+    - done: 2027-01-01 11:24 +1100, commit `0ef0cda9`
+- [x] add an easy conversion between signedness (e.g. u64 -> i64)
+    - from: `stdx.math`
+    - `stdx.math.exactCast`, and a table in `math.md` for the other two meanings
+    - done: 2027-01-01 11:24 +1100, commit `0ef0cda9`
+- [x] phosphor icons
+    - from: `docs`, "refresh the design of the `toolsx docs`"
+    - in `toolsx`
+    - done: 2027-01-01 09:04 +1100, `toolsx` commit `e7fcb63d`
+- [x] more themes
+    - from: `docs`, "refresh the design of the `toolsx docs`"
+    - in `toolsx`
+    - done: 2027-01-01 09:04 +1100, `toolsx` commit `e7fcb63d`
+- [x] a refreshed sidebar
+    - from: `docs`, "refresh the design of the `toolsx docs`"
+    - in `toolsx`, with the new page layout
+    - done: 2027-01-01 09:04 +1100, `toolsx` commit `e7fcb63d`
+- [x] add the ability to add, remove, edit config settings programatically in the codebase
+    - from: `stdx.config`
+    - `stdx.zon.Document` has `set`, `append` and `remove`
+    - done: 2026-12-31 02:24 +1100, commit `440eb201`
+- [x] fallback to default values when fields are left out
+    - from: `stdx.config`, "add some more standardisation to `config.zon`"
+    - `stdx.config.File` does this, with no optionals
+    - done: 2027-01-01 05:44 +1100, commit `48d1b7ac`
+- [x] add timestamp / civil date compatibility
+    - from: `stdx.log`
+    - each line has a time, and the export file has the date
+    - done: 2027-01-01 04:07 +1100, commit `d6373e82`
+- [x] control through `config.zon` over log output path
+    - from: `stdx.log`
+    - the result is `stdx.log.Settings.path`
+    - done: 2027-01-01 09:52 +1100, commit `26e05c4b`
 
 ## rejected
 
@@ -240,3 +258,9 @@
     - from: `stdx.heap`
 - (?) make operations that share resources explicit, and have retain/release functions
     - from: project level, "enforce better memory management techniques"
+- (?) an Options parameter for casts: ignore overflow, allow truncation, less precision, ignore up and down casts
+    - from: `stdx.math`, "add an easier interface for casting numbers"
+    - it hides what a cast can lose
+- `config.zon` maths rules
+    - from: `stdx.math`, "add an easy conversion between signedness"
+    - a text file would change what the code means
