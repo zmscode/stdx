@@ -27,6 +27,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   error, and the name of a missing, repeated or wrong column.
 - `stdx.grammars.env.write`: a struct as a `.env` file.
 - `stdx.syntax.Lexer` and `Rule`: a lexer from a table of rules, with modes.
+- `stdx.syntax.Parser`: lookahead, nesting limit, errors and recovery.
 
 #### Fixed
 

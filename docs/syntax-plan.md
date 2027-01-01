@@ -511,7 +511,7 @@ A move and a change are in different commits, so that the review is easy.
 ### Phase 3: lexer and parser
 
 - [x] 11. Add `Lexer` and `TokenList`.
-- [ ] 12. Add `Parser`.
+- [x] 12. Add `Parser`.
 - [ ] 13. Add `grammars.ini`, which reads and writes.
 
 ### Phase 4: XML

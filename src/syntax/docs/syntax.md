@@ -1,7 +1,7 @@
 # stdx.syntax
 
-The shared parts of readers and writers: a cursor, runs of bytes, escapes, a lexer
-and the place of an error.
+The shared parts of readers and writers: a cursor, runs of bytes, escapes, a lexer, a
+parser and the place of an error.
 
 ## When to use it
 
@@ -26,6 +26,8 @@ The module knows no format. It is the first part of a larger plan, in
 - `Lexer`: a lexer type from a table of rules, for a slice of text.
 - `Rule`: one way to make a token, in one mode.
 - `Match`, `Run` and `Delimited`: the bytes that a rule takes.
+- `Parser`: one token of lookahead, a depth and a list of errors, for your own
+  grammar functions.
 
 ### Write
 
@@ -39,6 +41,7 @@ The module knows no format. It is the first part of a larger plan, in
 
 ## Defaults
 
+- `Parser.depth_max`: 64. Set the field to change it.
 - `Cursor.index`: 0, which is the start of the text.
 - `Diagnostic`: a place of all zeros, and empty texts. This means that there is
   no error.
@@ -57,6 +60,9 @@ The module knows no format. It is the first part of a larger plan, in
 - `findAnyOf` and `takeRun` read many bytes at a time. Their set can change at
   run time. Its size is `comptime`.
 - `writeEscaped` does not flush.
+- A `Parser` records an error in your slice, and then returns it. A full slice
+  gets no more.
+- `Parser.skipPast` continues after an error, so one run can find more errors.
 - The module keeps no state. The code does not depend on the platform.
 - `Place.of` asserts that the offset is not past the end of the text.
 - `Place.of` and `Cursor.place` read the text up to the byte. Call them after

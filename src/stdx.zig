@@ -104,6 +104,7 @@ test {
     _ = @import("simd/tests/simd_test.zig");
     _ = @import("sort/tests/sort_test.zig");
     _ = @import("syntax/tests/lexer_test.zig");
+    _ = @import("syntax/tests/parser_test.zig");
     _ = @import("syntax/tests/syntax_test.zig");
     _ = @import("testing/tests/check_test.zig");
     _ = @import("testing/tests/guard_allocator_test.zig");

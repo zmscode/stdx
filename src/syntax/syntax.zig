@@ -1,5 +1,5 @@
 //! The shared parts of readers and writers: a cursor, runs of bytes, escapes, a
-//! lexer and the place of an error.
+//! lexer, a parser and the place of an error.
 //!
 //! The overview of the module is in `docs/syntax.md`, beside this file.
 //!
@@ -14,6 +14,7 @@
 
 const escape = @import("escape.zig");
 const lexer = @import("lexer.zig");
+const parser = @import("parser.zig");
 const scan = @import("scan.zig");
 
 /// A set of byte values, for a test of one byte.
@@ -32,6 +33,8 @@ pub const findAnyOf = scan.findAnyOf;
 pub const Lexer = lexer.Lexer;
 /// The bytes that a rule of a lexer takes.
 pub const Match = lexer.Match;
+/// Makes a parser type over a lexer.
+pub const Parser = parser.Parser;
 /// A line, a column and a byte offset in a text.
 pub const Place = Diagnostic.Place;
 /// One way to make a token, in one mode.

@@ -150,3 +150,43 @@ pub fn main() !void {
     std.debug.print("{d}\n", .{total}); // 356
 }
 ```
+
+## Parse a grammar of your own
+
+Your functions give the grammar. The parser gives the next token and records each
+error.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+const Kind = enum { number, plus };
+const Mode = enum { sum };
+const digits: stdx.syntax.ByteSet = .range('0', '9');
+
+const Lexer = stdx.syntax.Lexer(Kind, Mode, &.{
+    .{ .mode = .sum, .match = .{ .run = .{ .first = .init(" "), .rest = .init(" ") } }, .kind = null },
+    .{ .mode = .sum, .match = .{ .run = .{ .first = digits, .rest = digits } }, .kind = .number },
+    .{ .mode = .sum, .match = .{ .literal = "+" }, .kind = .plus },
+});
+const Parser = stdx.syntax.Parser(Lexer);
+
+fn sum(parser: *Parser) !u64 {
+    var total: u64 = 0;
+    while (true) {
+        const token = try parser.expect(.number, "a number");
+        total += try std.fmt.parseInt(u64, parser.lexer.slice(token), 10);
+        if (try parser.accept(.plus) == null) return total;
+    }
+}
+
+pub fn main() !void {
+    var diagnostics: [4]stdx.syntax.Diagnostic = undefined;
+    var parser: Parser = .init(try .init("1 + + 2", .sum), &diagnostics);
+
+    _ = sum(&parser) catch {};
+    for (parser.errors()) |found| {
+        std.debug.print("column {d}: expected {s}\n", .{ found.place.column, found.expected });
+    }
+}
+```
