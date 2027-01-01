@@ -64,6 +64,8 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Focus`](focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
 - [`Tabs`](Tabs.zig): a row of titles, and [`Dialog`](Dialog.zig): a question
   with buttons over the screen.
+- [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of
+  each part.
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
   one call. `zig build demo` runs [a small program](../../../examples/tui.zig).
 

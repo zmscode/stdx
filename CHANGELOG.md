@@ -61,6 +61,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `draw.writeScrollbar`.
 - `stdx.Io.Terminal.Focus`, which moves the keys from part to part.
 - `stdx.Io.Terminal.Tabs` and `Dialog`.
+- `stdx.Io.Terminal.Theme`, dark and light styles for each part.
 - `stdx.Io.Terminal.Splitter`, two parts with a border that the mouse drags.
   `highlight` colours both sides of it, and `Region.restyleLines` does this for
   any box lines.

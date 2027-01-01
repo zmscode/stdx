@@ -108,6 +108,18 @@ test "a dialog takes keys and clicks until one chooses" {
     try testing.expectEqual(.ignored, dialog.handle(.resize));
 }
 
+test "a theme gives the settings of each part" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 3, .columns = 10 });
+    defer screen.deinit(testing.allocator);
+    const theme: terminal.Theme = .of(.light);
+
+    try theme.box(screen.area(), "a", true);
+    try expectText(&screen, "╭─ a ────╮\n│        │\n╰────────╯\n");
+    try testing.expectEqualDeep(theme.selected, theme.list().selected_style);
+    try testing.expectEqualDeep(theme.button, theme.dialog("", "?", &.{"OK"}).button_style);
+    try testing.expect(!std.meta.eql(theme.selected, terminal.Theme.dark.selected));
+}
+
 test "fuzz a text view with any text" {
     try testing.fuzz({}, fuzzView, .{});
 }

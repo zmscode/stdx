@@ -32,6 +32,7 @@ pub const TextView = @import("TextView.zig");
 pub const Focus = @import("focus.zig").Focus;
 pub const Tabs = @import("Tabs.zig");
 pub const Dialog = @import("Dialog.zig");
+pub const Theme = @import("Theme.zig");
 pub const ColourScheme = input_parser.ColourScheme;
 pub const TextField = @import("TextField.zig");
 pub const Length = @import("../../math/layout.zig").Length;
