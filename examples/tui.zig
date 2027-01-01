@@ -263,14 +263,21 @@ fn match(state: *State) void {
 
 /// Draws one frame.
 fn view(area: Terminal.Region, state: *State) !void {
-    const header, const body, const footer = area.splitRows(.{ .{ .fixed = 1 }, .fill, .{ .fixed = 1 } });
+    // A large title takes 2 rows.
+    const title_rows: u16 = if (area.screen.text_scaling) 2 else 1;
+    const header, const body, const footer = area.splitRows(.{ .{ .fixed = title_rows }, .fill, .{ .fixed = 1 } });
     const side, const detail = state.side.areas(body);
     state.areas = .{};
 
     var title_buffer: [48]u8 = undefined;
     const focus = if (state.focused) "" else ", not focused";
     const title = try std.fmt.bufPrint(&title_buffer, "stdx demo, {t} terminal{s}", .{ state.scheme, focus });
-    try draw.writeRule(header, header.columns, .{ .title = title, .line = .heavy, .alignment = .centre });
+    if (header.screen.text_scaling) {
+        // A terminal with the text size code shows a large title.
+        _ = header.printScaled(title, 2, .{ .bold = true });
+    } else {
+        try draw.writeRule(header, header.columns, .{ .title = title, .line = .heavy, .alignment = .centre });
+    }
     try drawFiles(side, state);
     try drawDetail(detail, state);
     drawFooter(footer, state);

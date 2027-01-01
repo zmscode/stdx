@@ -62,6 +62,9 @@ shown_pointer: Pointer = .default,
 colour_depth: terminal_module.ColourDepth = .full,
 /// `false` for a terminal that shows plain underlines only.
 styled_underlines: bool = true,
+/// `true` for a terminal with the text size code of kitty. Without it,
+/// `Region.printScaled` writes the usual size.
+text_scaling: bool = false,
 /// The links of the cells.
 links: *LinkTable,
 /// `true` when the terminal can show something other than `shown`.
@@ -138,6 +141,7 @@ pub fn resize(
     new.shown_pointer = screen.shown_pointer;
     new.colour_depth = screen.colour_depth;
     new.styled_underlines = screen.styled_underlines;
+    new.text_scaling = screen.text_scaling;
     screen.deinit(gpa);
     screen.* = new;
 }
@@ -212,6 +216,20 @@ pub fn render(
     try render_module.render(screen, terminal);
 }
 
+/// Tells if the cell is under a large character and shows as a space in text.
+fn isCovered(
+    /// One row of cells.
+    line: []const Cell,
+    /// The column of the cell.
+    column: usize,
+) bool {
+    const part = line[column].scale;
+    if (part.factor == 0 or line[column].shape.width != 0) return false;
+
+    // The second column of a wide character has no text of its own.
+    return !(part.row == 0 and part.column == 1 and line[column - 1].shape.width == 2);
+}
+
 /// Writes the next frame as plain lines, with no spaces at the end of a line. Use
 /// it for tests and logs.
 ///
@@ -230,8 +248,10 @@ pub fn writeText(
     for (0..screen.size.rows) |row| {
         const line = screen.cells[row * screen.size.columns ..][0..screen.size.columns];
         var end = line.len;
-        while (end > 0 and line[end - 1].isSpace()) : (end -= 1) {}
-        for (line[0..end]) |*cell| try out.writeAll(cell.bytes());
+        while (end > 0 and (line[end - 1].isSpace() or isCovered(line, end - 1))) : (end -= 1) {}
+        for (line[0..end], 0..) |*cell, column| {
+            try out.writeAll(if (isCovered(line, column)) " " else cell.bytes());
+        }
         try out.writeByte('\n');
     }
 }

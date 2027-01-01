@@ -205,7 +205,7 @@ pub fn restyleLines(
             const bytes = old.bytes();
             // U+2500 to U+257F in UTF-8.
             const is_line = bytes.len == 3 and bytes[0] == 0xe2 and (bytes[1] == 0x94 or bytes[1] == 0x95);
-            if (is_line) old.* = region.makeCell(bytes, 1, style);
+            if (is_line and old.scale.factor == 0) old.* = region.makeCell(bytes, 1, style);
         }
     }
 }
@@ -291,6 +291,77 @@ pub fn printAt(
     }
 
     return column;
+}
+
+/// Writes one line of large text at the top left of the region, with the text size
+/// code of kitty. A character of the text takes `factor` rows, and `factor` times
+/// its usual columns. Text that does not fit whole is lost.
+///
+/// The text has the usual size when the terminal does not have the code, or the
+/// region or screen has fewer rows than `factor`.
+///
+/// ```zig
+/// const end = area.printScaled("Build failed", 2, .{ .bold = true });
+/// ```
+///
+/// Returns the column after the last character that it wrote.
+pub fn printScaled(
+    /// The region.
+    region: Region,
+    /// UTF-8 text.
+    text: []const u8,
+    /// How many times larger, from 2 to 7. 0 and 1 write the usual size.
+    factor: u3,
+    /// How it looks.
+    style: Style,
+) u16 {
+    const screen = region.screen;
+    const fits = factor > 1 and region.rows >= factor and
+        @as(u32, region.position.row) + factor <= screen.size.rows;
+    if (!screen.text_scaling or !fits) return region.printAt(.{}, text, style);
+
+    var column: u16 = 0;
+    var index: usize = 0;
+    // Each turn reads at least one byte.
+    while (index < text.len) {
+        const glyph = glyph_module.next(text[index..]);
+        index += glyph.len;
+        if (glyph.width == 0) continue;
+        const width = @as(u16, glyph.width) * factor;
+        if (@as(u32, column) + width > region.line().len) break;
+        region.putScaled(column, glyph_module.fit(glyph.bytes, cell_module.text_len_max), glyph.width, factor, style);
+        column += width;
+    }
+
+    return column;
+}
+
+/// Writes one large character.
+fn putScaled(
+    /// The region, with room for the character.
+    region: Region,
+    /// Its first column.
+    column: u16,
+    /// One character.
+    bytes: []const u8,
+    /// The number of its cells at the usual size.
+    width: u2,
+    /// How many times larger, from 2 to 7.
+    factor: u3,
+    /// How it looks.
+    style: Style,
+) void {
+    const columns = @as(u16, width) * factor;
+    for (0..factor) |down| {
+        const one = region.row(@intCast(down));
+        // Spaces first, which remove each character that the new one covers a part of.
+        for (0..columns) |part| one.store(column + @as(u16, @intCast(part)), region.makeCell(" ", 1, style));
+        for (one.line()[column..][0..columns], 0..) |*cell, part| {
+            const is_first = down == 0 and part == 0;
+            cell.* = region.makeCell(if (is_first) bytes else "", if (is_first) width else 0, style);
+            cell.scale = .{ .factor = factor, .column = @intCast(part), .row = @intCast(down) };
+        }
+    }
 }
 
 /// Divides the region into lines from top to bottom, one part for each length.
@@ -431,6 +502,8 @@ fn store(
     const index = @as(usize, region.position.row) * size.columns + region.position.column + column;
     const all = region.screen.cells;
     const screen_column = region.position.column + column;
+    // A large character goes as a whole.
+    if (all[index].scale.factor != 0) region.removeScaled(index);
     const old = all[index].shape.width;
 
     // The second cell of a wide character: its first cell is before it.
@@ -438,6 +511,23 @@ fn store(
     // The first cell of a wide character: its second cell is after it.
     if (old == 2 and screen_column + 1 < size.columns) blank(&all[index + 1]);
     all[index] = cell;
+}
+
+/// Makes each cell of a large character a space.
+fn removeScaled(
+    /// The region.
+    region: Region,
+    /// The index in the screen of one of its cells.
+    index: usize,
+) void {
+    const all = region.screen.cells;
+    const columns: usize = region.screen.size.columns;
+    const part = all[index].scale;
+    const first = index - part.row * columns - part.column;
+    const width = @as(usize, all[first].shape.width) * part.factor;
+    for (0..part.factor) |down| {
+        for (all[first + down * columns ..][0..width]) |*cell| blank(cell);
+    }
 }
 
 /// Makes a cell a space, and keeps its colours, attributes and link.
@@ -448,6 +538,7 @@ fn blank(
     cell.text = @splat(0);
     cell.text[0] = ' ';
     cell.shape = .{ .len = 1, .width = 1 };
+    cell.scale = .{};
 }
 
 /// Adds a combining mark to the character before `column`. The mark is lost when
@@ -464,6 +555,8 @@ fn join(
     var before: usize = @min(column, cells.len);
     if (before == 0) return;
     before -= 1;
+    // A large character takes no more marks.
+    if (cells[before].scale.factor != 0) return;
     if (cells[before].shape.width == 0 and before > 0) before -= 1;
 
     const target = &cells[before];

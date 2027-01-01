@@ -248,7 +248,7 @@ fn askTerminal(
     session: *Session,
 ) (Io.Writer.Error || Io.Cancelable)!void {
     if (session.options.query_timeout) |limit| {
-        try session.writer.interface.writeAll(Capabilities.query);
+        try session.writer.interface.writeAll(Capabilities.text_scale_query ++ Capabilities.query);
         try session.writer.interface.flush();
         session.input.readCapabilities(session.io, &session.capabilities, limit) catch |err| switch (err) {
             error.Canceled => return error.Canceled,
@@ -257,6 +257,7 @@ fn askTerminal(
         };
     }
     session.screen.styled_underlines = session.capabilities.styled_underlines;
+    session.screen.text_scaling = session.capabilities.text_scaling;
     session.screen.colour_depth = session.options.colour_depth orelse session.capabilities.colour_depth;
 }
 

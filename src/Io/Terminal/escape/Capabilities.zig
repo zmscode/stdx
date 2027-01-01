@@ -44,6 +44,15 @@ pub const query = "\x1b[>0q" ++ // The name and the version.
     "\x1b[?u" ++ // The kitty keyboard protocol.
     "\x1b[c";
 
+/// Asks if it has the text size code of kitty. It writes a large space at the top
+/// left, so send it before `query` on the alternate screen only. The two places
+/// of the cursor differ by 2 columns when the terminal has the code.
+pub const text_scale_query = "\x1b[H\x1b[?6n\x1b]66;s=2; \x07\x1b[?6n";
+
+/// Text can be larger than a cell, with `Region.printScaled`.
+text_scaling: bool = false,
+/// The column of the first cursor report of `text_scale_query`.
+probe_column: ?u16 = null,
 /// The colours that it shows.
 colour_depth: ColourDepth = .full,
 /// Curly and other underlines, and their colours.
@@ -135,6 +144,8 @@ pub fn read(
 ) bool {
     var replies: Replies = .{ .bytes = bytes };
     var is_done = false;
+    // Each call reads all the bytes again, from the first report.
+    capabilities.probe_column = null;
     while (replies.next()) |reply| {
         if (!reply.is_answer) continue;
         capabilities.answered = true;
@@ -206,8 +217,26 @@ fn readCode(
     const final = body[body.len - 1];
     if (final == 'u') capabilities.kitty_keyboard = true;
     if (final == 'y') capabilities.readMode(body[0 .. body.len - 1]);
+    if (final == 'R') capabilities.readCursor(body[0 .. body.len - 1]);
 
     return final == 'c';
+}
+
+/// A report of the cursor, which `text_scale_query` asks for two times.
+fn readCursor(
+    /// The capabilities.
+    capabilities: *Capabilities,
+    /// The row, `;` and the column. A page number can follow.
+    body: []const u8,
+) void {
+    var parts = std.mem.splitScalar(u8, body, ';');
+    _ = parts.next();
+    const column = std.fmt.parseInt(u16, parts.next() orelse "", 10) catch return;
+    const first = capabilities.probe_column orelse {
+        capabilities.probe_column = column;
+        return;
+    };
+    if (column == @as(u32, first) + 2) capabilities.text_scaling = true;
 }
 
 /// The answer for a mode: its number, `;`, its state and `$`.

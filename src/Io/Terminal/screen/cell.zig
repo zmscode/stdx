@@ -43,6 +43,24 @@ pub const Shape = packed struct(u8) {
     width: u4,
 };
 
+/// The part of a large character that a cell holds. All 0 for usual text.
+///
+/// ```zig
+/// const scale: Scale = .{ .factor = 2 }; // The first cell of double size text.
+/// ```
+pub const Scale = packed struct(u16) {
+    /// How many times larger, from 2 to 7. 0 for usual text.
+    factor: u3 = 0,
+    /// The column of the cell in the large character, from 0.
+    column: u4 = 0,
+    /// The row of the cell in the large character, from 0.
+    row: u3 = 0,
+    /// 0 in each cell of a frame. `render` uses it for a cell that it erased.
+    erased: u1 = 0,
+    /// Always 0.
+    unused: u5 = 0,
+};
+
 /// A character with its style, in 32 bytes. Bytes of `text` that it does not use
 /// are 0, so that two equal cells have equal bits.
 ///
@@ -65,8 +83,8 @@ pub const Cell = extern struct {
     underline_colour: u32,
     /// The link, as a number of the `LinkTable` of the screen. 0 for none.
     link: u16,
-    /// Always 0.
-    unused: u16,
+    /// The part of a large character, from `Region.printScaled`.
+    scale: Scale,
 
     /// A space with no style.
     pub const empty: Cell = .init(" ", 1, .{});
@@ -104,7 +122,7 @@ pub const Cell = extern struct {
             .underline_colour = if (style.underline) packColour(style.underline_colour) else 0,
             // The region sets it, because the screen holds the links.
             .link = 0,
-            .unused = 0,
+            .scale = .{},
         };
         @memcpy(cell.text[0..text.len], text);
 

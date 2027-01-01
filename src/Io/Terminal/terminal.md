@@ -371,6 +371,18 @@ switch (try session.next(null) orelse return) {
 The call does not wait, and the terminal can send other events first. A program
 cannot tell this text from a paste.
 
+## Large text
+
+`region.printScaled` writes text that is 2 to 7 times larger:
+
+```zig
+_ = area.printScaled("Build failed", 2, .{ .bold = true });
+```
+
+A `Session` asks the terminal if it can, and sets `Screen.text_scaling`. Without
+it, the text has the usual size, so plan the layout for both. A write over any
+cell of a large character removes all of it.
+
 ## Limits
 
 - A cell holds at most 14 bytes of one character. A longer one is cut between code
@@ -399,7 +411,8 @@ cannot tell this text from a paste.
   no links. The screen functions write nothing to it.
 - A terminal can refuse to give the clipboard, or ask the user first. Then
   `requestClipboard` gets no answer.
-- The module cannot change the size of text.
+- Large text works in a terminal with the text size code of kitty, which is
+  kitty 0.40 or later. Other terminals show the usual size.
 - Without extended keys, Ctrl-I is Tab, Ctrl-M is Enter, and Super does not come.
 - The system and the terminal take many shortcuts with Super.
 - With an `Io` that cannot wait with a time limit, an escape code must come in

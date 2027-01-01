@@ -81,9 +81,57 @@ pub fn render(
         .styled_underlines = screen.styled_underlines,
     };
 
+    if (screen.text_scaling) {
+        // A large character moves a write into its lower rows to the side. So it
+        // goes before a cell of its place changes.
+        if (all) try eraseAll(&pen) else try eraseScaled(screen, &pen);
+    }
     try writeCells(screen, &pen, all);
     try finish(screen, &pen, all);
     screen.stale = false;
+}
+
+/// Erases the whole screen, which can hold large characters anywhere.
+fn eraseAll(
+    /// The state of the terminal.
+    pen: *Pen,
+) Io.Writer.Error!void {
+    try pen.start();
+    try pen.out.writeAll("\x1b[2J");
+}
+
+/// Erases each large character of which a cell changed, and marks its cells so
+/// that `writeCells` writes them again.
+fn eraseScaled(
+    /// The screen.
+    screen: *Screen,
+    /// The state of the terminal.
+    pen: *Pen,
+) Io.Writer.Error!void {
+    const columns: usize = screen.size.columns;
+    for (screen.shown, 0..) |*old, index| {
+        const part = old.scale;
+        if (part.factor == 0 or part.row != 0 or part.column != 0) continue;
+        const width = @as(usize, old.shape.width) * part.factor;
+        const is_same = for (0..part.factor) |row| {
+            const start = index + row * columns;
+            const same = for (screen.cells[start..][0..width], screen.shown[start..][0..width]) |*cell, *was| {
+                if (!cell.eql(was)) break false;
+            } else true;
+            if (!same) break false;
+        } else true;
+        if (is_same) continue;
+
+        const position: Position = .{ .row = @intCast(index / columns), .column = @intCast(index % columns) };
+        try pen.start();
+        // A write to the first cell removes the whole character.
+        try writeMove(pen.out, position);
+        try pen.out.writeByte(' ');
+        pen.cursor = null;
+        for (0..part.factor) |row| {
+            for (screen.shown[index + row * columns ..][0..width]) |*was| was.scale = .{ .erased = 1 };
+        }
+    }
 }
 
 /// Writes each changed cell, and records it as shown.
@@ -148,6 +196,20 @@ fn writeCell(
     try pen.start();
     if (pen.cursor == null or !std.meta.eql(pen.cursor.?, position)) try writeMove(pen.out, position);
     try writeStyle(pen, cell);
+    if (cell.scale.factor != 0) {
+        // The text size code, with the scale and the width.
+        var code: Code = .{};
+        code.add("\x1b]66;s=");
+        code.addNumber(cell.scale.factor);
+        code.add(":w=");
+        code.addNumber(cell.shape.width);
+        code.add(";");
+        code.add(cell.bytes());
+        code.add("\x07");
+        try pen.out.writeAll(code.bytes[0..code.len]);
+        pen.cursor = null;
+        return;
+    }
     try pen.out.writeAll(cell.bytes());
 
     const end = @as(u32, position.column) + cell.shape.width;

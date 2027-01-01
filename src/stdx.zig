@@ -55,6 +55,7 @@ test {
     _ = @import("Io/tests/widget_test.zig");
     _ = @import("Io/tests/fix_test.zig");
     _ = @import("Io/tests/clipboard_test.zig");
+    _ = @import("Io/tests/scale_test.zig");
     _ = @import("Io/tests/state_test.zig");
     _ = @import("Io/tests/strip_test.zig");
     _ = @import("Io/tests/terminal_test.zig");

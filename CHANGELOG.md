@@ -37,6 +37,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.Io.Terminal` writes large text with the text size code of kitty:
+  `Region.printScaled`, `Screen.text_scaling` and
+  `Capabilities.text_scaling`. Other terminals show the usual size. The `demo`
+  shows a large title.
 - `stdx.Io.Terminal` reads the clipboard: `Session.requestClipboard`,
   `requestClipboard` and `Parser.expectClipboard`. The text comes as `.text`
   events. `Session.copyToClipboard` writes it. In `browse`, Ctrl-V pastes into
