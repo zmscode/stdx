@@ -94,6 +94,8 @@ pub fn main(init: std.process.Init) !void {
         };
     }
     try run.one("5000 shapes", []const Shape, try run.text(shapes, .{}), 100);
+    const any = std.json.Value;
+    try run.one("Records of any type", any, try run.text(records, .{}), 100);
     try documents(init, out);
     try out.flush();
 }

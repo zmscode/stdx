@@ -103,9 +103,10 @@ The idea for JSONC comes from `jsonc.zig` of baskingspot/stdx.
 - A hexadecimal number has a maximum of 128 bits.
 - The module parses a text two times when `std.json` must read it. An error is
   such a case.
-- `std.json.Value`, a type with `jsonParse` and a type with an array that has a
-  sentinel go to `std.json`, with no gain in speed. So does a text that gives a
-  byte slice as a list of numbers.
+- A type with its own `jsonParse`, other than `std.json.Value` and
+  `std.json.ArrayHashMap`, goes to `std.json`, with no gain in speed. So does a
+  type with an array that has a sentinel, and a `std.json.Value` with more than
+  128 open lists and objects.
 - `parse` makes a copy of the text. A result of `parseBorrowed` is valid only
   while the text stays as it is.
 - The parsers do not limit the depth of a type that contains itself. Limit the
@@ -133,7 +134,8 @@ with no comments has almost the same speed.
 - Long strings: 11 times faster.
 - Long escaped strings: 2.2 times faster.
 - Short escaped strings: 2.4 times faster.
-- 5000 shapes, with unions, tuples, byte arrays and vectors: 4.7 times faster.
+- 5000 shapes, with unions, tuples, byte arrays and vectors: 4.3 times faster.
+- 5000 records as `std.json.Value`: 2.5 times faster.
 
 For 2 million documents of one line each, parsed alone into a struct of strings
 and numbers, in ReleaseSafe:

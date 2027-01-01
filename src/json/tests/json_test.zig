@@ -321,6 +321,95 @@ test "damaged texts of these types give the same result as std" {
     }
 }
 
+/// Two values are the same when they have the same kinds, order and bytes.
+fn expectSameValue(expected: std.json.Value, found: std.json.Value) !void {
+    try testing.expectEqual(std.meta.activeTag(expected), std.meta.activeTag(found));
+    switch (expected) {
+        .null => {},
+        .bool => |item| try testing.expectEqual(item, found.bool),
+        .integer => |item| try testing.expectEqual(item, found.integer),
+        // The bits tell `-0` from `0`.
+        .float => |item| try testing.expectEqual(@as(u64, @bitCast(item)), @as(u64, @bitCast(found.float))),
+        .number_string => |item| try testing.expectEqualStrings(item, found.number_string),
+        .string => |item| try testing.expectEqualStrings(item, found.string),
+        .array => |item| {
+            try testing.expectEqual(item.items.len, found.array.items.len);
+            for (item.items, found.array.items) |a, b| try expectSameValue(a, b);
+        },
+        .object => |item| {
+            try testing.expectEqual(item.count(), found.object.count());
+            for (item.keys(), found.object.keys()) |a, b| try testing.expectEqualStrings(a, b);
+            for (item.values(), found.object.values()) |a, b| try expectSameValue(a, b);
+        },
+    }
+}
+
+/// Does what `expectAsStd` does, for the two types that `std` parses itself.
+fn expectDynamicAsStd(text: []const u8) !void {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const Map = std.json.ArrayHashMap(u16);
+    for ([_]json.Dialect{ .json, .jsonc }) |dialect| {
+        const copy = try a.dupe(u8, text);
+        if (dialect == .jsonc) json.blankComments(copy, null) catch continue;
+        const options: json.ParseOptions = .{ .dialect = dialect };
+        if (std.json.parseFromSliceLeaky(std.json.Value, a, copy, .{})) |expected| {
+            try expectSameValue(expected, try json.parse(std.json.Value, a, text, options));
+        } else |err| {
+            try testing.expectError(err, json.parse(std.json.Value, a, text, options));
+        }
+        if (std.json.parseFromSliceLeaky(Map, a, copy, .{})) |expected| {
+            const found = try json.parse(Map, a, text, options);
+            try testing.expectEqual(expected.map.count(), found.map.count());
+            for (expected.map.keys(), found.map.keys()) |x, y| try testing.expectEqualStrings(x, y);
+            try testing.expectEqualSlices(u16, expected.map.values(), found.map.values());
+        } else |err| {
+            try testing.expectError(err, json.parse(Map, a, text, options));
+        }
+    }
+}
+
+const dynamic_texts = [_][]const u8{
+    "{}",
+    "[]",
+    "{\"a\":1,\"b\":2}",
+    "[null,true,false,0,-0,1.5,-2e3,1e999,9223372036854775807,9223372036854775808,\"x\\n\"]",
+    "{\"a\":{\"b\":[{},[],{\"c\":\"d\"}]},}",
+    "[1, // one\n 2 /* two */,]",
+    "{\"a\":1,\"a\":2}",
+    "[,]",
+    "{,}",
+    "[-]",
+    "[01]",
+    "tru",
+    "",
+};
+
+test "parse gives the same values as std for a value of any type" {
+    for (dynamic_texts) |text| try expectDynamicAsStd(text);
+
+    // A text with more open lists than the fast parser takes.
+    const deep: [200]u8 = @as([100]u8, @splat('[')) ++ @as([100]u8, @splat(']'));
+    try expectDynamicAsStd(&deep);
+
+    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
+    const random = prng.random();
+    var buffer: [512]u8 = undefined;
+    for (0..20_000) |turn| {
+        const seed = dynamic_texts[turn % 6];
+        var text: std.ArrayList(u8) = .initBuffer(&buffer);
+        text.appendSliceAssumeCapacity(seed);
+        for (0..1 + random.uintLessThan(usize, 3)) |_| {
+            const at = random.uintAtMost(usize, text.items.len);
+            const piece = rare_pieces[random.uintLessThan(usize, rare_pieces.len)];
+            const cut = @min(random.uintLessThan(usize, 4), text.items.len - at);
+            try text.replaceRangeBounded(at, cut, piece);
+        }
+        try expectDynamicAsStd(text.items);
+    }
+}
+
 test "parse gives the same result as std for hard texts" {
     const texts = [_][]const u8{
         \\{"b":true,"u":255,"i":-2147483648,"big":340282366920938463463374607431768211455}

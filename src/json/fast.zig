@@ -52,6 +52,9 @@ const Number = struct {
 /// The compile-time branches that the loops over the fields of a type can use.
 const comptime_quota = 1_000_000;
 
+/// The most lists and objects that can be open in a `std.json.Value`.
+const nesting_max = 128;
+
 /// What the parser accepts.
 ///
 /// ```zig
@@ -69,18 +72,19 @@ pub const Options = struct {
     writable: ?[]u8 = null,
 };
 
-/// Tells if this parser can read a `T`. A type with `jsonParse`, such as
-/// `std.json.Value`, is an example that it cannot read.
+/// Tells if this parser can read a `T`. A type with its own `jsonParse` is an
+/// example that it cannot read, unless the type is `std.json.Value` or
+/// `std.json.ArrayHashMap`.
 ///
-/// Returns `true` for a boolean, an integer, a float, an enum, and for a pointer,
+/// Returns `true` for those two, and for a boolean, an integer, a float, an enum, and for a pointer,
 /// optional, array, vector, slice, struct, tuple or tagged union of types that it
 /// can read.
 ///
 /// ```zig
-/// // A struct of plain fields goes to this parser. A type with its own parser
-/// // does not.
-/// comptime std.debug.assert(fast.supports(struct { port: u16 }));
-/// comptime std.debug.assert(!fast.supports(std.json.Value));
+/// // A struct goes to this parser, also with a field of any JSON. A `volatile`
+/// // list does not.
+/// comptime std.debug.assert(fast.supports(struct { extra: std.json.Value }));
+/// comptime std.debug.assert(!fast.supports([]volatile u16));
 /// ```
 pub fn supports(
     /// The type of the result.
@@ -105,6 +109,8 @@ fn supportsSeen(
         if (earlier == T) return true;
     }
     const next = seen ++ .{T};
+    if (T == std.json.Value) return true;
+    if (MapValue(T)) |Value| return supportsSeen(Value, next);
 
     return switch (@typeInfo(T)) {
         .bool, .int, .float => true,
@@ -140,6 +146,19 @@ fn supportsFields(
     }
 
     return true;
+}
+
+/// Returns the type of one value when `T` is a `std.json.ArrayHashMap`.
+fn MapValue(
+    /// The type to examine.
+    comptime T: type,
+) ?type {
+    if (@typeInfo(T) != .@"struct" or !@hasField(T, "map")) return null;
+    const Map = @FieldType(T, "map");
+    if (@typeInfo(Map) != .@"struct" or !@hasDecl(Map, "KV")) return null;
+    const Value = @FieldType(Map.KV, "value");
+
+    return if (T == std.json.ArrayHashMap(Value)) Value else null;
 }
 
 /// Returns `true` when the parser can read the value of each variant of a union.
@@ -204,6 +223,8 @@ const Parser = struct {
     options: Options,
     /// The next byte to read.
     index: usize = 0,
+    /// The open lists and objects of a `std.json.Value`.
+    depth: usize = 0,
 
     /// Moves past spaces, and past comments when `options.jsonc` is `true`.
     inline fn space(
@@ -325,6 +346,12 @@ const Parser = struct {
         /// Gets the value.
         out: *T,
     ) FastError!void {
+        // These two have their own parser in `std`, which this one copies.
+        if (T == std.json.Value) {
+            out.* = try self.dynamic();
+            return;
+        }
+        if (comptime MapValue(T)) |Value| return self.map(Value, &out.map);
         switch (@typeInfo(T)) {
             .bool => {
                 if (self.word("true")) {
@@ -381,7 +408,7 @@ const Parser = struct {
             const item = try self.arena.create(info.child);
             try self.value(info.child, item);
             out.* = item;
-        } else if (info.child != u8) {
+        } else if (info.child != u8 or self.peek('[')) {
             out.* = try self.slice(T);
         } else {
             const found = try self.string(true);
@@ -450,6 +477,129 @@ const Parser = struct {
         // The object has one key, which can have a comma after it.
         if (self.another('}')) return error.Fallback;
         try self.expect('}');
+    }
+
+    /// Reads an object into a map. A key two times is `error.Fallback`.
+    ///
+    /// Errors: as for `parse`.
+    fn map(
+        /// The parser.
+        self: *Parser,
+        /// The type of one value.
+        comptime Value: type,
+        /// Gets the keys and values.
+        out: *std.array_hash_map.String(Value),
+    ) FastError!void {
+        out.* = .empty;
+        try self.expect('{');
+        if (self.take('}')) return;
+        var more = true;
+        // Each turn reads one key and its value.
+        while (more) {
+            const key = try self.string(true);
+            try self.expect(':');
+            const entry = try out.getOrPut(self.arena, key);
+            if (entry.found_existing) return error.Fallback;
+            try self.value(Value, entry.value_ptr);
+            more = self.another('}');
+        }
+        try self.expect('}');
+    }
+
+    /// Reads a value of any type, as `std.json.Value` does.
+    ///
+    /// Returns the value. Returns `error.Fallback` also for more than
+    /// `nesting_max` open lists, which `std.json` reads with no recursion.
+    fn dynamic(
+        /// The parser.
+        self: *Parser,
+    ) FastError!std.json.Value {
+        self.space();
+        if (self.index >= self.text.len) return error.Fallback;
+
+        return switch (self.text[self.index]) {
+            '"' => .{ .string = try self.string(true) },
+            '{' => self.nested(dynamicObject),
+            '[' => self.nested(dynamicArray),
+            't', 'f' => boolean: {
+                if (self.word("true")) break :boolean .{ .bool = true };
+                if (self.word("false")) break :boolean .{ .bool = false };
+
+                return error.Fallback;
+            },
+            'n' => if (self.word("null")) .null else error.Fallback,
+            // lint:allow switch_else: each other byte starts a number, or is wrong.
+            else => self.dynamicNumber(),
+        };
+    }
+
+    /// Reads a list or an object one level down.
+    ///
+    /// Returns the value. Errors: as for `dynamic`.
+    fn nested(
+        /// The parser.
+        self: *Parser,
+        /// Reads the list or the object.
+        comptime read: fn (*Parser) FastError!std.json.Value,
+    ) FastError!std.json.Value {
+        if (self.depth == nesting_max) return error.Fallback;
+        self.depth += 1;
+        defer self.depth -= 1;
+
+        return read(self);
+    }
+
+    /// Reads a list of any values. Returns it. Errors: as for `dynamic`.
+    fn dynamicArray(
+        /// The parser. `index` is at the `[`.
+        self: *Parser,
+    ) FastError!std.json.Value {
+        try self.expect('[');
+        var items: std.json.Array = .init(self.arena);
+        if (self.take(']')) return .{ .array = items };
+        var more = true;
+        // Each turn reads one item.
+        while (more) {
+            try items.append(try self.dynamic());
+            more = self.another(']');
+        }
+        try self.expect(']');
+
+        return .{ .array = items };
+    }
+
+    /// Reads an object of any values. Returns it. Errors: as for `dynamic`.
+    fn dynamicObject(
+        /// The parser. `index` is at the `{`.
+        self: *Parser,
+    ) FastError!std.json.Value {
+        var entries: std.json.ObjectMap = .empty;
+        try self.map(std.json.Value, &entries);
+
+        return .{ .object = entries };
+    }
+
+    /// Reads a number into the kind that `std.json` gives it.
+    ///
+    /// Returns the value. Returns `error.Fallback` when no number is next.
+    fn dynamicNumber(
+        /// The parser.
+        self: *Parser,
+    ) FastError!std.json.Value {
+        const found = try self.number();
+        const minus_zero = found.negative and found.digit_count == 1 and found.mantissa == 0;
+        if (found.fraction_count > 0 or found.exponent or minus_zero) {
+            const float_value = std.fmt.parseFloat(f64, found.text) catch return error.Fallback;
+            // A number too large for an `f64` stays as its text.
+            if (!std.math.isFinite(float_value)) return .{ .number_string = found.text };
+
+            return .{ .float = float_value };
+        }
+        const whole = std.fmt.parseInt(i64, found.text, 10) catch {
+            return .{ .number_string = found.text };
+        };
+
+        return .{ .integer = whole };
     }
 
     /// Returns `true` when `byte` is next, after spaces. It does not take it.

@@ -38,8 +38,11 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 #### Changed
 
 - `stdx.json.parse` and `parseBorrowed` use their faster parser also for tagged
-  unions, tuples, `[N]u8` arrays, single pointers, vectors and slices with a
-  sentinel. Values and errors do not change.
+  unions, tuples, `[N]u8` arrays, single pointers, vectors, slices with a
+  sentinel, byte slices written as lists, `std.json.Value` and
+  `std.json.ArrayHashMap`. Values and errors do not change. A string of a
+  `std.json.Value` from `parseBorrowed` can now point into the text, as other
+  strings do.
 - `stdx.zon.parse`, `read` and `readIfExists` are about 6 to 8 times faster. Values
   and error messages do not change. `zig build zon-speed` measures it.
 - The files of the terminal drawing parts are now in `widgets/`, in the groups
