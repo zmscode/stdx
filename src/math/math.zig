@@ -18,11 +18,16 @@ const sort = @import("../sort/sort.zig");
 const Complex = std.math.Complex(f64);
 
 const stats = @import("stats.zig");
+const sample_summary = @import("samples.zig");
 const linear = @import("linear.zig");
 const prime = @import("prime.zig");
 const geometry = @import("geometry.zig");
 
 pub const Summary = stats.Summary;
+/// The middle, spread and outliers of a list of measurements.
+pub const SampleSummary = sample_summary.SampleSummary;
+/// The value at a percentile of a sorted list.
+pub const percentileOfSorted = sample_summary.percentileOfSorted;
 pub const Histogram = stats.Histogram;
 pub const MovingAverage = stats.MovingAverage;
 pub const RateCounter = stats.RateCounter;

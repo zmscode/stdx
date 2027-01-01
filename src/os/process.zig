@@ -1,0 +1,311 @@
+//! Runs a different program, and measures it: time, peak memory and limits.
+//!
+//! ```zig
+//! var result = try stdx.os.run(gpa, io, &.{ "zig", "version" }, .{});
+//! defer result.deinit(gpa);
+//!
+//! if (result.ok()) std.log.info("{s} in {d} ms", .{ result.stdout, result.duration.toMilliseconds() });
+//! ```
+
+const std = @import("std");
+const builtin = @import("builtin");
+const Io = std.Io;
+const Allocator = std.mem.Allocator;
+const ByteSize = @import("../mem/mem.zig").ByteSize;
+const footprint = @import("footprint.zig").footprint;
+
+/// The time between two looks at a program that has a limit.
+const watch_interval: Io.Duration = .fromMilliseconds(5);
+
+/// Where the text of one stream of the program goes.
+pub const Output = enum {
+    /// Into `RunResult`.
+    capture,
+    /// To the same stream of this program, as it comes.
+    inherit,
+    /// Nowhere.
+    ignore,
+};
+
+/// How to run the program. Each field has a default.
+pub const RunOptions = struct {
+    /// The folder that the program starts in. Null is the folder of this program.
+    cwd: ?[]const u8 = null,
+    /// The environment of the program. Null is the environment of this program.
+    environ_map: ?*const std.process.Environ.Map = null,
+    /// The text that the program reads from its standard input. Null gives no input.
+    input: ?[]const u8 = null,
+    /// Where the standard output goes.
+    stdout: Output = .capture,
+    /// Where the standard error goes.
+    stderr: Output = .capture,
+    /// The most bytes to capture from each stream.
+    capture_size_max: ByteSize = .mib(16),
+    /// The longest time that the program can run. Null sets no limit.
+    timeout: ?Io.Duration = null,
+    /// The most memory that the program can use. Null sets no limit.
+    memory_size_max: ?ByteSize = null,
+};
+
+/// How the program ended.
+pub const Status = union(enum) {
+    /// It stopped by itself, with this exit code.
+    exited: u8,
+    /// A signal stopped it, for example at a crash.
+    signalled: std.posix.SIG,
+    /// It ran longer than `timeout`, and `run` stopped it.
+    timed_out,
+    /// It used more than `memory_size_max`, and `run` stopped it.
+    memory_exceeded,
+    /// The system gave a state that has no other tag.
+    unknown,
+};
+
+/// What `run` found. Free it with `deinit`.
+pub const RunResult = struct {
+    /// How the program ended.
+    status: Status,
+    /// The captured standard output. Empty unless the option is `.capture`.
+    stdout: []u8,
+    /// The captured standard error. Empty unless the option is `.capture`.
+    stderr: []u8,
+    /// The time from the start of the program to its end.
+    duration: Io.Duration,
+    /// The most resident memory that the system reports for the program. Null
+    /// when the system gives no number.
+    memory_peak: ?ByteSize,
+
+    /// Whether the program stopped by itself with exit code 0.
+    ///
+    /// ```zig
+    /// if (!result.ok()) std.log.err("{s}", .{result.stderr});
+    /// ```
+    pub fn ok(
+        /// The result.
+        result: RunResult,
+    ) bool {
+        return result.status == .exited and result.status.exited == 0;
+    }
+
+    /// Frees the captured text.
+    ///
+    /// ```zig
+    /// defer result.deinit(gpa);
+    /// ```
+    pub fn deinit(
+        /// The result.
+        result: *RunResult,
+        /// The allocator that `run` got.
+        gpa: Allocator,
+    ) void {
+        gpa.free(result.stdout);
+        gpa.free(result.stderr);
+        result.* = undefined;
+    }
+};
+
+/// Why a program could not run. A program that fails is not an error: read
+/// `RunResult.status`.
+pub const RunError = std.process.SpawnError || Io.File.MultiReader.UnendingError ||
+    Io.Timeout.Error || Io.ConcurrentError || std.process.Child.WaitError || error{
+    /// A stream is longer than `capture_size_max`.
+    StreamTooLong,
+};
+
+/// Stops a program that passes a limit. It runs beside the reader of its output.
+const Watch = struct {
+    /// The process to look at. With a limit, it leads a process group.
+    pid: std.posix.pid_t,
+    start: Io.Timestamp,
+    timeout: ?Io.Duration,
+    memory_size_max: ?ByteSize,
+    /// Why the watch stopped the program, or null.
+    stopped: ?Status = null,
+
+    fn run(watch: *Watch, io: Io) Io.Cancelable!void {
+        // The caller cancels this task when the program ends.
+        while (watch.stopped == null) {
+            try io.sleep(watch_interval, .awake);
+            const elapsed = watch.start.durationTo(.now(io, .awake));
+            if (watch.timeout) |limit| {
+                if (elapsed.nanoseconds >= limit.nanoseconds) watch.stopped = .timed_out;
+            }
+            if (watch.memory_size_max) |limit| {
+                if (footprint(io, watch.pid) > limit.bytes) watch.stopped = .memory_exceeded;
+            }
+        }
+        // The negative number is the whole group, so the children of the program
+        // stop too. A failure means that they ended already.
+        std.posix.kill(-watch.pid, .KILL) catch {};
+    }
+};
+
+/// Starts the task that writes the input of `child`.
+fn startInput(
+    io: Io,
+    child: *std.process.Child,
+    text: []const u8,
+) Io.ConcurrentError!Io.Future(void) {
+    const task = try io.concurrent(writeInput, .{ io, child.stdin.?, text });
+    // The task closes the pipe.
+    child.stdin = null;
+
+    return task;
+}
+
+/// Writes the input of the program, then closes the pipe.
+fn writeInput(io: Io, pipe: Io.File, text: []const u8) void {
+    defer pipe.close(io);
+    // A program can end before it reads all of its input. That is not a failure.
+    pipe.writeStreamingAll(io, text) catch {};
+}
+
+/// Runs a program to its end.
+///
+/// With `timeout` or `memory_size_max`, the program gets its own process group, so
+/// that `run` can stop it with its children. Ctrl-C in a terminal then does not
+/// reach it. The memory limit counts the program only, and not its children.
+///
+/// It works on macOS and Linux, and does not compile for other systems.
+///
+/// ```zig
+/// var result = try stdx.os.run(gpa, io, &.{ "sort" }, .{
+///     .input = "b\na\n",
+///     .timeout = .fromSeconds(5),
+///     .memory_size_max = .mib(256),
+/// });
+/// defer result.deinit(gpa);
+/// ```
+///
+/// The caller owns the text of the result, and frees it with `deinit`.
+///
+/// Errors:
+/// - `error.FileNotFound` and the other errors of `std.process.spawn`: the
+///   program did not start.
+/// - `error.StreamTooLong`: a captured stream passed `capture_size_max`.
+/// - `error.ConcurrencyUnavailable`: `io` cannot run the second task that a
+///   limit or an input needs.
+pub fn run(
+    /// Holds the captured text.
+    gpa: Allocator,
+    /// The system interface.
+    io: Io,
+    /// The program and its arguments. The first is a name in `PATH` or a path. No
+    /// shell reads them.
+    argv: []const []const u8,
+    options: RunOptions,
+) RunError!RunResult {
+    if (comptime !(builtin.os.tag == .linux or builtin.os.tag.isDarwin())) {
+        @compileError("stdx.os.run supports macOS and Linux only");
+    }
+
+    const has_limit = options.timeout != null or options.memory_size_max != null;
+    const start: Io.Timestamp = .now(io, .awake);
+    var child = try std.process.spawn(io, .{
+        .argv = argv,
+        .cwd = if (options.cwd) |path| .{ .path = path } else .inherit,
+        .environ_map = options.environ_map,
+        .stdin = if (options.input == null) .ignore else .pipe,
+        .stdout = stream(options.stdout),
+        .stderr = stream(options.stderr),
+        .pgid = if (has_limit) 0 else null,
+        .request_resource_usage_statistics = true,
+    });
+    defer child.kill(io);
+
+    var input_task: ?Io.Future(void) = null;
+    defer if (input_task) |*task| task.cancel(io);
+    if (options.input) |text| input_task = try startInput(io, &child, text);
+
+    var watch: Watch = .{
+        .pid = child.id.?,
+        .start = start,
+        .timeout = options.timeout,
+        .memory_size_max = options.memory_size_max,
+    };
+    var watch_task: ?Io.Future(Io.Cancelable!void) = null;
+    // A cancelled watch has nothing to report.
+    defer if (watch_task) |*task| task.cancel(io) catch {};
+    if (has_limit) watch_task = try io.concurrent(Watch.run, .{ &watch, io });
+
+    const captured = try capture(gpa, io, &child, options.capture_size_max);
+    errdefer for (captured) |text| gpa.free(text);
+
+    const term = try child.wait(io);
+    const duration = start.durationTo(.now(io, .awake));
+    if (watch_task) |*task| task.cancel(io) catch {};
+
+    return .{
+        .status = watch.stopped orelse statusOf(term),
+        .stdout = captured[0],
+        .stderr = captured[1],
+        .duration = duration,
+        .memory_peak = peakOf(child),
+    };
+}
+
+fn stream(output: Output) std.process.SpawnOptions.StdIo {
+    return switch (output) {
+        .capture => .pipe,
+        .inherit => .inherit,
+        .ignore => .ignore,
+    };
+}
+
+fn peakOf(child: std.process.Child) ?ByteSize {
+    const bytes = child.resource_usage_statistics.getMaxRss() orelse return null;
+
+    return .{ .bytes = bytes };
+}
+
+fn statusOf(term: std.process.Child.Term) Status {
+    return switch (term) {
+        .exited => |code| .{ .exited = code },
+        .signal => |signal| .{ .signalled = signal },
+        .stopped, .unknown => .unknown,
+    };
+}
+
+/// Reads the pipes of `child` to their ends. A stream with no pipe gives no text.
+fn capture(
+    gpa: Allocator,
+    io: Io,
+    child: *std.process.Child,
+    size_max: ByteSize,
+) RunError![2][]u8 {
+    var files: [2]Io.File = undefined;
+    var slots: [2]usize = undefined;
+    var count: usize = 0;
+    for ([_]?Io.File{ child.stdout, child.stderr }, 0..) |pipe, slot| {
+        files[count] = pipe orelse continue;
+        slots[count] = slot;
+        count += 1;
+    }
+
+    var result: [2][]u8 = .{ &.{}, &.{} };
+    if (count == 0) return result;
+
+    var buffer: Io.File.MultiReader.Buffer(2) = undefined;
+    var reader: Io.File.MultiReader = undefined;
+    const streams = buffer.toStreams();
+    streams.len = @intCast(count);
+    reader.init(gpa, io, streams, files[0..count]);
+    defer reader.deinit();
+
+    // Each turn reads more bytes, and the size limit ends a long stream.
+    while (reader.fill(64, .none)) |_| {
+        for (0..count) |index| {
+            if (reader.reader(index).buffered().len > size_max.bytes) return error.StreamTooLong;
+        }
+    } else |err| switch (err) {
+        error.EndOfStream => {},
+        // lint:allow switch_else: every other error goes to the caller
+        else => |other| return other,
+    }
+    try reader.checkAnyError();
+
+    errdefer for (result) |text| gpa.free(text);
+    for (slots[0..count], 0..) |slot, index| result[slot] = try reader.toOwnedSlice(index);
+
+    return result;
+}

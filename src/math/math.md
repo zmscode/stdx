@@ -16,6 +16,8 @@ Use it when `std.math` is not enough:
 ### Measurements
 
 - `Summary`: count, smallest, largest, mean and spread.
+- `SampleSummary` and `percentileOfSorted`: the median, percentiles and outliers
+  of a list that you have.
 - `Histogram`: percentiles, such as the p99 of a latency.
 - `MovingAverage` and `RateCounter`: the current level and the current rate.
 - `SlidingExtreme`, `Reservoir`, `TopK`: the last values, a sample, the most frequent.

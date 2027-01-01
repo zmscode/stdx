@@ -22,6 +22,7 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 
 ### Drawing
 
+- [`writeWithoutEscapes`](strip.zig): text without its colour and other codes.
 - [`draw.writeRule`](draw.zig): a line across the output, with an optional title.
 - [`draw.writeBox` and `draw.Box`](draw.zig): a box around rows of text, all at
   once or one row at a time.

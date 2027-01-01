@@ -8,6 +8,7 @@ Things that depend on the operating system, and that `std.os` does not have.
 - A program must draw again when the window changes.
 - You need the folder for settings, cache or data.
 - You want to open a file or a URL for the user.
+- You run a different program, and want its output, time or memory.
 
 ## What is in it
 
@@ -15,6 +16,11 @@ Things that depend on the operating system, and that `std.os` does not have.
 
 - [`TerminalGuard`](TerminalGuard.zig): puts the terminal back on a signal.
 - [`ResizeWatcher`](ResizeWatcher.zig): tells when the window size changed.
+
+### Programs
+
+- [`run`](process.zig): runs a program, with input, captured output, a time limit
+  and a memory limit.
 
 ### Files
 
@@ -47,6 +53,9 @@ while (try input.next(io)) |event| switch (event) {
 
 ## Design
 
+`run` returns a result for each program that started. A failure of the program is
+in `status`, and an error means that `run` could not do its work.
+
 A signal handler belongs to the whole process. Thus nothing installs one for you:
 `install` and `uninstall` are explicit, and there is one of each kind.
 
@@ -59,4 +68,6 @@ are safe in a signal handler.
 
 - No handler can run for `SIGKILL`.
 - A panic leaves the terminal as it is.
+- `run` works on macOS and Linux only. Its memory limit does not count the
+  children of the program.
 - The Windows code compiles, but did not run on Windows.

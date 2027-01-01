@@ -70,6 +70,67 @@ pub fn init(
     return .{ .io = io, .environ = environ, .system = builtin.os.tag, .dir = .cwd() };
 }
 
+/// The nearest folder that has one of `names`: `start` itself, or a folder
+/// above it. Use it to find the top of a project from a folder inside it.
+///
+/// ```zig
+/// var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+/// const root = try paths.findUp(&buffer, ".", &.{ "build.zig", ".git", ".jj" }) orelse
+///     return error.NotInProject;
+/// ```
+///
+/// Returns the full path of the folder, in `buffer`, with no links in it. Returns
+/// null when no folder up to the root has one of the names.
+///
+/// Errors:
+/// - those of `resolve`, for `start`.
+/// - those of `std.Io.Dir.realPathFile`, such as `error.FileNotFound` when
+///   `start` does not exist.
+/// - those of `std.Io.Dir.access`, except that a name is not there.
+pub fn findUp(
+    /// The handler.
+    paths: Path,
+    /// Receives the path.
+    buffer: []u8,
+    /// A folder, as a person wrote it. `.` is the current folder.
+    start: []const u8,
+    /// Names of files or folders. One is enough.
+    names: []const []const u8,
+) FindUpError!?[]const u8 {
+    var start_buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    const resolved = try paths.resolve(&start_buffer, start);
+    const len = try paths.dir.realPathFile(paths.io, resolved, buffer);
+
+    var folder: []const u8 = buffer[0..len];
+    // Each turn makes the path shorter.
+    for (0..len) |_| {
+        if (try paths.hasOne(folder, names)) return folder;
+        folder = std.fs.path.dirname(folder) orelse break;
+    }
+    return null;
+}
+
+/// Why `findUp` failed.
+pub const FindUpError = ResolveError || Io.Dir.RealPathFileError || Io.Dir.AccessError;
+
+fn hasOne(paths: Path, folder: []const u8, names: []const []const u8) FindUpError!bool {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    for (names) |name| {
+        const path = std.fmt.bufPrint(&buffer, "{s}{c}{s}", .{
+            folder,
+            std.fs.path.sep,
+            name,
+        }) catch return error.NameTooLong;
+        paths.dir.access(paths.io, path, .{}) catch |err| switch (err) {
+            error.FileNotFound => continue,
+            // lint:allow switch_else: every other error goes to the caller
+            else => return err,
+        };
+        return true;
+    }
+    return false;
+}
+
 /// Reads a path into your buffer, with the separators of the system. Each
 /// function here does this first. It keeps `.` and `..`.
 ///

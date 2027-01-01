@@ -43,6 +43,25 @@ test "a path gets the separators and the home folder of the system" {
     try expectPath(.windows, "C:\\Users\\a", "//server/share", "\\\\server\\share");
 }
 
+test "findUp finds the nearest folder with a name" {
+    var dir = testing.tmpDir(.{});
+    defer dir.cleanup();
+    try dir.dir.createDirPath(testing.io, "project/src/deep");
+    try dir.dir.writeFile(testing.io, .{ .sub_path = "project/marker", .data = "" });
+    var environ = try environment(&.{});
+    defer environ.deinit();
+    var paths: Path = .init(testing.io, &environ);
+    paths.dir = dir.dir;
+    var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+
+    const root = (try paths.findUp(&buffer, "project/src/deep", &.{ "none", "marker" })).?;
+    try testing.expectEqualStrings("project", std.fs.path.basename(root));
+    const same = (try paths.findUp(&buffer, "project", &.{"marker"})).?;
+    try testing.expectEqualStrings("project", std.fs.path.basename(same));
+    try testing.expectEqual(null, try paths.findUp(&buffer, "project", &.{"stdx-no-such-marker"}));
+    try testing.expectError(error.FileNotFound, paths.findUp(&buffer, "no/folder", &.{"marker"}));
+}
+
 test "spaces, quotes and escapes from a paste" {
     const expected = "/h/Library/Application Support/x";
     try expectPath(.macos, "/h", "~/Library/Application Support/x", expected);

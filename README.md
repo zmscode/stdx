@@ -14,12 +14,12 @@ API can change.
 | `stdx.flags`   | Command line flags and commands from a type, with `--help`                                               | [flags.md](src/flags/flags.md)         |
 | `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.zig](src/fmt/fmt.zig)             |
 | `stdx.heap`    | Arenas, a size class pool, startup-only and counting allocators, and a dictionary of strings             | [heap.md](src/heap/heap.md)            |
-| `stdx.Io`      | A writer with a limit, easy file paths, and terminal styles, input, links and raw mode                   | [io.md](src/Io/io.md)                  |
+| `stdx.Io`      | A writer with a limit, easy file paths, project search, and terminal styles, input, links and raw mode   | [io.md](src/Io/io.md)                  |
 | `stdx.log`     | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/log.md)               |
-| `stdx.math`    | Statistics, calculations, small matrices and quaternions                                                 | [math.md](src/math/math.md)            |
+| `stdx.math`    | Statistics, sample summaries, calculations, small matrices and quaternions                               | [math.md](src/math/math.md)            |
 | `stdx.mem`     | Handles in a slot map, byte copies and fills, lines, a whole word search and byte sizes                  | [mem.zig](src/mem/mem.zig)             |
-| `stdx.os`      | Terminal restore on signals, window resize, program folders and open in the default app                  | [os.md](src/os/os.md)                  |
-| `stdx.shell`   | Quote any bytes as one word for a shell                                                                  | [shell.zig](src/shell/shell.zig)       |
+| `stdx.os`      | Run and measure programs, terminal restore, window resize, program folders and open in the default app   | [os.md](src/os/os.md)                  |
+| `stdx.shell`   | Quote, split and expand shell words, for sh, bash, zsh and fish                                          | [shell.md](src/shell/shell.md)         |
 | `stdx.simd`    | Sum, dot product and byte search with SIMD                                                               | [simd.zig](src/simd/simd.zig)          |
 | `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.zig](src/sort/sort.zig)          |
 | `stdx.testing` | Snapshot tests, tests on random inputs, and an allocator that finds use of freed memory                  | [testing.zig](src/testing/testing.zig) |

@@ -1,0 +1,227 @@
+//! Reads a command line back into its words, by the quoting rules of a shell.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Dialect = @import("shell.zig").Dialect;
+
+/// Why a text cannot be split.
+pub const SplitError = Allocator.Error || error{
+    /// A quote has no end, or a `\` is the last byte.
+    Unterminated,
+};
+
+/// The words of a command line. Free them with `deinit`.
+pub const Words = struct {
+    /// The words, in order, without their quotes.
+    items: []const []const u8,
+    /// The bytes of all words.
+    bytes: []u8,
+
+    /// Frees the words.
+    ///
+    /// ```zig
+    /// defer words.deinit(gpa);
+    /// ```
+    pub fn deinit(
+        /// The words.
+        words: *Words,
+        /// The allocator that `split` got.
+        gpa: Allocator,
+    ) void {
+        gpa.free(words.items);
+        gpa.free(words.bytes);
+        words.* = undefined;
+    }
+};
+
+/// Splits `text` into words at spaces, tabs and newlines that are not quoted. It
+/// is the opposite of `quote`. Use it to run a command that a person wrote,
+/// without a shell.
+///
+/// It reads quotes and escapes only. A variable, a pattern such as `*`, a pipe
+/// and a comment stay as they are.
+///
+/// - `.posix`: `'...'`, `"..."` and `\`.
+/// - `.bash`: as `.posix`, and `$'...'`.
+/// - `.fish`: the quotes and escapes of fish.
+///
+/// ```zig
+/// var words = try stdx.shell.split(gpa, .posix, "grep -n 'two words' notes.txt");
+/// defer words.deinit(gpa);
+/// var result = try stdx.os.run(gpa, io, words.items, .{});
+/// ```
+///
+/// The caller owns the words, and frees them with `deinit`.
+///
+/// Errors:
+/// - `error.Unterminated`: a quote or an escape has no end.
+/// - `error.OutOfMemory`.
+pub fn split(
+    /// Holds the words.
+    gpa: Allocator,
+    /// The rules of the quotes.
+    dialect: Dialect,
+    /// The command line.
+    text: []const u8,
+) SplitError!Words {
+    // No word is longer than its text.
+    const bytes = try gpa.alloc(u8, text.len);
+    errdefer gpa.free(bytes);
+    var items: std.ArrayList([]const u8) = .empty;
+    errdefer items.deinit(gpa);
+
+    var reader: Reader = .{ .dialect = dialect, .text = text, .out = .initBuffer(bytes) };
+    // Each turn reads at least one byte.
+    while (reader.skipSpaces()) {
+        const start = reader.out.items.len;
+        try reader.word();
+        try items.append(gpa, reader.out.items[start..]);
+    }
+
+    return .{ .items = try items.toOwnedSlice(gpa), .bytes = bytes };
+}
+
+const Reader = struct {
+    dialect: Dialect,
+    text: []const u8,
+    index: usize = 0,
+    /// The bytes of the words. It never grows past the length of `text`.
+    out: std.ArrayList(u8),
+
+    /// Goes to the start of the next word. False at the end.
+    fn skipSpaces(reader: *Reader) bool {
+        while (reader.index < reader.text.len and isSpace(reader.text[reader.index])) {
+            reader.index += 1;
+        }
+        return reader.index < reader.text.len;
+    }
+
+    fn next(reader: *Reader) ?u8 {
+        if (reader.index == reader.text.len) return null;
+        defer reader.index += 1;
+        return reader.text[reader.index];
+    }
+
+    fn peek(reader: *const Reader) ?u8 {
+        return if (reader.index == reader.text.len) null else reader.text[reader.index];
+    }
+
+    fn put(reader: *Reader, byte: u8) void {
+        reader.out.appendAssumeCapacity(byte);
+    }
+
+    fn word(reader: *Reader) SplitError!void {
+        while (reader.peek()) |byte| {
+            if (isSpace(byte)) return;
+            reader.index += 1;
+
+            switch (byte) {
+                '\'' => try reader.singleQuoted(),
+                '"' => try reader.doubleQuoted(),
+                '\\' => try reader.bare(),
+                '$' => try reader.dollar(),
+                else => reader.put(byte),
+            }
+        }
+    }
+
+    /// `$'...'` in bash. Each other `$` stays as it is.
+    fn dollar(reader: *Reader) SplitError!void {
+        if (reader.dialect != .bash or reader.peek() != '\'') return reader.put('$');
+        reader.index += 1;
+        return reader.ansiQuoted();
+    }
+
+    /// The byte after a `\` that is not in quotes.
+    fn bare(reader: *Reader) SplitError!void {
+        const byte = reader.next() orelse return error.Unterminated;
+        // A `\` at the end of a line joins it to the next line.
+        if (byte == '\n') return;
+        if (reader.dialect == .fish) return reader.escape(byte);
+        reader.put(byte);
+    }
+
+    fn singleQuoted(reader: *Reader) SplitError!void {
+        while (reader.next()) |byte| {
+            if (byte == '\'') return;
+
+            // Only fish has escapes here, for `'` and `\`.
+            const following = reader.peek();
+            const is_escape = byte == '\\' and reader.dialect == .fish and
+                (following == '\'' or following == '\\');
+            reader.put(if (is_escape) reader.next().? else byte);
+        }
+        return error.Unterminated;
+    }
+
+    fn doubleQuoted(reader: *Reader) SplitError!void {
+        const escaped = if (reader.dialect == .fish) "\"\\$\n" else "\"\\$`\n";
+        while (reader.next()) |byte| {
+            if (byte == '"') return;
+
+            if (byte == '\\') {
+                const following = reader.peek() orelse return error.Unterminated;
+                if (std.mem.findScalar(u8, escaped, following) != null) {
+                    reader.index += 1;
+                    if (following != '\n') reader.put(following);
+                    continue;
+                }
+            }
+            reader.put(byte);
+        }
+        return error.Unterminated;
+    }
+
+    /// The text of `$'...'`.
+    fn ansiQuoted(reader: *Reader) SplitError!void {
+        while (reader.next()) |byte| {
+            if (byte == '\'') return;
+
+            if (byte == '\\') {
+                try reader.escape(reader.next() orelse return error.Unterminated);
+            } else {
+                reader.put(byte);
+            }
+        }
+        return error.Unterminated;
+    }
+
+    /// The byte that `\` and `letter` stand for, in `$'...'` and in fish.
+    fn escape(reader: *Reader, letter: u8) SplitError!void {
+        if (letter == 'x' or letter == 'X') {
+            if (reader.hexByte()) |value| return reader.put(value);
+        }
+        const byte: u8 = switch (letter) {
+            'a' => 7,
+            'b' => 8,
+            'e', 'E' => 27,
+            'f' => 12,
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'v' => 11,
+            // lint:allow switch_else: the other bytes stand for themselves
+            else => letter,
+        };
+        // An unknown escape keeps its `\` in `$'...'`.
+        const is_known = byte != letter or letter == '\\' or letter == '\'' or letter == '"';
+        if (!is_known and reader.dialect == .bash) reader.put('\\');
+        reader.put(byte);
+    }
+
+    /// One or two hexadecimal digits, or null when there is none.
+    fn hexByte(reader: *Reader) ?u8 {
+        var value: u8 = 0;
+        var digits_count: usize = 0;
+        while (digits_count < 2) : (digits_count += 1) {
+            const digit = std.fmt.charToDigit(reader.peek() orelse break, 16) catch break;
+            value = value * 16 + digit;
+            reader.index += 1;
+        }
+        return if (digits_count == 0) null else value;
+    }
+};
+
+fn isSpace(byte: u8) bool {
+    return byte == ' ' or byte == '\t' or byte == '\n';
+}

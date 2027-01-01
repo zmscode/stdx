@@ -24,6 +24,16 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.os.run`, which runs a program with input, captured output, a time limit
+  and a memory limit, and reports its time and peak memory. macOS and Linux only.
+- `stdx.math.SampleSummary` and `percentileOfSorted`: the median, percentiles
+  and outliers of a list of measurements.
+- `stdx.shell.split`, which reads a command line into its words, and `expand`,
+  which puts values in the place of `$NAME`.
+- `stdx.shell.writeCommand`, `writeExport`, `needsQuotes` and
+  `Dialect.fromPath`.
+- `stdx.Io.Terminal.writeWithoutEscapes`, which removes escape codes from text.
+- `stdx.Io.Path.findUp`, which finds the nearest folder that has a given file.
 - `stdx.Io.Terminal.draw`: lines with titles, boxes, progress bars, colour
   gradients, sparklines, spinners and `textWidth`. Each set of characters has an
   ASCII form.
