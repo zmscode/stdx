@@ -13,6 +13,10 @@ const Position = @import("../terminal.zig").Position;
 
 /// The keys that were down with a key or a mouse button. The order of the bits is
 /// that of the escape codes.
+///
+/// ```zig
+/// const mods: stdx.Io.Terminal.Modifiers = .{ .ctrl = true, .shift = true };
+/// ```
 pub const Modifiers = packed struct(u4) {
     /// Shift. A typed letter does not have it: Shift and `a` is the letter `A`.
     shift: bool = false,
@@ -26,6 +30,11 @@ pub const Modifiers = packed struct(u4) {
 };
 
 /// Which key.
+///
+/// ```zig
+/// // The key that `Key.with` takes.
+/// const code: stdx.Io.Terminal.Code = .{ .function = 5 };
+/// ```
 pub const Code = union(enum) {
     /// A character, as a Unicode code point.
     char: u21,
@@ -62,6 +71,11 @@ pub const Code = union(enum) {
 };
 
 /// A key and its modifiers.
+///
+/// ```zig
+/// const save: stdx.Io.Terminal.Key = .ctrl('s');
+/// if (key.is(save)) try saveFile();
+/// ```
 pub const Key = struct {
     /// Which key.
     code: Code,
@@ -115,7 +129,7 @@ pub const Key = struct {
     /// if (key.is(.ctrl('c'))) return;
     /// ```
     pub fn ctrl(
-        /// The code point. Use a small letter.
+        /// The code point. For a letter, use the small letter.
         point: u21,
     ) Key {
         return .{ .code = .{ .char = point }, .mods = .{ .ctrl = true } };
@@ -189,17 +203,26 @@ pub const Key = struct {
 };
 
 /// What a mouse did.
+///
+/// ```zig
+/// // A click selects the row below the pointer.
+/// if (mouse.action == .press and mouse.button == .left) selected = mouse.position.row;
+/// ```
 pub const Mouse = struct {
     /// The cell below the pointer.
     position: Position,
     /// What occurred.
     action: Action,
-    /// The button, or `.none` for the wheel.
+    /// The button, or `.none` for the wheel and for a move with no button down.
     button: Button,
     /// The keys that were down. A terminal does not send Super with the mouse.
     mods: Modifiers = .{},
 
     /// What occurred.
+    ///
+    /// ```zig
+    /// if (mouse.action == .scroll_down) offset += 3;
+    /// ```
     pub const Action = enum {
         /// A button went down.
         press,
@@ -216,6 +239,10 @@ pub const Mouse = struct {
     };
 
     /// A button of the mouse.
+    ///
+    /// ```zig
+    /// if (mouse.button == .right) openMenu(mouse.position);
+    /// ```
     pub const Button = enum {
         /// The main button.
         left,
@@ -229,6 +256,11 @@ pub const Mouse = struct {
 };
 
 /// Whether the colours of the terminal are light or dark.
+///
+/// ```zig
+/// // Follow the terminal.
+/// if (event == .colour_scheme) theme = .of(event.colour_scheme);
+/// ```
 pub const ColourScheme = enum {
     /// Light text on a dark background.
     dark,
@@ -237,13 +269,21 @@ pub const ColourScheme = enum {
 };
 
 /// One thing that came from the terminal.
+///
+/// ```zig
+/// switch (event) {
+///     .key => |key| try onKey(key),
+///     .text => |text| try field.insert(text),
+///     .mouse, .resize, .focus, .colour_scheme, .unknown, .wake => {},
+/// }
+/// ```
 pub const Event = union(enum) {
     /// A key.
     key: Key,
     /// The mouse, after `enableMouse`.
     mouse: Mouse,
-    /// The window has a new size, when `Input.resize` is set. Get it with
-    /// `windowSizeOr`.
+    /// The window has a new size, when `Input.resize` is set, or after
+    /// `enableFeature` with `.resize_reports`. Get it with `windowSizeOr`.
     resize,
     /// The window got or lost the focus, after `enableFeature` with `.focus`.
     /// `true` means that it has it.
@@ -252,15 +292,22 @@ pub const Event = union(enum) {
     /// `.colour_scheme`. It comes at once, and again at each change.
     colour_scheme: ColourScheme,
     /// A part of a paste, after `enablePaste`. It can end in the middle of a
-    /// UTF-8 character.
+    /// UTF-8 character. The slice points into the bytes that the parser read.
     text: []const u8,
-    /// An escape code or a byte that the parser does not know.
+    /// An escape code or a byte that the parser does not know. The slice points
+    /// into the bytes that the parser read.
     unknown: []const u8,
     /// Another task has news, and called `Session.wake` or set `Input.wake_flag`.
     wake,
 };
 
 /// The result of one step of the parser.
+///
+/// ```zig
+/// const parsed: stdx.Io.Terminal.Parsed = parser.parse(bytes) orelse return;
+/// // Go past the bytes of this step.
+/// bytes = bytes[parsed.len..];
+/// ```
 pub const Parsed = struct {
     /// The event, or `null` for bytes that only start or end a paste.
     event: ?Event,
@@ -271,9 +318,15 @@ pub const Parsed = struct {
 /// The longest escape code that the parser reads, in bytes.
 pub const sequence_len_max = 32;
 
+/// The escape code that a terminal sends after pasted text.
 const paste_end = "\x1b[201~";
 
 /// Reads one event at a time. It keeps only the state of a paste.
+///
+/// ```zig
+/// var parser: stdx.Io.Terminal.Parser = .{};
+/// const parsed = parser.parse("q").?; // The key `q`, 1 byte.
+/// ```
 pub const Parser = struct {
     /// `true` between the start and the end of a paste.
     in_paste: bool = false,
@@ -318,7 +371,8 @@ pub const Parser = struct {
     pub fn finish(
         /// The parser.
         parser: *Parser,
-        /// Not empty, and `parse` returned `null` for it.
+        /// `parse` returned `null` for it. The function asserts that it is not
+        /// empty.
         bytes: []const u8,
     ) Parsed {
         std.debug.assert(bytes.len > 0);
@@ -330,7 +384,14 @@ pub const Parser = struct {
         return unknown(bytes, bytes.len);
     }
 
-    fn paste(parser: *Parser, bytes: []const u8) ?Parsed {
+    /// Reads pasted text, up to the end code of the paste. It returns `null` when
+    /// `bytes` holds only a start of the end code.
+    fn paste(
+        /// The parser, in a paste.
+        parser: *Parser,
+        /// The bytes that are not read yet. Not empty.
+        bytes: []const u8,
+    ) ?Parsed {
         if (std.mem.find(u8, bytes, paste_end)) |at| {
             if (at > 0) return .{ .event = .{ .text = bytes[0..at] }, .len = at };
             parser.in_paste = false;
@@ -347,8 +408,14 @@ pub const Parser = struct {
         return .{ .event = .{ .text = bytes[0..len] }, .len = len };
     }
 
-    /// Reads an escape code that starts with `ESC [`.
-    fn control(parser: *Parser, bytes: []const u8) ?Parsed {
+    /// Reads an escape code that starts with `ESC [`. It returns `null` when the
+    /// code is not complete.
+    fn control(
+        /// The parser.
+        parser: *Parser,
+        /// The bytes from the ESC byte. At least 2.
+        bytes: []const u8,
+    ) ?Parsed {
         const limit = @min(bytes.len, sequence_len_max);
         for (bytes[2..limit], 2..) |byte, index| {
             switch (byte) {
@@ -363,7 +430,12 @@ pub const Parser = struct {
     }
 
     /// Reads a whole escape code that starts with `ESC [`.
-    fn sequence(parser: *Parser, code: []const u8) Parsed {
+    fn sequence(
+        /// The parser. The start of a paste changes it.
+        parser: *Parser,
+        /// The escape code, from `ESC [` to its final byte.
+        code: []const u8,
+    ) Parsed {
         const final = code[code.len - 1];
         var body = code[2 .. code.len - 1];
         if (report(body, final)) |event| return .{ .event = event, .len = code.len };
@@ -385,8 +457,13 @@ pub const Parser = struct {
 };
 
 /// Reads the reports that a terminal sends of its own: focus, colour scheme and
-/// window size.
-fn report(body: []const u8, final: u8) ?Event {
+/// window size. It returns `null` for each other code.
+fn report(
+    /// The bytes between `ESC [` and the final byte.
+    body: []const u8,
+    /// The final byte.
+    final: u8,
+) ?Event {
     if (body.len == 0 and final == 'I') return .{ .focus = true };
     if (body.len == 0 and final == 'O') return .{ .focus = false };
     if (final == 'n' and std.mem.eql(u8, body, "?997;1")) return .{ .colour_scheme = .dark };
@@ -398,8 +475,12 @@ fn report(body: []const u8, final: u8) ?Event {
 }
 
 /// The first 3 numbers of an escape code. A number that is not there is 0. The
-/// parts after `:` are details that the parser does not use.
-fn numbers(body: []const u8) ?[3]u32 {
+/// parts after `:` are details that the parser does not use. It returns `null`
+/// when a part is not a number that fits in 32 bits.
+fn numbers(
+    /// The numbers of an escape code, with `;` between them.
+    body: []const u8,
+) ?[3]u32 {
     var values: [3]u32 = @splat(0);
     var parts = std.mem.splitScalar(u8, body, ';');
     for (&values) |*value| {
@@ -414,11 +495,20 @@ fn numbers(body: []const u8) ?[3]u32 {
 
 /// The number in an escape code is 1 more than the bits of the modifiers. Bits
 /// above Super are states such as Caps Lock.
-fn modifiers(value: u32) Modifiers {
+fn modifiers(
+    /// The number from the escape code. 0 and 1 mean no modifier.
+    value: u32,
+) Modifiers {
     return @bitCast(@as(u4, @truncate(value -| 1)));
 }
 
-fn keyCode(first: u32, final: u8) ?Code {
+/// Gives the key of an escape code, or `null` when the code is not a key.
+fn keyCode(
+    /// The first number of the code, or 0.
+    first: u32,
+    /// The final byte of the code.
+    final: u8,
+) ?Code {
     return switch (final) {
         'A' => .up,
         'B' => .down,
@@ -439,7 +529,11 @@ fn keyCode(first: u32, final: u8) ?Code {
     };
 }
 
-fn tildeCode(number: u32) ?Code {
+/// Gives the key of a code that ends in `~`, or `null`.
+fn tildeCode(
+    /// The first number of the code.
+    number: u32,
+) ?Code {
     return switch (number) {
         1, 7 => .home,
         2 => .insert,
@@ -455,8 +549,12 @@ fn tildeCode(number: u32) ?Code {
     };
 }
 
-/// The key of an extended key code, which gives a code point.
-fn pointCode(point: u32) ?Code {
+/// The key of an extended key code, which gives a code point. It returns `null`
+/// for a code point that is not a key.
+fn pointCode(
+    /// The code point that the terminal sent.
+    point: u32,
+) ?Code {
     return switch (point) {
         9 => .tab,
         13 => .enter,
@@ -470,8 +568,16 @@ fn pointCode(point: u32) ?Code {
     };
 }
 
-/// Reads `ESC [ < button ; column ; row M`, or `m` for a release.
-fn mouse(code: []const u8, values: [3]u32, final: u8) Parsed {
+/// Reads `ESC [ < button ; column ; row M`, or `m` for a release. A code that
+/// makes no sense is `.unknown`.
+fn mouse(
+    /// The whole escape code.
+    code: []const u8,
+    /// The button bits, the column and the row. The column and the row count from 1.
+    values: [3]u32,
+    /// `M`, or `m` for a release.
+    final: u8,
+) Parsed {
     const bits, const column, const row = values;
     const is_known = (final == 'M' or final == 'm') and bits < 128 and
         column >= 1 and column <= 65536 and row >= 1 and row <= 65536;
@@ -504,7 +610,10 @@ fn mouse(code: []const u8, values: [3]u32, final: u8) Parsed {
 }
 
 /// Reads `ESC O` and one byte, which some terminals send for arrows and F1 to F4.
-fn single(bytes: []const u8) ?Parsed {
+fn single(
+    /// The bytes from `ESC O`.
+    bytes: []const u8,
+) ?Parsed {
     if (bytes.len < 3) return null;
     const code: ?Code = switch (bytes[2]) {
         'M' => .enter,
@@ -516,10 +625,12 @@ fn single(bytes: []const u8) ?Parsed {
     return keyEvent(.with(code orelse return unknown(bytes, 3), .{}), 3);
 }
 
-/// Reads a key that came after an Escape byte, which means Alt.
 /// An answer of the terminal that starts with `ESC P`, such as one that came too
 /// late for `Capabilities`. Else it is Alt with Shift and P.
-fn deviceString(bytes: []const u8) ?Parsed {
+fn deviceString(
+    /// The bytes from `ESC P`.
+    bytes: []const u8,
+) ?Parsed {
     if (bytes.len < 3) return null;
     if (std.mem.findScalar(u8, ">01", bytes[2]) == null) return withAlt(bytes);
     if (bytes.len < 4) return null;
@@ -529,7 +640,12 @@ fn deviceString(bytes: []const u8) ?Parsed {
     return if (bytes.len < sequence_len_max) null else unknown(bytes, sequence_len_max);
 }
 
-fn withAlt(bytes: []const u8) ?Parsed {
+/// Reads a key that came after an Escape byte, which means Alt. When no key
+/// follows, the Escape byte is the Escape key.
+fn withAlt(
+    /// The bytes from the ESC byte. At least 2.
+    bytes: []const u8,
+) ?Parsed {
     var parsed = plain(bytes[1..]) orelse return null;
     if (parsed.event.? != .key) return keyEvent(.escape, 1);
     parsed.event.?.key.mods.alt = true;
@@ -539,7 +655,10 @@ fn withAlt(bytes: []const u8) ?Parsed {
 }
 
 /// Reads a key that is not an escape code.
-fn plain(bytes: []const u8) ?Parsed {
+fn plain(
+    /// The bytes of the key and after. Not empty.
+    bytes: []const u8,
+) ?Parsed {
     const byte = bytes[0];
     return switch (byte) {
         '\r' => keyEvent(.enter, 1),
@@ -554,8 +673,12 @@ fn plain(bytes: []const u8) ?Parsed {
     };
 }
 
-/// Reads one UTF-8 character.
-fn character(bytes: []const u8) ?Parsed {
+/// Reads one UTF-8 character. It returns `null` when the character is not
+/// complete.
+fn character(
+    /// The bytes of the character and after. Not empty.
+    bytes: []const u8,
+) ?Parsed {
     const len = std.unicode.utf8ByteSequenceLength(bytes[0]) catch return unknown(bytes, 1);
     if (bytes.len < len) {
         for (bytes[1..]) |byte| {
@@ -568,10 +691,22 @@ fn character(bytes: []const u8) ?Parsed {
     return keyEvent(.char(point), len);
 }
 
-fn keyEvent(value: Key, len: usize) Parsed {
+/// Makes the result for a key.
+fn keyEvent(
+    /// The key.
+    value: Key,
+    /// The number of bytes that it used.
+    len: usize,
+) Parsed {
     return .{ .event = .{ .key = value }, .len = len };
 }
 
-fn unknown(bytes: []const u8, len: usize) Parsed {
+/// Makes the result for bytes that the parser does not know.
+fn unknown(
+    /// The bytes. The event points into them.
+    bytes: []const u8,
+    /// The number of bytes that it used, at most the length of `bytes`.
+    len: usize,
+) Parsed {
     return .{ .event = .{ .unknown = bytes[0..len] }, .len = len };
 }

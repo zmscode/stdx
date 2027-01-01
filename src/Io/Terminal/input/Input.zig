@@ -20,6 +20,7 @@ const builtin = @import("builtin");
 const ResizeWatcher = @import("../../../os/ResizeWatcher.zig");
 const windows_console = @import("../../../os/windows_console.zig");
 
+/// This file is the type itself.
 const Input = @This();
 
 /// The shortest buffer for `init`, in bytes.
@@ -43,10 +44,11 @@ at_end: bool = false,
 /// How long to wait for the rest of an escape code. After this time, a lone
 /// Escape byte is the Escape key. A slow connection can need more.
 escape_timeout: Io.Duration = .fromMilliseconds(50),
-/// Set it to get `.resize` events. It must live as long as the reader.
+/// Set it to get `.resize` events. `next` looks at it each 100 ms. It must
+/// live as long as the reader.
 resize: ?*ResizeWatcher = null,
 /// Set it to get a `.wake` event after another task stores `true` in it. `next`
-/// looks at it each `wake_interval`. It must live as long as the reader.
+/// looks at it each 20 ms. It must live as long as the reader.
 wake_flag: ?*std.atomic.Value(bool) = null,
 /// Joins the two UTF-16 units of one character on Windows.
 decoder: windows_console.Utf16Decoder = .{},
@@ -64,7 +66,8 @@ const wake_interval: Io.Duration = .fromMilliseconds(20);
 /// var input: stdx.Io.Terminal.Input = .init(.stdin(), &buffer);
 /// ```
 ///
-/// Returns the reader. It allocates no memory.
+/// Returns the reader. It allocates no memory. A buffer that is shorter than
+/// `buffer_len_min` fails an assertion.
 pub fn init(
     /// The input, usually `.stdin()`, in raw mode.
     file: Io.File,
@@ -84,7 +87,7 @@ pub fn init(
 /// ```
 ///
 /// Returns `null` when the file ends. A slice in the event points into the
-/// buffer, and stays valid until the next call.
+/// buffer, and stays valid until the next call of the reader.
 ///
 /// Errors:
 /// - `error.Canceled`: the task was cancelled.
@@ -131,20 +134,28 @@ pub fn nextTimeout(
     return input.nextUntil(io, Io.Timestamp.now(io, .awake).addDuration(limit));
 }
 
-/// Waits for the next event, until `deadline` if there is one.
 /// The most bytes of the answers to `Capabilities.query`.
 const replies_len_max = 1024;
 
 /// Reads the answers to `Capabilities.query`, which the caller wrote. It ends at
-/// the last answer, or after `limit`. Keys that came with them stay for `next`.
+/// the last answer, after `limit`, at the end of the file, or after 1024 bytes.
+/// Keys that came with them stay for `next`.
 ///
 /// ```zig
 /// try input.readCapabilities(io, &capabilities, .fromMilliseconds(200));
 /// ```
 ///
-/// Errors: those of `next`.
+/// The typed keys that do not fit in the buffer of the reader are lost. When the
+/// terminal stops in the middle of an answer, the wait can be longer than
+/// `limit` by `escape_timeout`. With an `Io` that cannot wait with a time limit,
+/// the call can block until a byte comes.
+///
+/// Errors:
+/// - `error.Canceled`: the task was cancelled.
+/// - The read errors of `std.Io.File`, such as `error.InputOutput`.
 pub fn readCapabilities(
-    /// The input. It has no bytes that wait.
+    /// The reader. It must have no bytes that wait, because the call replaces
+    /// them.
     input: *Input,
     /// Does the reads.
     io: Io,
@@ -168,7 +179,16 @@ pub fn readCapabilities(
     input.end = len;
 }
 
-fn nextUntil(input: *Input, io: Io, deadline: ?Io.Timestamp) (NextError || error{Timeout})!?input_parser.Event {
+/// Waits for the next event, until `deadline` if there is one. It returns `null`
+/// when the file ends, and `error.Timeout` when the deadline passes.
+fn nextUntil(
+    /// The reader.
+    input: *Input,
+    /// Does the reads.
+    io: Io,
+    /// When to stop, on the `.awake` clock. `null` waits for an event.
+    deadline: ?Io.Timestamp,
+) (NextError || error{Timeout})!?input_parser.Event {
     // Until the input ends and no byte of it waits. Each turn uses or adds bytes.
     while (!input.at_end or input.start < input.end) {
         if (input.resize) |watcher| {
@@ -207,7 +227,12 @@ fn nextUntil(input: *Input, io: Io, deadline: ?Io.Timestamp) (NextError || error
 
 /// Tells if there is news for the program: `true` with the flag set and no bytes
 /// that wait, or when it read such bytes.
-fn woken(input: *Input, io: Io) NextError!bool {
+fn woken(
+    /// The reader.
+    input: *Input,
+    /// Does the reads.
+    io: Io,
+) NextError!bool {
     const flag = input.wake_flag orelse return false;
     if (!flag.load(.acquire)) return false;
     if (!input.at_end) _ = try input.fill(io, .zero);
@@ -217,7 +242,12 @@ fn woken(input: *Input, io: Io) NextError!bool {
 }
 
 /// Gives the time from now to `end`, or 0 when it passed.
-fn remaining(io: Io, end: Io.Timestamp) Io.Duration {
+fn remaining(
+    /// Gives the time now.
+    io: Io,
+    /// A time on the `.awake` clock.
+    end: Io.Timestamp,
+) Io.Duration {
     const left = Io.Timestamp.now(io, .awake).durationTo(end);
 
     return .{ .nanoseconds = @max(left.nanoseconds, 0) };
@@ -233,8 +263,14 @@ const Filled = enum {
     idle,
 };
 
-/// Reads `rest` as it is, because no more of it comes.
-fn giveUp(input: *Input, rest: []const u8) ?input_parser.Event {
+/// Reads `rest` as it is, because no more of it comes. It returns `null` for
+/// bytes that give no event.
+fn giveUp(
+    /// The reader.
+    input: *Input,
+    /// The bytes that wait. Not empty.
+    rest: []const u8,
+) ?input_parser.Event {
     const parsed = input.parser.finish(rest);
     input.start += parsed.len;
 
@@ -242,7 +278,15 @@ fn giveUp(input: *Input, rest: []const u8) ?input_parser.Event {
 }
 
 /// Moves the bytes to the start of the buffer, and reads more after them.
-fn fill(input: *Input, io: Io, limit: ?Io.Duration) NextError!Filled {
+fn fill(
+    /// The reader. Its buffer must have room after the bytes that wait.
+    input: *Input,
+    /// Does the read.
+    io: Io,
+    /// The longest wait. A part of an escape code uses `escape_timeout` in its
+    /// place.
+    limit: ?Io.Duration,
+) NextError!Filled {
     const len = input.end - input.start;
     @memmove(input.buffer[0..len], input.buffer[input.start..input.end]);
     input.start = 0;
@@ -279,7 +323,16 @@ fn fill(input: *Input, io: Io, limit: ?Io.Duration) NextError!Filled {
 
 /// Reads after the bytes in the buffer. `late` is the result when no byte comes
 /// before `timeout`.
-fn readFile(input: *Input, io: Io, timeout: ?Io.Duration, late: Filled) NextError!Filled {
+fn readFile(
+    /// The reader.
+    input: *Input,
+    /// Does the read.
+    io: Io,
+    /// The longest wait. `null` waits for a byte.
+    timeout: ?Io.Duration,
+    /// The result when no byte comes in time.
+    late: Filled,
+) NextError!Filled {
     var parts: [1][]u8 = .{input.buffer[input.end..]};
     const operation: Io.Operation = .{ .file_read_streaming = .{ .file = input.file, .data = &parts } };
     const result = if (timeout) |limit|

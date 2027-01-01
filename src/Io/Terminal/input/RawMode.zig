@@ -13,9 +13,15 @@ const Io = std.Io;
 const windows = std.os.windows;
 const windows_console = @import("../../../os/windows_console.zig");
 
+/// This file is the type itself.
 const RawMode = @This();
 
 /// What Ctrl-C and the other interrupt keys do.
+///
+/// ```zig
+/// // Ctrl-C stops the program, as in a usual program.
+/// const keys: stdx.Io.Terminal.RawMode.InterruptKeys = .signals;
+/// ```
 pub const InterruptKeys = enum {
     /// The program reads them as bytes, so Ctrl-C is the byte 3.
     bytes,
@@ -24,6 +30,11 @@ pub const InterruptKeys = enum {
 };
 
 /// The settings of `enable`.
+///
+/// ```zig
+/// const raw = try stdx.Io.Terminal.RawMode.enable(io, .stdin(), .{ .interrupt_keys = .signals });
+/// defer raw.disable(io);
+/// ```
 pub const Options = struct {
     /// What Ctrl-C does.
     interrupt_keys: InterruptKeys = .bytes,
@@ -42,6 +53,7 @@ file: Io.File,
 /// Its settings before `enable`.
 saved: Saved,
 
+/// The settings of one system that `disable` puts back.
 const Saved = switch (builtin.os.tag) {
     .windows => struct {
         /// The input mode of the console.
@@ -89,7 +101,7 @@ pub fn enable(
 }
 
 /// Puts back the settings that the terminal had before `enable`. It returns no
-/// error, so that `defer` can call it. A failure changes nothing.
+/// error, so that `defer` can call it, and ignores a failure of the system.
 ///
 /// ```zig
 /// defer raw.disable(io);
@@ -116,7 +128,13 @@ pub fn disable(
     }
 }
 
-fn enablePosix(file: Io.File, options: Options) EnableError!RawMode {
+/// `enable` for a POSIX system.
+fn enablePosix(
+    /// The input.
+    file: Io.File,
+    /// What Ctrl-C does.
+    options: Options,
+) EnableError!RawMode {
     const saved = std.posix.tcgetattr(file.handle) catch |err| switch (err) {
         error.NotATerminal => return error.NotATerminal,
         error.Unexpected => return error.Unexpected,
@@ -145,7 +163,15 @@ fn enablePosix(file: Io.File, options: Options) EnableError!RawMode {
     return .{ .file = file, .saved = saved };
 }
 
-fn enableWindows(io: Io, file: Io.File, options: Options) EnableError!RawMode {
+/// `enable` for the Windows console.
+fn enableWindows(
+    /// Does the requests.
+    io: Io,
+    /// The input.
+    file: Io.File,
+    /// What Ctrl-C does.
+    options: Options,
+) EnableError!RawMode {
     const processed_input: windows.DWORD = 0x0001;
     const line_input: windows.DWORD = 0x0002;
     const echo_input: windows.DWORD = 0x0004;
