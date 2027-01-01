@@ -158,7 +158,8 @@ fn handleOf(
 }
 
 /// Draws a small map of the whole graph with the part that shows, such as in a
-/// corner over the view.
+/// corner over the view. The map shades the part that shows only when some of the
+/// graph is outside it.
 ///
 /// ```zig
 /// view.drawMap(area.sub(.{}, .{ .rows = 8, .columns = 26 }), &places);
@@ -246,7 +247,12 @@ fn mapStyle(
         .height = view.size.rows,
     };
     var style: terminal_module.Style = .{ .foreground = .{ .basic = .white } };
-    if (overlaps(part, shown)) style.background = .{ .basic = .bright_black };
+    const extent = view.extent;
+    const fits = shown.column <= extent.column and shown.row <= extent.row and
+        @as(i64, shown.column) + shown.width >= @as(i64, extent.column) + extent.width and
+        @as(i64, shown.row) + shown.height >= @as(i64, extent.row) + extent.height;
+    // With the whole graph in view, a shade would tell nothing.
+    if (!fits and overlaps(part, shown)) style.background = .{ .basic = .bright_black };
     if (view.selected) |index| {
         if (index < places.len and overlaps(part, places[index])) style.foreground = .{ .basic = .cyan };
     }

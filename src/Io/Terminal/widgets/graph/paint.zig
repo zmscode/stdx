@@ -392,7 +392,7 @@ const Pen = struct {
         for (route.points[1..route.len], route.points[0 .. route.len - 1]) |to, from| {
             const one = cellOf(from, pen.options.direction);
             const two = cellOf(to, pen.options.direction);
-            const len: u64 = @min(@abs(two.column -| one.column) + @abs(two.row -| one.row), flow_cells_max);
+            const len: usize = @min(@abs(two.column -| one.column) + @abs(two.row -| one.row), flow_cells_max);
             for (0..len) |step| {
                 if ((walked + step + shift) % flow_gap != 0) continue;
                 const move: i32 = @intCast(step);
@@ -425,6 +425,10 @@ const Pen = struct {
         const place = places[index];
         if (!place.contains(cell.column, cell.row)) return;
         const node = graph.nodes[index];
+        // The title keeps its cells.
+        const title: u16 = @intCast(@min(safe.safeWidth(node.title), place.width));
+        const is_title = title > 0 and cell.row == place.row and cell.column <= place.column +| title +| 2;
+        if (is_title) return;
         const is_selected = pen.options.selected == index;
         var look = if (is_selected) pen.options.selected_style else node.style;
         if (node.fill) |fill| look.background = fill;
