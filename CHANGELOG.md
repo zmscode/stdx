@@ -318,6 +318,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `stdx.Io.Terminal.TextField.insert` stopped the program on text with a cut off
+  UTF-8 character, and kept a lone byte such as `0xff`.
 - `stdx.shell.split` reads the number and control escapes of fish and bash,
   such as a Unicode, octal or `c` escape.
 - On Windows, `Input` reads non-ASCII keys correctly, and the Escape time limit

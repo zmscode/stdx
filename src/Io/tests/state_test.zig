@@ -71,6 +71,18 @@ test "a text field edits whole characters" {
     try testing.expect(!field.handle(.ctrl('c')));
 }
 
+test "a text field leaves out bytes that are not UTF-8" {
+    var buffer: [16]u8 = undefined;
+    var field: terminal.TextField = .init(&buffer);
+    // A byte that starts no character.
+    field.insert("a\xffb");
+    // A character that the text cuts off.
+    field.insert("c\xe2\x82");
+    // A start byte with no continuation byte keeps the characters after it.
+    field.insert("\xe2de");
+    try testing.expectEqualStrings("abcde", field.text());
+}
+
 test "a text field scrolls to its cursor" {
     var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 1, .columns = 4 });
     defer screen.deinit(testing.allocator);

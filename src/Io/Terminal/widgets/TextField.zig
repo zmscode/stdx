@@ -97,10 +97,19 @@ pub fn insert(
     // Each turn reads at least one byte.
     for (0..added.len) |_| {
         if (index >= added.len) return;
-        const size = std.unicode.utf8ByteSequenceLength(added[index]) catch 1;
+        // A byte that starts no character, or starts a cut off one, is left out
+        // alone. `utf8Decode` must get a whole sequence.
+        const size = std.unicode.utf8ByteSequenceLength(added[index]) catch {
+            index += 1;
+            continue;
+        };
         const bytes = added[index..@min(index + size, added.len)];
-        index += bytes.len;
-        const code = std.unicode.utf8Decode(bytes) catch continue;
+        const decoded: ?u21 = if (bytes.len < size) null else std.unicode.utf8Decode(bytes) catch null;
+        const code = decoded orelse {
+            index += 1;
+            continue;
+        };
+        index += size;
         if (code < 0x20 or (code >= 0x7f and code < 0xa0)) continue;
         if (field.len + bytes.len > field.buffer.len) return;
         const rest = field.buffer[field.cursor..field.len];
