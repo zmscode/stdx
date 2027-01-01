@@ -13,6 +13,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const jsonc = @import("jsonc.zig");
 const json5 = @import("json5.zig");
+const fast = @import("fast.zig");
 
 /// Replaces the comments and trailing commas of JSONC text with spaces.
 pub const blankComments = jsonc.blankComments;
@@ -82,15 +83,27 @@ pub fn parse(
     /// The dialect and the place for errors.
     options: ParseOptions,
 ) ParseError!T {
-    const copy = switch (options.dialect) {
-        .json => try arena.dupe(u8, text),
-        .jsonc => blanked: {
-            const blanked = try arena.dupe(u8, text);
-            try blankComments(blanked, options.diagnostic);
-            break :blanked blanked;
-        },
+    // JSON5 has other tokens, so the fast parser reads the JSON that it becomes.
+    const json5_copy: ?[]u8 = switch (options.dialect) {
+        .json, .jsonc => null,
         .json5 => try fromJson5(arena, text, options.diagnostic),
     };
+    if (comptime fast.supports(T)) {
+        // The fast parser changes the strings with escapes, so it gets its own copy.
+        const input = try arena.dupe(u8, json5_copy orelse text);
+        if (fast.parse(T, arena, input, .{
+            .ignore_unknown_fields = options.ignore_unknown_fields,
+            .jsonc = options.dialect == .jsonc,
+        })) |result| {
+            return result;
+        } else |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Fallback => {},
+        }
+    }
+
+    const copy = json5_copy orelse try arena.dupe(u8, text);
+    if (options.dialect == .jsonc) try blankComments(copy, options.diagnostic);
 
     var scanner: std.json.Scanner = .initCompleteInput(arena, copy);
     defer scanner.deinit();

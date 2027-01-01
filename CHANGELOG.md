@@ -46,6 +46,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.json.parse`, which reads JSON and JSONC into a type, and
   `stdx.json.blankComments`.
 - The `.json5` dialect of `stdx.json.parse`, and `stdx.json.fromJson5`.
+- A faster parser in `stdx.json.parse`. In ReleaseFast it is 2 to 10 times faster
+  than `std.json` for the types that it reads, with the same results.
 - `stdx.Io.Terminal.ColourDepth`. A `Session` with `.environ` writes the nearest
   of the 256 or 16 colours on a terminal with no 24-bit colour.
 - `stdx.Io.Terminal.Theme.fromPalette` and `Theme.Palette.parse`, which make a

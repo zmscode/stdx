@@ -1,8 +1,9 @@
 //! Replaces the comments and trailing commas of JSONC text with spaces.
 
 const std = @import("std");
+const scan = @import("scan.zig");
 
-const byte_order_mark = "\xEF\xBB\xBF";
+pub const byte_order_mark = "\xEF\xBB\xBF";
 
 /// Why a text cannot be made into JSON.
 pub const SyntaxError = error{
@@ -91,13 +92,16 @@ pub fn commentEnd(text: []const u8, start: usize) ?SyntaxError!usize {
 /// the text when the string has no end. The JSON parser reports that error.
 fn stringEnd(text: []const u8, start: usize) usize {
     var index = start + 1;
-    while (index < text.len) : (index += 1) {
+    // Each turn moves `index` forward.
+    while (index < text.len) {
+        index = scan.plainRun(text, index).end;
+        if (index == text.len) break;
         switch (text[index]) {
             // The next byte is a part of the string, also when it is a quote.
-            '\\' => index += 1,
+            '\\' => index += 2,
             '"' => return index + 1,
-            // lint:allow switch_else: each other byte is a part of the string.
-            else => {},
+            // lint:allow switch_else: a control byte, which the JSON parser refuses.
+            else => index += 1,
         }
     }
 

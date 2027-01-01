@@ -1,0 +1,534 @@
+//! A parser for JSON that is well formed and fits its type, which `parse` tries
+//! before `std.json`.
+//!
+//! It accepts less than `std.json`, and gives the same value for what it
+//! accepts. For each other text it returns `error.Fallback`, and `std.json` then
+//! reads the text again. Thus each error and each rare form comes from `std`.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const scan = @import("scan.zig");
+const jsonc = @import("jsonc.zig");
+
+/// Why this parser stops.
+pub const FastError = Allocator.Error || error{
+    /// `std.json` must read the text.
+    Fallback,
+};
+
+/// The number of lists that can be open in a value that the parser skips.
+const skip_depth_max = 64;
+
+/// The powers of ten that an `f64` holds with no error.
+const powers = powers: {
+    var result: [23]f64 = undefined;
+    var power: f64 = 1;
+    for (&result) |*item| {
+        item.* = power;
+        power *= 10;
+    }
+    break :powers result;
+};
+
+/// An `f64` holds each whole number of this many digits with no error.
+const exact_digits_max = 15;
+
+/// A number of the text.
+const Number = struct {
+    /// The bytes of the number.
+    text: []const u8,
+    /// The digits before and after the point, as one whole number. It is wrong
+    /// when `digit_count` is more than 19.
+    mantissa: u64 = 0,
+    digit_count: usize = 0,
+    fraction_count: usize = 0,
+    negative: bool = false,
+    exponent: bool = false,
+};
+
+/// What the parser accepts.
+pub const Options = struct {
+    /// Accepts a key that a struct has no field for.
+    ignore_unknown_fields: bool = false,
+    /// Accepts comments, trailing commas and a byte order mark.
+    jsonc: bool = false,
+};
+
+/// Tells if this parser can read a `T`. A type with `jsonParse`, a union and a
+/// fixed array of bytes are examples that it cannot read.
+pub fn supports(comptime T: type) bool {
+    return supportsSeen(T, &.{});
+}
+
+fn supportsSeen(comptime T: type, comptime seen: []const type) bool {
+    // A type that contains itself was checked at its first place.
+    for (seen) |earlier| {
+        if (earlier == T) return true;
+    }
+    const next = seen ++ .{T};
+
+    return switch (@typeInfo(T)) {
+        .bool, .int, .float => true,
+        .@"enum" => !std.meta.hasFn(T, "jsonParse"),
+        .optional => |optional| supportsSeen(optional.child, next),
+        .array => |array| array.child != u8 and array.sentinel() == null and
+            supportsSeen(array.child, next),
+        .pointer => |pointer| pointer.size == .slice and pointer.sentinel() == null and
+            pointer.attrs.@"align" == null and !pointer.attrs.@"volatile" and
+            (pointer.child == u8 or supportsSeen(pointer.child, next)),
+        .@"struct" => |info| !info.is_tuple and !std.meta.hasFn(T, "jsonParse") and
+            supportsFields(T, next),
+        // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
+        else => false,
+    };
+}
+
+fn supportsFields(comptime T: type, comptime seen: []const type) bool {
+    const info = @typeInfo(T).@"struct";
+    for (info.field_types, info.field_attrs) |Field, attributes| {
+        if (attributes.@"comptime" or !supportsSeen(Field, seen)) return false;
+    }
+
+    return true;
+}
+
+/// Reads all of `text` as one value of `T`.
+///
+/// Returns the value. Its strings point into `text`, or are in `arena`.
+///
+/// Errors:
+/// - `error.Fallback`: the text is wrong, or has a form that only `std.json` reads.
+/// - `error.OutOfMemory`: `arena` has no memory.
+pub fn parse(
+    /// A type that `supports` accepts.
+    comptime T: type,
+    /// Holds the lists of the result.
+    arena: Allocator,
+    /// The full text. The strings of the result point into it.
+    text: []u8,
+    /// What the parser accepts.
+    options: Options,
+) FastError!T {
+    var parser: Parser = .{ .arena = arena, .text = text, .options = options };
+    if (options.jsonc and std.mem.startsWith(u8, text, jsonc.byte_order_mark)) {
+        parser.index = jsonc.byte_order_mark.len;
+    }
+    const result = try parser.value(T);
+    parser.space();
+    if (parser.index != text.len) return error.Fallback;
+
+    return result;
+}
+
+const Parser = struct {
+    arena: Allocator,
+    text: []u8,
+    options: Options,
+    /// The next byte to read.
+    index: usize = 0,
+
+    fn space(self: *Parser) void {
+        // Each turn moves `index` forward.
+        while (self.index < self.text.len) : (self.index += 1) {
+            switch (self.text[self.index]) {
+                ' ', '\n', '\r', '\t' => {},
+                // A comment with no end stays, and `std.json` path reports it.
+                '/' => if (!self.comment()) return,
+                // lint:allow switch_else: each other byte is not a space.
+                else => return,
+            }
+        }
+    }
+
+    /// Moves to the last byte of the comment that starts here, when one does.
+    fn comment(self: *Parser) bool {
+        if (!self.options.jsonc) return false;
+        const found = jsonc.commentEnd(self.text, self.index) orelse return false;
+        const end = found catch return false;
+        self.index = end - 1;
+
+        return true;
+    }
+
+    /// Takes the comma after an item. Returns `false` when the list or object has
+    /// no more items.
+    fn another(self: *Parser, close: u8) bool {
+        if (!self.take(',')) return false;
+        if (!self.options.jsonc) return true;
+        self.space();
+
+        return self.index >= self.text.len or self.text[self.index] != close;
+    }
+
+    /// Takes `byte` when it is next, after spaces.
+    fn take(self: *Parser, byte: u8) bool {
+        self.space();
+        if (self.index >= self.text.len or self.text[self.index] != byte) return false;
+        self.index += 1;
+
+        return true;
+    }
+
+    fn expect(self: *Parser, byte: u8) FastError!void {
+        if (!self.take(byte)) return error.Fallback;
+    }
+
+    fn word(self: *Parser, expected: []const u8) bool {
+        self.space();
+        if (!std.mem.startsWith(u8, self.text[self.index..], expected)) return false;
+        self.index += expected.len;
+
+        return true;
+    }
+
+    fn value(self: *Parser, comptime T: type) FastError!T {
+        switch (@typeInfo(T)) {
+            .bool => {
+                if (self.word("true")) return true;
+                if (self.word("false")) return false;
+
+                return error.Fallback;
+            },
+            .int => return self.integer(T),
+            .float => return self.float(T),
+            .@"enum" => return std.meta.stringToEnum(T, try self.string()) orelse error.Fallback,
+            .optional => |optional| {
+                if (self.word("null")) return null;
+
+                return try self.value(optional.child);
+            },
+            .array => return self.array(T),
+            .pointer => |pointer| {
+                if (pointer.child != u8) return self.slice(pointer.child);
+                const found = try self.string();
+
+                return found;
+            },
+            .@"struct" => return self.object(T),
+            // lint:allow switch_else: `supports` refuses each other type.
+            else => comptime unreachable,
+        }
+    }
+
+    /// Reads a number as JSON defines it.
+    fn number(self: *Parser) FastError!Number {
+        self.space();
+        const start = self.index;
+        var result: Number = .{ .text = "", .negative = self.byteIf("-") };
+        if (self.byteIf("0")) {
+            result.digit_count = 1;
+        } else try self.digits(&result);
+        if (self.byteIf(".")) {
+            const whole = result.digit_count;
+            try self.digits(&result);
+            result.fraction_count = result.digit_count - whole;
+        }
+        if (self.byteIf("eE")) {
+            result.exponent = true;
+            _ = self.byteIf("+-");
+            var ignored: Number = .{ .text = "" };
+            try self.digits(&ignored);
+        }
+        result.text = self.text[start..self.index];
+
+        return result;
+    }
+
+    /// Reads a number with no fraction and no exponent into an integer.
+    fn integer(self: *Parser, comptime T: type) FastError!T {
+        const found = try self.number();
+        if (found.fraction_count > 0 or found.exponent) return error.Fallback;
+        // A larger number can be too large for `mantissa`.
+        if (found.digit_count > 19) {
+            return std.fmt.parseInt(T, found.text, 10) catch error.Fallback;
+        }
+        const signed: i128 = if (found.negative) -@as(i128, found.mantissa) else found.mantissa;
+
+        return std.math.cast(T, signed) orelse error.Fallback;
+    }
+
+    fn float(self: *Parser, comptime T: type) FastError!T {
+        const found = try self.number();
+        // One division of two exact numbers rounds correctly. `T` must be `f64`,
+        // because a second rounding to a smaller type can give a different value.
+        if (T == f64 and found.digit_count <= exact_digits_max and !found.exponent) {
+            const whole: f64 = @floatFromInt(found.mantissa);
+            const result = whole / powers[found.fraction_count];
+
+            return if (found.negative) -result else result;
+        }
+
+        return std.fmt.parseFloat(T, found.text) catch error.Fallback;
+    }
+
+    /// Takes the next byte when it is one of `set`, with no space before it.
+    fn byteIf(self: *Parser, comptime set: []const u8) bool {
+        if (self.index >= self.text.len) return false;
+        inline for (set) |byte| {
+            if (self.text[self.index] == byte) {
+                self.index += 1;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// Reads one digit or more into `result`.
+    fn digits(self: *Parser, result: *Number) FastError!void {
+        const start = self.index;
+        // Each turn moves `index` forward.
+        while (self.index < self.text.len) : (self.index += 1) {
+            const digit = self.text[self.index] -% '0';
+            if (digit > 9) break;
+            result.mantissa = result.mantissa *% 10 +% digit;
+        }
+        if (self.index == start) return error.Fallback;
+        result.digit_count += self.index - start;
+    }
+
+    /// Reads a string. It writes the characters of short escapes over them.
+    fn string(self: *Parser) FastError![]u8 {
+        try self.expect('"');
+        const start = self.index;
+        const first = try self.run();
+        if (self.byteIf("\"")) return self.text[start..first];
+
+        var end = first;
+        // Each turn reads one escape and the run after it.
+        while (self.byteIf("\\")) {
+            end += try self.escape(end);
+            const from = self.index;
+            const to = try self.run();
+            @memmove(self.text[end..][0 .. to - from], self.text[from..to]);
+            end += to - from;
+            if (self.byteIf("\"")) return self.text[start..end];
+        }
+
+        return error.Fallback;
+    }
+
+    /// Reads plain string bytes. Returns the index after them.
+    fn run(self: *Parser) FastError!usize {
+        const found = scan.plainRun(self.text, self.index);
+        const bytes = self.text[self.index..found.end];
+        if (!found.ascii and !std.unicode.utf8ValidateSlice(bytes)) return error.Fallback;
+        self.index = found.end;
+
+        return found.end;
+    }
+
+    /// Reads an escape after its backslash, and writes its character at `out`.
+    /// A character is shorter than its escape, so it does not write over bytes
+    /// that are not read. Returns the number of bytes of the character.
+    fn escape(self: *Parser, out: usize) FastError!usize {
+        if (self.index >= self.text.len) return error.Fallback;
+        const byte = self.text[self.index];
+        self.index += 1;
+        self.text[out] = switch (byte) {
+            '"', '\\', '/' => byte,
+            'b' => 8,
+            'f' => 12,
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'u' => return self.unicodeEscape(out),
+            // lint:allow switch_else: `std.json` refuses each other byte.
+            else => return error.Fallback,
+        };
+
+        return 1;
+    }
+
+    /// Reads the digits of `\u`, and of a second `\u` for a surrogate pair.
+    fn unicodeEscape(self: *Parser, out: usize) FastError!usize {
+        var code: u21 = try self.hex();
+        if (std.unicode.utf16IsHighSurrogate(@intCast(code))) {
+            if (!self.byteIf("\\") or !self.byteIf("u")) return error.Fallback;
+            const low = try self.hex();
+            if (!std.unicode.utf16IsLowSurrogate(low)) return error.Fallback;
+            code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+        }
+        // A low surrogate alone has no UTF-8 form, so this refuses it.
+        return std.unicode.utf8Encode(code, self.text[out..]) catch error.Fallback;
+    }
+
+    /// Reads four hexadecimal digits.
+    fn hex(self: *Parser) FastError!u16 {
+        if (self.text.len - self.index < 4) return error.Fallback;
+        var result: u16 = 0;
+        for (self.text[self.index..][0..4]) |byte| {
+            const digit = std.fmt.charToDigit(byte, 16) catch return error.Fallback;
+            result = result << 4 | digit;
+        }
+        self.index += 4;
+
+        return result;
+    }
+
+    fn slice(self: *Parser, comptime Child: type) FastError![]Child {
+        try self.expect('[');
+        var items: std.ArrayList(Child) = .empty;
+        if (!self.take(']')) {
+            // Each turn reads one item.
+            while (true) {
+                try items.append(self.arena, try self.value(Child));
+                if (!self.another(']')) break;
+            }
+            try self.expect(']');
+        }
+
+        return items.toOwnedSlice(self.arena);
+    }
+
+    fn array(self: *Parser, comptime T: type) FastError!T {
+        try self.expect('[');
+        var result: T = undefined;
+        for (&result, 0..) |*item, index| {
+            if (index > 0) try self.expect(',');
+            item.* = try self.value(@typeInfo(T).array.child);
+        }
+        // Only a trailing comma can be here.
+        if (result.len > 0 and self.another(']')) return error.Fallback;
+        try self.expect(']');
+
+        return result;
+    }
+
+    fn object(self: *Parser, comptime T: type) FastError!T {
+        const count = @typeInfo(T).@"struct".field_names.len;
+        var result: T = undefined;
+        var seen: [count]bool = @splat(false);
+        try self.expect('{');
+        if (!self.take('}')) {
+            // The field that comes next when the keys are in the order of `T`.
+            var expected: usize = 0;
+            // Each turn reads one key and its value.
+            while (true) {
+                if (!try self.expectedField(T, &result, &seen, &expected)) {
+                    const key = try self.string();
+                    try self.expect(':');
+                    try self.field(T, &result, &seen, &expected, key);
+                }
+                if (!self.another('}')) break;
+            }
+            try self.expect('}');
+        }
+        try fillDefaults(T, &result, &seen);
+
+        return result;
+    }
+
+    /// Reads the field at `expected` when its key is next. This compares a known
+    /// number of bytes, which is faster than a search of all names.
+    fn expectedField(
+        self: *Parser,
+        comptime T: type,
+        result: *T,
+        seen: []bool,
+        expected: *usize,
+    ) FastError!bool {
+        const info = @typeInfo(T).@"struct";
+        inline for (info.field_names, info.field_types, 0..) |name, Field, index| {
+            if (expected.* == index and comptime isPlainKey(name)) {
+                if (seen[index] or !self.word("\"" ++ name ++ "\"")) return false;
+                try self.expect(':');
+                @field(result, name) = try self.value(Field);
+                seen[index] = true;
+                expected.* = index + 1;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    fn field(
+        self: *Parser,
+        comptime T: type,
+        result: *T,
+        seen: []bool,
+        expected: *usize,
+        key: []const u8,
+    ) FastError!void {
+        const info = @typeInfo(T).@"struct";
+        inline for (info.field_names, info.field_types, 0..) |name, Field, index| {
+            if (std.mem.eql(u8, name, key)) {
+                if (seen[index]) return error.Fallback;
+                @field(result, name) = try self.value(Field);
+                seen[index] = true;
+                expected.* = index + 1;
+                return;
+            }
+        }
+        if (!self.options.ignore_unknown_fields) return error.Fallback;
+        try self.skip();
+    }
+
+    /// Reads a value and drops it. It checks it as fully as a value that it keeps.
+    fn skip(self: *Parser) FastError!void {
+        // Bit `depth` tells if the open list at that depth is an object.
+        var objects: u64 = 0;
+        var depth: u7 = 0;
+        // Each turn reads one value or opens one list.
+        while (true) {
+            const object_start = self.take('{');
+            if (object_start or self.take('[')) {
+                if (depth == skip_depth_max) return error.Fallback;
+                const bit = @as(u64, 1) << @intCast(depth);
+                objects = if (object_start) objects | bit else objects & ~bit;
+                depth += 1;
+                if (!self.take(if (object_start) '}' else ']')) {
+                    if (object_start) try self.skipKey();
+                    continue;
+                }
+                depth -= 1;
+            } else try self.skipScalar();
+
+            // Closes each list that ends here.
+            while (depth > 0) {
+                const in_object = objects >> @intCast(depth - 1) & 1 == 1;
+                if (self.another(if (in_object) '}' else ']')) {
+                    if (in_object) try self.skipKey();
+                    break;
+                }
+                try self.expect(if (in_object) '}' else ']');
+                depth -= 1;
+            }
+            if (depth == 0) return;
+        }
+    }
+
+    fn skipKey(self: *Parser) FastError!void {
+        _ = try self.string();
+        try self.expect(':');
+    }
+
+    fn skipScalar(self: *Parser) FastError!void {
+        self.space();
+        if (self.index < self.text.len and self.text[self.index] == '"') {
+            _ = try self.string();
+        } else if (!self.word("true") and !self.word("false") and !self.word("null")) {
+            _ = try self.number();
+        }
+    }
+};
+
+/// Tells if a key with this name can be in a text with no escapes.
+fn isPlainKey(name: []const u8) bool {
+    for (name) |byte| {
+        if (byte == '"' or byte == '\\' or byte < 0x20 or byte >= 0x80) return false;
+    }
+
+    return true;
+}
+
+/// Gives each field that the text did not have its default.
+fn fillDefaults(comptime T: type, result: *T, seen: []const bool) FastError!void {
+    const info = @typeInfo(T).@"struct";
+    inline for (info.field_names, info.field_types, info.field_attrs, 0..) |name, Field, attributes, index| {
+        if (!seen[index]) {
+            @field(result, name) = attributes.defaultValue(Field) orelse return error.Fallback;
+        }
+    }
+}

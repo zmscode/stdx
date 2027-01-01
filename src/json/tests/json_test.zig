@@ -180,6 +180,106 @@ fn fuzzFromJson5(_: void, smith: *testing.Smith) !void {
     if (try std.json.validate(testing.allocator, text)) try testing.expectEqualStrings(text, translated);
 }
 
+const Kind = enum { one, two };
+const Inner = struct { x: i64 = 0, y: ?f64 = null };
+const Every = struct {
+    b: bool = false,
+    u: u8 = 0,
+    i: i32 = 0,
+    big: u128 = 0,
+    f: f64 = 0,
+    s: []const u8 = "",
+    kind: Kind = .one,
+    list: []const Inner = &.{},
+    pair: [2]u16 = .{ 0, 0 },
+};
+
+/// `parse` must give the value or the error of `std.json`, by each of its paths.
+fn expectAsStd(comptime T: type, text: []const u8, ignore: bool) !void {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_]json.Dialect{ .json, .jsonc }) |dialect| {
+        const copy = try a.dupe(u8, text);
+        if (dialect == .jsonc) json.blankComments(copy, null) catch continue;
+        const expected = std.json.parseFromSliceLeaky(T, a, copy, .{ .ignore_unknown_fields = ignore });
+        const found = json.parse(T, a, text, .{ .dialect = dialect, .ignore_unknown_fields = ignore });
+        if (expected) |value| {
+            try testing.expectEqualDeep(value, try found);
+        } else |err| try testing.expectError(err, found);
+    }
+}
+
+fn expectAsStdForEach(text: []const u8) !void {
+    inline for (.{ Every, []const Inner, []const f64, []const u64, []const []const u8, f32, u8, bool }) |T| {
+        try expectAsStd(T, text, false);
+        try expectAsStd(T, text, true);
+    }
+}
+
+test "parse gives the same result as std for hard texts" {
+    const texts = [_][]const u8{
+        \\{"b":true,"u":255,"i":-2147483648,"big":340282366920938463463374607431768211455}
+        ,
+        \\{"f":-0.0,"s":"a\n\"\\\/\u00e9\u20ac\ud83d\ude00","kind":"two","pair":[1,2]}
+        ,
+        \\{"pair":[1,2,],"list":[{"x":1,"y":null,},],}
+        ,
+        \\{"y":1,"x":2}
+        ,
+        \\{"x":1,"x":2}
+        ,
+        \\{"unknown":{"a":[1,{"b":null},[],{}],},"u":1}
+        ,
+        \\{"unknown":[1,2}
+        ,
+        \\{"s":"\ud800"}
+        ,
+        \\{"s":"\udc00"}
+        ,
+        \\{"s":[104,105],"kind":1,"u":"7","f":"inf"}
+        ,
+        "\xEF\xBB\xBF[1, // one\r\n 2 /* two */,]",
+        "[123456789012345.6, 0.1234567890123456, 1e400, -0, 9007199254740993]",
+        "[18446744073709551615, 18446744073709551616]",
+        "[1.0, 2e2]",
+        "[01]",
+        "[1,]",
+        "[,]",
+        "[\"a\xff\"]",
+        "[\"a\x01\"]",
+        "true false",
+        "-0",
+        "",
+    };
+    for (texts) |text| try expectAsStdForEach(text);
+}
+
+test "parse fuzz" {
+    try testing.fuzz({}, fuzzParse, .{});
+}
+
+/// Builds a text from parts of JSON, so that many of them are well formed.
+fn fuzzParse(_: void, smith: *testing.Smith) !void {
+    const parts = [_][]const u8{
+        "{",        "}",        "[",       "]",     ",",       ":",     " ",     "\n",
+        "\"b\"",    "\"u\"",    "\"i\"",   "\"f\"", "\"s\"",   "\"x\"", "\"y\"", "\"list\"",
+        "\"pair\"", "\"kind\"", "\"two\"", "\"q\"", "true",    "false", "null",  "0",
+        "1",        "-",        ".",       "e",     "9999999", "\"",    "\\",    "u",
+        "d83d",     "de00",     "00e9",    "//",    "/*",      "*/",    "\xc3",  "\xa9",
+    };
+    var buffer: [256]u8 = undefined;
+    var len: usize = 0;
+    var seed: [48]u8 = undefined;
+    for (seed[0..smith.slice(&seed)]) |choice| {
+        const part = parts[choice % parts.len];
+        if (len + part.len > buffer.len) break;
+        @memcpy(buffer[len..][0..part.len], part);
+        len += part.len;
+    }
+    try expectAsStdForEach(buffer[0..len]);
+}
+
 test "blankComments fuzz" {
     try testing.fuzz({}, fuzzBlankComments, .{});
 }
