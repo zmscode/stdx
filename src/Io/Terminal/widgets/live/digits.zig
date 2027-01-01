@@ -13,7 +13,7 @@ pub const height = 3;
 const text_len_max = 64;
 
 /// One large character.
-const Glyph = struct {
+pub const Glyph = struct {
     /// The character that it shows.
     char: u8,
     /// The cells of each row.
@@ -47,7 +47,7 @@ const glyphs = [_]Glyph{
 };
 
 /// Finds the large form of a character, or `null`.
-fn find(
+pub fn find(
     /// One byte of the text.
     char: u8,
 ) ?Glyph {

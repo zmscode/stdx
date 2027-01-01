@@ -106,6 +106,8 @@ pub const DrawOptions = struct {
     ascii: bool = false,
     /// How the text looks.
     text_style: Style = .{},
+    /// `false` leaves out the time, for a narrow view.
+    times: bool = true,
     /// How the time looks.
     time_style: Style = .{ .dim = true },
     /// How the tag of a debug line looks.
@@ -406,9 +408,9 @@ fn writeLine(
     options: DrawOptions,
 ) Error!void {
     var canvas: Canvas = .of(area);
-    if (line.time_len > 0) {
+    if (options.times and line.time_len > 0) {
         _ = try safe.writeCut(&canvas, line.time[0..line.time_len], area.columns, options.time_style, .{});
-        try canvas.text(" ", .{});
+        try canvas.text(" ", options.text_style);
     }
     const tag: []const u8, const tag_style: Style = switch (line.level) {
         .debug => .{ "DBG", options.debug_style },
@@ -417,7 +419,7 @@ fn writeLine(
         .err => .{ "ERR", options.err_style },
     };
     try canvas.text(tag, tag_style);
-    try canvas.text(" ", .{});
+    try canvas.text(" ", options.text_style);
 
     const text = line.text[0..line.text_len];
     const query = log.query[0..log.query_len];

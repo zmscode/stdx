@@ -709,6 +709,8 @@ How it looks:
 
 ## 24. Bigger tables
 
+`Terminal.DataTable` has the sorting part. The other parts are not made yet.
+
 Add to `writeTable`, as Textual's data table does:
 
 - sorting, with the sort column marked in the header;

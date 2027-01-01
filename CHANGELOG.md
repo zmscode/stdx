@@ -28,6 +28,17 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   moves them together, resizes a node, moves the head of an edge, removes the
   selection, and pans at the border (`step`). `graph.Node.is_pinned` keeps a node.
 - `graph.DrawOptions` has `zoom`, `chosen` and `selected_edge`.
+- `zig build dashboard`: a dashboard with panels that the user resizes, zooms and
+  hides, three themes, and live made-up data.
+- `Terminal.DataTable`: a table that sorts, filters and keeps its selected row.
+- `draw.writeTreemap`, `draw.writeMeter`, `draw.writeStackedMeter` and
+  `draw.writeBanner`.
+- `LogView.DrawOptions.times`, to leave out the time in a narrow view.
+
+#### Fixed
+
+- `LogView.draw` gives the spaces after the time and the level the style of the
+  text, so that they keep its background.
 
 ### Added
 

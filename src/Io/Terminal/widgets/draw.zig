@@ -41,6 +41,42 @@ const dots_module = @import("charts/dots.zig");
 const plot_module = @import("charts/plot.zig");
 const line_chart_module = @import("charts/line_chart.zig");
 const column_chart_module = @import("charts/column_chart.zig");
+const banner_module = @import("text/banner.zig");
+const meter_module = @import("charts/meter.zig");
+const treemap_module = @import("charts/treemap.zig");
+
+/// The rows of a banner.
+pub const banner_height = banner_module.banner_height;
+/// How `writeBanner` looks.
+pub const BannerOptions = banner_module.BannerOptions;
+/// The cells that a banner needs.
+pub const bannerWidth = banner_module.bannerWidth;
+/// Large block letters of 3 rows.
+pub const writeBanner = banner_module.writeBanner;
+/// How a meter looks.
+pub const MeterOptions = meter_module.MeterOptions;
+/// What chooses the style of a mark.
+pub const MeterTone = meter_module.MeterTone;
+/// One part of a stacked meter.
+pub const MeterPart = meter_module.MeterPart;
+/// A meter of small marks.
+pub const writeMeter = meter_module.writeMeter;
+/// A meter of several parts.
+pub const writeStackedMeter = meter_module.writeStackedMeter;
+/// One tile of a treemap.
+pub const TreemapItem = treemap_module.TreemapItem;
+/// The place of one tile.
+pub const TreemapTile = treemap_module.TreemapTile;
+/// How a treemap looks.
+pub const TreemapOptions = treemap_module.TreemapOptions;
+/// The most items of one level of a treemap.
+pub const treemap_items_max = treemap_module.treemap_items_max;
+/// Places the tiles of one level.
+pub const layoutTreemap = treemap_module.layoutTreemap;
+/// The item of the first level at a cell.
+pub const treemapAt = treemap_module.treemapAt;
+/// Coloured tiles whose areas show values.
+pub const writeTreemap = treemap_module.writeTreemap;
 
 pub const writeScrollbar = scrollbar_module.writeScrollbar;
 pub const ScrollbarOptions = scrollbar_module.ScrollbarOptions;

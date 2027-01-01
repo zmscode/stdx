@@ -32,6 +32,8 @@ pub const Pointer = @import("escape/pointer.zig").Pointer;
 pub const Feature = @import("escape/feature.zig").Feature;
 pub const ColourDepth = @import("escape/colour_depth.zig").ColourDepth;
 pub const Splitter = @import("widgets/layout/Splitter.zig");
+/// A table with a header, sort, filter and a selected row.
+pub const DataTable = @import("widgets/controls/DataTable.zig");
 pub const TextView = @import("widgets/controls/TextView.zig");
 pub const StyledText = @import("screen/StyledText.zig");
 pub const Span = StyledText.Span;

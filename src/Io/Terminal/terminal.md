@@ -46,6 +46,8 @@ the title of the window, and show a notification.
 `zig build gallery` shows [each widget](../../../examples/gallery.zig), on nine
 pages.
 `zig build demo` runs [a small program](../../../examples/tui.zig).
+`zig build dashboard` runs [a dashboard](../../../examples/dashboard.zig) with
+panels that the user resizes, a sortable table, a treemap and themes.
 `zig build browse` runs [a file browser](../../../examples/browse.zig).
 `zig build live` runs
 [a program that shows the output of a command](../../../examples/live.zig).
@@ -63,6 +65,8 @@ pages.
 - [`Dialog`](widgets/controls/Dialog.zig): a question with buttons over the screen.
 - [`Menu`](widgets/controls/Menu.zig): a list of actions at the pointer, such as for a right click.
 - [`Splitter`](widgets/layout/Splitter.zig): a region in two parts, with a border that the user drags.
+- [`DataTable`](widgets/controls/DataTable.zig): a table with a header, lines
+  between the columns, sort, filter and a selected row that stays on its data.
 
 Name each part for `Hits` as you draw it. A drag stays with the part where the
 button went down. `Region.locate` finds the cell of a mouse click, and
@@ -130,6 +134,12 @@ replaced.
   report that uses `writeTable` or another widget of a region.
 
 ### Charts
+
+- [`draw.writeMeter` and `draw.writeStackedMeter`](widgets/charts/meter.zig): a
+  row of small marks for a load, in one or more parts.
+- [`draw.writeTreemap`](widgets/charts/treemap.zig): coloured tiles whose areas
+  show values, with items inside items.
+- [`draw.writeBanner`](widgets/text/banner.zig): large block letters for a title.
 
 - [`draw.writeDivergingBar`](widgets/charts/diverging.zig): a change to the left
   or the right of a centre line.
@@ -415,6 +425,10 @@ Widgets:
 - `TextView.DrawOptions`: `wrap` is `true`, `tab_width` is 4 cells, and a scrollbar shows.
 - `TextView.wheel_lines`: 1 line.
 - `Splitter`: two columns, at 50 percent, with at least 3 cells in each part.
+- `DataTable`: sorted by the first column, smallest first. Its
+  `DrawOptions.selected_style`: bold black on cyan, and no stripes.
+- `draw.MeterOptions`: the mark `▪`, `warn` 0.7, `critical` 0.9, and `.value` tone.
+- `draw.TreemapOptions.depth`: 2 levels.
 - `Dialog.DrawOptions.width`: 48 cells. Its `buttons`: one `OK` button.
 - `Theme.fromPalette`: `muted` mixes 0.3 and `border` 0.55 of the background into the text colour.
 
@@ -485,6 +499,7 @@ cell of a large character removes all of it.
 - A `Screen` holds at most 1024 links, of 64 KiB together. A link that has no room
   does not show.
 - A screen has at most 262,144 cells.
+- A `DataTable` has at most 16 columns. A treemap has at most 64 items in one level.
 - A table has at most 32 columns, a `Tabs` 16 titles, and a `Dialog` 8 buttons.
   More fail an assertion.
 - `Hits` keeps at most 64 parts.

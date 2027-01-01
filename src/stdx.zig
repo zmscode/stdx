@@ -58,6 +58,7 @@ test {
     _ = @import("Io/tests/looks_test.zig");
     _ = @import("Io/tests/log_view_test.zig");
     _ = @import("Io/tests/dashboard_test.zig");
+    _ = @import("Io/tests/tile_test.zig");
     _ = @import("Io/tests/report_test.zig");
     _ = @import("Io/tests/chart_test.zig");
     _ = @import("Io/tests/plot_test.zig");
