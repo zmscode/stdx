@@ -21,14 +21,27 @@ const File = struct {
     otherData: struct { dropped_events: u64, overwritten_events: u64 },
 };
 
-fn parse(json: []const u8) !std.json.Parsed(File) {
-    return std.json.parseFromSlice(File, testing.allocator, json, .{
+/// The values of a trace, with the arena that holds them.
+const Parsed = struct {
+    arena: std.heap.ArenaAllocator,
+    value: File,
+
+    fn deinit(parsed: Parsed) void {
+        var arena = parsed.arena;
+        arena.deinit();
+    }
+};
+
+fn parse(json: []const u8) !Parsed {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    errdefer arena.deinit();
+    const value = try stdx.json.parse(File, arena.allocator(), json, .{
         .ignore_unknown_fields = true,
-        .allocate = .alloc_always,
     });
+    return .{ .arena = arena, .value = value };
 }
 
-fn written() !std.json.Parsed(File) {
+fn written() !Parsed {
     var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     try trace.write(&out.writer);

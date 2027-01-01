@@ -4,6 +4,7 @@
 const std = @import("std");
 const recording = @import("../recorder.zig");
 const trace = @import("../trace.zig");
+const json = @import("../../json/json.zig");
 const testing = std.testing;
 
 const Io = std.Io;
@@ -35,20 +36,29 @@ const Event = struct { ph: []const u8, name: []const u8, ts: f64, tid: u64 };
 
 const Events = struct { traceEvents: []const Event };
 
+/// The values of a trace, with the arena that holds them.
+const Parsed = struct {
+    arena: std.heap.ArenaAllocator,
+    value: Events,
+
+    fn deinit(parsed: Parsed) void {
+        var arena = parsed.arena;
+        arena.deinit();
+    }
+};
+
 /// Writes the recorder and checks that each thread has nested spans.
-fn written(comptime Recorder: type) !std.json.Parsed(Events) {
+fn written(comptime Recorder: type) !Parsed {
     var out: Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     try Recorder.write(&out.writer);
-    const parsed = try std.json.parseFromSlice(
-        Events,
-        testing.allocator,
-        out.written(),
-        .{ .ignore_unknown_fields = true, .allocate = .alloc_always },
-    );
-    errdefer parsed.deinit();
-    try expectNested(parsed.value.traceEvents);
-    return parsed;
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    errdefer arena.deinit();
+    const value = try json.parse(Events, arena.allocator(), out.written(), .{
+        .ignore_unknown_fields = true,
+    });
+    try expectNested(value.traceEvents);
+    return .{ .arena = arena, .value = value };
 }
 
 fn expectNested(events: []const Event) !void {

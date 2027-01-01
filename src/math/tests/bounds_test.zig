@@ -1,6 +1,7 @@
 const std = @import("std");
 const math = @import("../math.zig");
 const flags = @import("../../flags/flags.zig");
+const zon = @import("../../zon/zon.zig");
 const testing = std.testing;
 
 const Retries = math.Limit(u32);
@@ -36,17 +37,16 @@ test "Limit parses and writes" {
 }
 
 test "Limit reads from ZON" {
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    var diagnostics: std.zon.parse.Diagnostics = undefined;
     const Settings = struct { a: Retries, b: Retries };
 
-    const settings = try std.zon.parse.fromSlice(Settings, .{
-        .gpa = testing.allocator,
-        .arena = arena.allocator(),
-        .source = ".{ .a = .unlimited, .b = .{ .finite = 5 } }",
-        .diagnostics = &diagnostics,
-    });
+    const parsed = try zon.parse(
+        Settings,
+        testing.allocator,
+        ".{ .a = .unlimited, .b = .{ .finite = 5 } }",
+        .{},
+    );
+    defer parsed.deinit();
+    const settings = parsed.value;
 
     try testing.expectEqual(unlimited, settings.a);
     try testing.expectEqual(Retries.of(5), settings.b);

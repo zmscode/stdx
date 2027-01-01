@@ -3,6 +3,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const child_options = @import("child_options");
+const stdx = @import("stdx");
 const testing = std.testing;
 
 const io = testing.io;
@@ -47,7 +48,7 @@ const Event = struct { ph: []const u8, name: []const u8, ts: f64, tid: u64 };
 
 /// The number of events in `dump` with this phase and name.
 fn count(crash: *Crash, phase: []const u8, name: []const u8) !usize {
-    const parsed = try std.json.parseFromSliceLeaky(
+    const parsed = try stdx.json.parse(
         struct { traceEvents: []const Event },
         crash.arena.allocator(),
         crash.dump orelse return error.NoDump,

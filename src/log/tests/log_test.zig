@@ -1,5 +1,6 @@
 const std = @import("std");
 const logx = @import("../log.zig");
+const zon = @import("../../zon/zon.zig");
 
 const testing = std.testing;
 const Io = std.Io;
@@ -70,15 +71,9 @@ test "a .zon export parses after each run" {
 
     var buffer: [1024]u8 = @splat(0);
     const text = try tmp_dir.dir.readFile(testing.io, "app.log", buffer[0 .. buffer.len - 1]);
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    var diagnostics: std.zon.parse.Diagnostics = undefined;
-    const entries = try std.zon.parse.fromSlice([]const internals.LogEntry, .{
-        .gpa = testing.allocator,
-        .arena = arena.allocator(),
-        .source = buffer[0..text.len :0],
-        .diagnostics = &diagnostics,
-    });
+    const parsed = try zon.parse([]const internals.LogEntry, testing.allocator, text, .{});
+    defer parsed.deinit();
+    const entries = parsed.value;
 
     try testing.expectEqual(2, entries.len);
     try testing.expectEqualStrings("net", entries[1].scope.?);

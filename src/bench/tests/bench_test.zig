@@ -1,5 +1,6 @@
 const std = @import("std");
 const bench = @import("bench");
+const zon = @import("../../zon/zon.zig");
 
 const testing = std.testing;
 const io = testing.io;
@@ -123,19 +124,11 @@ test "the ZON text reads back" {
     var buffer: [512]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
     try bench.writeCases(&writer, comptime bench.cases(Root));
-    try writer.writeByte(0);
 
     const Listed = struct { name: []const u8, sizes: []const usize };
-    const text = buffer[0 .. writer.end - 1 :0];
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    var diagnostics: std.zon.parse.Diagnostics = undefined;
-    const listed = try std.zon.parse.fromSlice([]const Listed, .{
-        .gpa = testing.allocator,
-        .arena = arena.allocator(),
-        .source = text,
-        .diagnostics = &diagnostics,
-    });
+    const parsed = try zon.parse([]const Listed, testing.allocator, writer.buffered(), .{});
+    defer parsed.deinit();
+    const listed = parsed.value;
     try testing.expectEqualStrings("file.benchOne", listed[1].name);
 
     writer = .fixed(&buffer);

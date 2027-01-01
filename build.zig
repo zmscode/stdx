@@ -131,6 +131,7 @@ fn addTraceTest(
         .root_source_file = b.path("src/trace/tests/crash_test.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = imports,
     });
     crash_test.addOptions("child_options", child_options);
     const run_crash_test = b.addRunArtifact(b.addTest(.{ .root_module = crash_test }));

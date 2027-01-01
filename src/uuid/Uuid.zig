@@ -433,9 +433,8 @@ pub fn jsonStringify(
 /// // A request body has the ID as a string.
 /// const Body = struct { id: stdx.Uuid };
 /// const text = "{\"id\":\"017f22e2-79b0-7cc3-98c4-dc0c0c07398f\"}";
-/// const body = try std.json.parseFromSlice(Body, gpa, text, .{});
-/// defer body.deinit();
-/// std.debug.assert(body.value.id.version() == .v7);
+/// const body = try stdx.json.parse(Body, arena, text, .{});
+/// std.debug.assert(body.id.version() == .v7);
 /// ```
 ///
 /// Returns the UUID. It accepts digits of either case.
