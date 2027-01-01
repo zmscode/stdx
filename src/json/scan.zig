@@ -14,29 +14,38 @@ pub const Run = struct {
     ascii: bool,
 };
 
-/// A run up to this length is faster to read one byte at a time. Most keys and
-/// many values are this short.
-const short_len = 8;
-
 /// Finds where the run of plain string bytes that starts at `start` stops. Use
 /// it at the start of a string, which is often short.
+///
+/// It first reads eight bytes as one integer, which is faster than a block for
+/// most keys and many values.
 pub fn plainRun(
     /// The text.
     text: []const u8,
     /// The first byte of the run. It can be the length of the text.
     start: usize,
 ) Run {
-    var index = start;
-    var high: u8 = 0;
-    const short_end = @min(text.len, start + short_len);
-    // Each turn moves `index` forward.
-    while (index < short_end) : (index += 1) {
-        const byte = text[index];
-        if (byte == '"' or byte == '\\' or byte < 0x20) return .{ .end = index, .ascii = high < 0x80 };
-        high |= byte;
+    if (text.len - start < 8) return plainRunBlocks(text, start);
+
+    const ones: u64 = 0x0101010101010101;
+    const tops: u64 = 0x8080808080808080;
+    const eight = std.mem.readInt(u64, text[start..][0..8], .little);
+    // A subtraction sets the top bit of a byte that is zero, or below 0x20. It
+    // borrows from the byte above only there, so the first such bit is right.
+    const quote = eight ^ (ones * '"');
+    const backslash = eight ^ (ones * '\\');
+    const quotes = (quote -% ones) & ~quote;
+    const backslashes = (backslash -% ones) & ~backslash;
+    const controls = (eight -% (ones * 0x20)) & ~eight;
+    const stops = (quotes | backslashes | controls) & tops;
+    if (stops != 0) {
+        // The bits below the first stop.
+        const before = (stops & (~stops +% 1)) - 1;
+
+        return .{ .end = start + @ctz(stops) / 8, .ascii = eight & tops & before == 0 };
     }
-    var rest = plainRunBlocks(text, index);
-    rest.ascii = rest.ascii and high < 0x80;
+    var rest = plainRunBlocks(text, start + 8);
+    rest.ascii = rest.ascii and eight & tops == 0;
 
     return rest;
 }

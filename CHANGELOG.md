@@ -9,8 +9,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
-- `stdx.json.parse` is faster for small texts: about 1.5 times for 2 million
-  documents of one line each, and for a small config.
+- `stdx.json.parse` is faster for small texts: about 1.6 times for 2 million
+  documents of one line each, and for a small config. Numbers with an exponent
+  are about 1.8 times as fast.
 - `docs/style.md` does not permit `while (true)`, and the loops of `stdx` and
   its examples name what ends them.
 - The ideas for `toolsx docs` moved from `docs/ideas.md` to `toolsx`.
@@ -51,6 +52,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `zig build json-speed` measures `stdx.json` against `std.json`.
 - `stdx.json.parseBorrowed`: `parse` without the copy of the text. Strings of
   the result point into the text.
 - `stdx.Io.Path.stat`: the size, kind, permissions and times of a path.

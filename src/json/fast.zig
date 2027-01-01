@@ -33,6 +33,9 @@ const powers = powers: {
 /// An `f64` holds each whole number of this many digits with no error.
 const exact_digits_max = 15;
 
+/// An `f64` holds each whole number up to this one with no error.
+const exact_mantissa_max = 1 << std.math.floatFractionalBits(f64) + 1;
+
 /// A number of the text.
 const Number = struct {
     /// The bytes of the number.
@@ -117,7 +120,8 @@ pub fn parse(
     if (options.jsonc and std.mem.startsWith(u8, text, jsonc.byte_order_mark)) {
         parser.index = jsonc.byte_order_mark.len;
     }
-    const result = try parser.value(T);
+    var result: T = undefined;
+    try parser.value(T, &result);
     parser.space();
     if (parser.index != text.len) return error.Fallback;
 
@@ -199,32 +203,37 @@ const Parser = struct {
         return true;
     }
 
-    fn value(self: *Parser, comptime T: type) FastError!T {
+    fn value(self: *Parser, comptime T: type, out: *T) FastError!void {
         switch (@typeInfo(T)) {
             .bool => {
-                if (self.word("true")) return true;
-                if (self.word("false")) return false;
-
-                return error.Fallback;
+                if (self.word("true")) {
+                    out.* = true;
+                } else if (self.word("false")) {
+                    out.* = false;
+                } else return error.Fallback;
             },
-            .int => return self.integer(T),
-            .float => return self.float(T),
-            .@"enum" => return std.meta.stringToEnum(T, try self.string(true)) orelse error.Fallback,
+            .int => out.* = try self.integer(T),
+            .float => out.* = try self.float(T),
+            .@"enum" => out.* = std.meta.stringToEnum(T, try self.string(true)) orelse return error.Fallback,
             .optional => |optional| {
-                if (self.word("null")) return null;
-
-                return try self.value(optional.child);
+                if (self.word("null")) {
+                    out.* = null;
+                    return;
+                }
+                var child: optional.child = undefined;
+                try self.value(optional.child, &child);
+                out.* = child;
             },
-            .array => return self.array(T),
+            .array => out.* = try self.array(T),
             .pointer => |pointer| {
-                if (pointer.child != u8) return self.slice(pointer.child);
-                const found = try self.string(true);
-                // `std.json` copies into a slice that the caller can change.
-                if (pointer.attrs.@"const") return found;
-
-                return self.arena.dupe(u8, found);
+                if (pointer.child != u8) {
+                    out.* = try self.slice(pointer.child);
+                } else {
+                    const found = try self.string(true);
+                    out.* = if (pointer.attrs.@"const") found else try self.arena.dupe(u8, found);
+                }
             },
-            .@"struct" => return self.object(T),
+            .@"struct" => try self.object(T, out),
             // lint:allow switch_else: `supports` refuses each other type.
             else => comptime unreachable,
         }
@@ -276,6 +285,10 @@ const Parser = struct {
             const result = whole / powers[found.fraction_count];
 
             return if (found.negative) -result else result;
+        }
+
+        if (T == f64) {
+            if (scaled(found)) |result| return result;
         }
 
         return std.fmt.parseFloat(T, found.text) catch error.Fallback;
@@ -434,7 +447,7 @@ const Parser = struct {
             // Each turn reads one item.
             var more = true;
             while (more) {
-                try items.append(self.arena, try self.value(Child));
+                try self.value(Child, try items.addOne(self.arena));
                 more = self.another(']');
             }
             try self.expect(']');
@@ -448,7 +461,7 @@ const Parser = struct {
         var result: T = undefined;
         for (&result, 0..) |*item, index| {
             if (index > 0) try self.expect(',');
-            item.* = try self.value(@typeInfo(T).array.child);
+            try self.value(@typeInfo(T).array.child, item);
         }
         // Only a trailing comma can be here.
         if (result.len > 0 and self.another(']')) return error.Fallback;
@@ -457,9 +470,8 @@ const Parser = struct {
         return result;
     }
 
-    fn object(self: *Parser, comptime T: type) FastError!T {
+    fn object(self: *Parser, comptime T: type, result: *T) FastError!void {
         const count = @typeInfo(T).@"struct".field_names.len;
-        var result: T = undefined;
         var seen: [count]bool = @splat(false);
         try self.expect('{');
         if (!self.take('}')) {
@@ -468,18 +480,16 @@ const Parser = struct {
             // Each turn reads one key and its value.
             var more = true;
             while (more) {
-                if (!try self.expectedField(T, &result, &seen, &expected)) {
+                if (!try self.expectedField(T, result, &seen, &expected)) {
                     const key = try self.string(true);
                     try self.expect(':');
-                    try self.field(T, &result, &seen, &expected, key);
+                    try self.field(T, result, &seen, &expected, key);
                 }
                 more = self.another('}');
             }
             try self.expect('}');
         }
-        try fillDefaults(T, &result, &seen);
-
-        return result;
+        try fillDefaults(T, result, &seen);
     }
 
     /// Reads the field at `expected` when its key is next. This compares a known
@@ -500,7 +510,7 @@ const Parser = struct {
                     if (!self.word("\"" ++ name ++ "\"")) return false;
                     try self.expect(':');
                 }
-                @field(result, name) = try self.value(Field);
+                try self.value(Field, &@field(result, name));
                 seen[index] = true;
                 expected.* = index + 1;
                 return true;
@@ -522,7 +532,7 @@ const Parser = struct {
         inline for (info.field_names, info.field_types, 0..) |name, Field, index| {
             if (std.mem.eql(u8, name, key)) {
                 if (seen[index]) return error.Fallback;
-                @field(result, name) = try self.value(Field);
+                try self.value(Field, &@field(result, name));
                 seen[index] = true;
                 expected.* = index + 1;
                 return;
@@ -581,6 +591,37 @@ const Parser = struct {
         }
     }
 };
+
+/// Returns the value of a number when one multiplication or division of two exact
+/// numbers gives it, which rounds correctly. This takes an exponent, and more
+/// digits than the shortest path. It is not inline, so that path stays small.
+noinline fn scaled(found: Number) ?f64 {
+    // A `u64` holds each whole number of 19 digits.
+    if (found.digit_count > 19 or found.mantissa > exact_mantissa_max) return null;
+    var power: i64 = 0;
+    if (found.exponent) {
+        // `number` checked the form: `e`, then a sign or none, then digits. The
+        // digits are at the end, so this reads from there.
+        var index = found.text.len;
+        var unit: i64 = 1;
+        // Each turn moves `index` back, and the `e` stops it.
+        while (std.ascii.isDigit(found.text[index - 1])) : (index -= 1) {
+            // A longer exponent is rare, and `std` reads it.
+            if (unit > 100) return null;
+            power += unit * (found.text[index - 1] - '0');
+            unit *= 10;
+        }
+        if (found.text[index - 1] == '-') power = -power;
+    }
+    power -= @intCast(found.fraction_count);
+    if (@abs(power) >= powers.len) return null;
+
+    const whole: f64 = @floatFromInt(found.mantissa);
+    const size = powers[@intCast(@abs(power))];
+    const result = if (power < 0) whole / size else whole * size;
+
+    return if (found.negative) -result else result;
+}
 
 /// Writes `bytes` at the start of `out`. Returns the number of them.
 fn copy(out: []u8, bytes: []const u8) usize {

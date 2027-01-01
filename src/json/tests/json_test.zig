@@ -321,6 +321,60 @@ test "parse gives the same result as std for spaces and cut keys" {
     for (texts) |text| try expectAsStdForEach(text);
 }
 
+test "parse gives the same result as std for each byte at each place in a string" {
+    const filler: [12]u8 = @splat('x');
+    var buffer: [64]u8 = undefined;
+    for (0..filler.len) |place| {
+        for (0..256) |byte| {
+            const parts = .{ filler[0..place], [_]u8{@intCast(byte)} };
+            const text = try std.fmt.bufPrint(&buffer, "[\"{s}{s}yyyyyyyyyy\"]", .{ parts[0], &parts[1] });
+            try expectAsStd([]const []const u8, text, false);
+        }
+    }
+}
+
+/// `parse` must give the same bits as `std`, so that `-0` is not `0`.
+fn expectFloatAsStd(arena: std.mem.Allocator, text: []const u8) !void {
+    const expected = try std.fmt.parseFloat(f64, text);
+    const found = try json.parse(f64, arena, text, .{});
+    try testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(found)));
+}
+
+test "parse rounds numbers as std does" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const edges = [_][]const u8{
+        "1e0",                   "1E+5",                    "1e-5",
+        "-2.5e3",                "1e22",                    "1e23",
+        "1e-22",                 "1e-23",                   "-0e5",
+        "-0.0e-3",               "9007199254740992",        "9007199254740993",
+        "9007199254740992e1",    "9007199254740993e-1",     "1234567890123456.7e-3",
+        "1e0000005",             "1e999",                   "1e99999999999999999999",
+        "0e-999",                "1e-1000",                 "12345678901234567890e-2",
+        "0.1234567890123456789", "4.9406564584124654e-324",
+    };
+    for (edges) |text| try expectFloatAsStd(arena.allocator(), text);
+
+    var prng: std.Random.DefaultPrng = .init(3);
+    const random = prng.random();
+    var buffer: [64]u8 = undefined;
+    for (0..20_000) |_| {
+        _ = arena.reset(.retain_capacity);
+        // Each length of whole number, fraction and exponent.
+        const shift: u6 = random.int(u6);
+        const whole = random.int(u64) >> shift;
+        const fraction = random.uintLessThan(u32, 100_000);
+        const power = random.intRangeAtMost(i32, -40, 40);
+        const forms = [_][]const u8{
+            try std.fmt.bufPrint(&buffer, "{d}", .{whole}),
+            try std.fmt.bufPrint(buffer[32..], "{d}e{d}", .{ whole >> 8, power }),
+        };
+        for (forms) |text| try expectFloatAsStd(arena.allocator(), text);
+        const text = try std.fmt.bufPrint(&buffer, "-{d}.{d}e{d}", .{ whole >> 20, fraction, power });
+        try expectFloatAsStd(arena.allocator(), text);
+    }
+}
+
 test "parse fuzz" {
     try testing.fuzz({}, fuzzParse, .{});
 }

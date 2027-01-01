@@ -37,10 +37,24 @@ const settings = try stdx.json.parse(Settings, arena,
 , .{ .diagnostic = &diagnostic });
 ```
 
+For many small texts, such as a file with one value on each line, use one arena
+and empty it for each text. It then has its memory after the first texts, and
+`parseBorrowed` allocates only for lists and for strings with escapes.
+
+```zig
+var lines = std.mem.tokenizeScalar(u8, log, '\n');
+while (lines.next()) |line| {
+    _ = scratch.reset(.retain_capacity);
+    const event = try stdx.json.parseBorrowed(Event, scratch.allocator(), line, .{});
+    // `event` is valid until the next turn.
+}
+```
+
 ## Design
 
 `parse` first uses its own parser. That parser reads only a text that is well
-formed and fits the type, and reads many string bytes at a time. For each other
+formed and fits the type, and reads many string bytes at a time. It reads the
+keys of a struct fastest when they are in the order of its fields. For each other
 text it stops, and `std.json` reads the text again. Thus each error and each rare
 form comes from `std`, and the result is the same as the result of `std`.
 
@@ -79,24 +93,37 @@ The idea for JSONC comes from `jsonc.zig` of baskingspot/stdx.
 
 ## Speed
 
-The table compares `parse` with `std.json.parseFromSliceLeaky`, in ReleaseFast
-on an Apple M6. JSONC with no comments has almost the same speed.
+Run the measurement with:
+
+```bash
+zig build json-speed -Doptimize=ReleaseFast
+```
+
+The table compares `parse` with `std.json.parseFromSliceLeaky`, on an Apple M6.
+The texts are in [`examples/json_speed.zig`](../../examples/json_speed.zig). JSONC
+with no comments has almost the same speed.
 
 | Text                  | Times faster |
 | --------------------- | ------------ |
-| Small config          | 4.2          |
-| 5000 records          | 4.8          |
-| 5000 numbers          | 3.6          |
+| Small config          | 4.5          |
+| Indented config       | 2.9          |
+| 5000 records          | 5.5          |
+| Indented records      | 3.1          |
+| 5000 numbers          | 3.8          |
+| Exponent numbers      | 3.5          |
 | Long strings          | 11           |
-| Long escaped strings  | 2.5          |
-| Short escaped strings | 3.5          |
+| Long escaped strings  | 2.2          |
+| Short escaped strings | 2.4          |
 
-For 2 million small documents, each parsed alone into a struct of strings and
-numbers, in ReleaseSafe:
+For 2 million documents of one line each, parsed alone into a struct of strings
+and numbers, in ReleaseSafe:
 
 | Parser                              | Time   |
 | ----------------------------------- | ------ |
-| `std.json`                          | 469 ms |
-| `parse`                             | 135 ms |
-| `parseBorrowed`                     | 116 ms |
-| A parser written for this one shape | 50 ms  |
+| `std.json`                          | 474 ms |
+| `parse`                             | 128 ms |
+| `parseBorrowed`                     | 107 ms |
+| A parser written for this one shape | 54 ms  |
+
+The last parser reads only one order of keys, with no spaces and no escapes. It is
+not in the repository.
