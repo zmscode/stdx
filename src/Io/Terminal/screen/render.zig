@@ -81,11 +81,11 @@ pub fn render(
         .styled_underlines = screen.styled_underlines,
     };
 
-    if (screen.text_scaling) {
-        // A large character moves a write into its lower rows to the side. So it
-        // goes before a cell of its place changes.
-        if (all) try eraseAll(&pen) else try eraseScaled(screen, &pen);
-    }
+    // A large character moves a write into its lower rows to the side. So it goes
+    // before a cell of its place changes. One can be shown even when
+    // `text_scaling` is `false` now.
+    if (!all) try eraseScaled(screen, &pen);
+    if (all and screen.text_scaling) try eraseAll(&pen);
     try writeCells(screen, &pen, all);
     try finish(screen, &pen, all);
     screen.stale = false;

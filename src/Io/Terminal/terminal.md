@@ -369,7 +369,8 @@ switch (try session.next(null) orelse return) {
 ```
 
 The call does not wait, and the terminal can send other events first. A program
-cannot tell this text from a paste.
+cannot tell this text from a paste. An answer that stops for
+`Input.clipboard_timeout`, 1 second, is dropped.
 
 ## Large text
 

@@ -69,7 +69,10 @@ test "a long clipboard comes in whole characters" {
 }
 
 test "an answer that is wrong or cut gives no text, and keys go on" {
-    try expectText("\x1b]52;c;!!!!\x07q", "<char>");
+    // The first byte that is not base64 ends the answer, and is a key.
+    try expectText("\x1b]52;c;!q", "<char><char>");
+    try expectText("\x1b]52;c;aGk=\rq", "hi<enter><char>");
+    try expectText("\x1b]52;c;=a=a\x07q", "<char>");
     try expectText("\x1b]52;c;aGk=\x1b[A", "hi<up>");
     try expectText("\x1b]52;c;aGk", "?");
 }
@@ -101,4 +104,24 @@ fn fuzzAnswer(_: void, smith: *testing.Smith) !void {
         try testing.expect(parsed.len > 0 and parsed.len <= rest.len);
         index += parsed.len;
     }
+}
+
+test "an answer that stops does not keep the keys" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    const handles = try std.Io.Threaded.pipe2(.{});
+    const reading: std.Io.File = .{ .handle = handles[0], .flags = .{ .nonblocking = false } };
+    const writing: std.Io.File = .{ .handle = handles[1], .flags = .{ .nonblocking = false } };
+    defer reading.close(testing.io);
+    defer writing.close(testing.io);
+
+    var buffer: [64]u8 = undefined;
+    var input: terminal.Input = .init(reading, &buffer);
+    input.clipboard_timeout = .fromMilliseconds(20);
+    input.parser.expectClipboard();
+    try writing.writeStreamingAll(testing.io, "\x1b]52;c;aGk=");
+    try testing.expectEqualStrings("hi", (try input.next(testing.io)).?.text);
+    // Nothing more comes for longer than the limit. Then a key is a key.
+    try testing.expectError(error.Timeout, input.nextTimeout(testing.io, .fromMilliseconds(100)));
+    try writing.writeStreamingAll(testing.io, "q");
+    try testing.expectEqual('q', (try input.next(testing.io)).?.key.code.char);
 }

@@ -376,7 +376,9 @@ pub fn unpause(
     // A part of an escape code from before has no use now.
     session.input.start = 0;
     session.input.end = 0;
-    session.input.parser = .{};
+    // An answer with the clipboard can still come.
+    session.input.parser = .{ .clipboard_pending = session.input.parser.clipboard_pending };
+    session.input.clipboard_deadline = null;
     session.screen.invalidate();
     session.is_paused = false;
 }

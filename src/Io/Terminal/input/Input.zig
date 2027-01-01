@@ -50,6 +50,11 @@ resize: ?*ResizeWatcher = null,
 /// Set it to get a `.wake` event after another task stores `true` in it. `next`
 /// looks at it each 20 ms. It must live as long as the reader.
 wake_flag: ?*std.atomic.Value(bool) = null,
+/// How long an answer with the clipboard can stop. After this time it is
+/// dropped, so that it cannot take the keys that the user types later.
+clipboard_timeout: Io.Duration = .fromSeconds(1),
+/// When the answer that now waits is dropped.
+clipboard_deadline: ?Io.Timestamp = null,
 /// Joins the two UTF-16 units of one character on Windows.
 decoder: windows_console.Utf16Decoder = .{},
 
@@ -215,7 +220,14 @@ fn nextUntil(
         }
         if (input.at_end) return input.giveUp(rest);
         const left: ?Io.Duration = if (deadline) |end| remaining(io, end) else null;
+        if (input.parser.in_clipboard and input.clipboard_deadline == null) {
+            input.clipboard_deadline = Io.Timestamp.now(io, .awake).addDuration(input.clipboard_timeout);
+        }
         const filled = try input.fill(io, left);
+        if (filled == .read or !input.parser.in_clipboard) input.clipboard_deadline = null;
+        if (input.clipboard_deadline) |end| {
+            if (remaining(io, end).nanoseconds == 0) input.dropClipboard();
+        }
         if (filled == .code_timeout) return input.giveUp(input.buffer[0..input.end]);
         if (filled == .idle) {
             if (deadline) |end| {
@@ -259,6 +271,17 @@ fn remaining(
     const left = Io.Timestamp.now(io, .awake).durationTo(end);
 
     return .{ .nanoseconds = @max(left.nanoseconds, 0) };
+}
+
+/// Drops an answer with the clipboard that stopped.
+fn dropClipboard(
+    /// The reader, in an answer.
+    input: *Input,
+) void {
+    input.parser.in_clipboard = false;
+    input.clipboard_deadline = null;
+    // The bytes of data that wait are not keys. An escape code can be.
+    if (input.end > input.start and input.buffer[input.start] != 0x1b) input.start = input.end;
 }
 
 /// What `fill` did.
@@ -311,6 +334,10 @@ fn fill(
         if (timeout == null or left.nanoseconds < timeout.?.nanoseconds) timeout = left;
     }
     if (is_waiting_for_code) timeout = input.escape_timeout;
+    if (input.clipboard_deadline != null) {
+        const most = input.clipboard_timeout;
+        if (timeout == null or most.nanoseconds < timeout.?.nanoseconds) timeout = most;
+    }
     const late: Filled = if (is_waiting_for_code) .code_timeout else .idle;
 
     if (builtin.os.tag == .windows) {

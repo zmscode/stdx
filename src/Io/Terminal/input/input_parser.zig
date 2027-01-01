@@ -460,12 +460,14 @@ pub const Parser = struct {
     ) ?Parsed {
         const limit = @min(bytes.len, clipboard_chunk_len_max);
         const end = for (bytes[0..limit], 0..) |byte, index| {
-            if (byte == 0x07 or byte == 0x1b) break index;
+            // `BEL`, `ESC` or a key that the user typed, which is not base64.
+            if (!isBase64(byte)) break index;
         } else null;
 
         if (end == 0) {
             if (bytes[0] == 0x1b and bytes.len < 2) return null;
-            const len: usize = if (bytes[0] == 0x07) 1 else if (bytes[1] == '\\') 2 else 0;
+            const is_string_end = bytes[0] == 0x1b and bytes[1] == '\\';
+            const len: usize = if (bytes[0] == 0x07) 1 else if (is_string_end) 2 else 0;
             // Bytes that are still carried are not a whole character, so they go.
             parser.in_clipboard = false;
             // Another code cut the answer. It is read as usual.
@@ -683,6 +685,14 @@ fn wholeLen(
     }
 
     return bytes.len;
+}
+
+/// Tells if `byte` can be a part of base64.
+fn isBase64(
+    /// One byte.
+    byte: u8,
+) bool {
+    return std.ascii.isAlphanumeric(byte) or byte == '+' or byte == '/' or byte == '=';
 }
 
 /// Gives the key of a code that ends in `~`, or `null`.
