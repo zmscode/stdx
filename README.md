@@ -14,6 +14,7 @@ API can change.
 | `stdx.config`  | The `config.zon` file of your own settings type, and the flags on top of it                              | [config.md](src/config/config.md)      |
 | `stdx.csv`     | Read and write CSV and other delimited text, as rows or as your own struct                               | [csv.md](src/csv/csv.md)               |
 | `stdx.debug`   | Assertions with a message, checked in every build mode                                                   | [debug.md](src/debug/debug.md)         |
+| `stdx.env`     | Environment variables and `.env` files, into your own struct                                             | [env.md](src/env/env.md)               |
 | `stdx.flags`   | Flags and commands from a type, with `--help` and fish completions                                       | [flags.md](src/flags/flags.md)         |
 | `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.zig](src/fmt/fmt.zig)             |
 | `stdx.heap`    | Arenas, a size class pool, startup-only and counting allocators, and a dictionary of strings             | [heap.md](src/heap/heap.md)            |

@@ -8,6 +8,7 @@ pub const colour = @import("colour/colour.zig");
 pub const config = @import("config/config.zig");
 pub const csv = @import("csv/csv.zig");
 pub const debug = @import("debug/debug.zig");
+pub const env = @import("env/env.zig");
 pub const flags = @import("flags/flags.zig");
 pub const fmt = @import("fmt/fmt.zig");
 pub const heap = @import("heap/heap.zig");
@@ -33,6 +34,7 @@ test {
     _ = @import("config/tests/config_test.zig");
     _ = @import("csv/tests/csv_test.zig");
     _ = @import("debug/tests/debug_test.zig");
+    _ = @import("env/tests/env_test.zig");
     _ = @import("flags/tests/flags_test.zig");
     _ = @import("fmt/tests/fmt_test.zig");
     _ = @import("heap/tests/bump_arena_test.zig");
