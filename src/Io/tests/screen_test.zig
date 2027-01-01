@@ -180,6 +180,103 @@ test "render writes all cells after a failure" {
     try expectRender(&screen, .escape_codes, begin ++ "\x1b[1;1H  " ++ end);
 }
 
+const draw = terminal.draw;
+
+test "each draw function gives a region the characters that a terminal gets" {
+    var screen: Screen = try .init(testing.allocator, .{ .rows = 6, .columns = 16 });
+    defer screen.deinit(testing.allocator);
+    var fixed: Fixed = .{};
+    const out = fixed.start(.no_color);
+    const area = screen.area();
+    const gradient: draw.Gradient = .{ .stops = &.{.{ .r = 9, .g = 9, .b = 9 }} };
+
+    try draw.writeRule(out, 12, .{ .title = "世e\u{301}" });
+    try draw.writeRule(area, 12, .{ .title = "世e\u{301}" });
+    try draw.writeBox(out, &.{ "ab", "c" }, .{ .title = "t", .height = 5 });
+    try draw.writeBox(area.row(1).sub(.{}, .standard), &.{}, .{});
+    try draw.writeBox(area.sub(.{ .row = 1 }, .standard), &.{ "ab", "c" }, .{ .title = "t", .height = 5 });
+    try draw.writeProgressBar(out, 0.5, .{ .width = 11, .percent = true });
+    try draw.writeProgressBar(area, 0.5, .{ .width = 11, .percent = true });
+
+    var lines: [1024]u8 = undefined;
+    var text: Io.Writer = .fixed(&lines);
+    try screen.writeText(&text);
+    var expected = std.mem.splitScalar(u8, fixed.writer.buffered(), '\n');
+    var actual = std.mem.splitScalar(u8, text.buffered(), '\n');
+    // The bar is on the first line of the screen, over the rule.
+    try testing.expectEqualStrings("─ 世e\u{301} ──────", expected.next().?);
+    try testing.expectEqualStrings("█████▌       50%", actual.next().?);
+    for (0..5) |_| try testing.expectEqualStrings(expected.next().?, actual.next().?);
+    try testing.expectEqualStrings("█████▌       50%", expected.next().?);
+
+    screen.clear();
+    try draw.writeRepeated(area, "=", 20, .{});
+    try draw.writeSparkline(area.row(1), &.{ 0, 7 }, .{});
+    try draw.writeGradient(area.row(2), "e\u{301}x", gradient, .{});
+    try draw.writeRule(area.row(3), 12, .{ .title = "世e\u{301}" });
+    try expectText(&screen, "================\n▁█\ne\u{301}x\n─ 世e\u{301} ──────\n\n\n");
+}
+
+test "a progress bar with no width fills its region" {
+    var screen: Screen = try .init(testing.allocator, .{ .rows = 2, .columns = 12 });
+    defer screen.deinit(testing.allocator);
+
+    try draw.writeProgressBar(screen.area(), 1, .{ .fill = .ascii });
+    try draw.writeProgressBar(screen.area().row(1), 1, .{ .fill = .ascii, .percent = true });
+
+    try expectText(&screen, "############\n####### 100%\n");
+}
+
+test "Box writes each part into one line of a region" {
+    var screen: Screen = try .init(testing.allocator, .{ .rows = 3, .columns = 7 });
+    defer screen.deinit(testing.allocator);
+    const box: draw.Box = .{ .width = 7, .line = .light };
+
+    try box.top(screen.area().row(0), "");
+    try box.row(screen.area().row(1), "a");
+    try box.bottom(screen.area().row(2));
+
+    try expectText(&screen, "┌─────┐\n│ a   │\n└─────┘\n");
+}
+
+test "writeBox at a cell of a region counts from its corner" {
+    var screen: Screen = try .init(testing.allocator, .{ .rows = 4, .columns = 8 });
+    defer screen.deinit(testing.allocator);
+
+    try draw.writeBox(screen.area().inset(1), &.{}, .{ .at = .{ .column = 1 }, .line = .ascii });
+
+    try expectText(&screen, "\n  +--+\n  +--+\n\n");
+}
+
+test "split gives fixed parts their size and shares the rest" {
+    var screen: Screen = try .init(testing.allocator, .{ .rows = 10, .columns = 11 });
+    defer screen.deinit(testing.allocator);
+    const area = screen.area();
+
+    const header, const body, const footer = area.splitRows(.{ .{ .cells = 1 }, .fill, .{ .cells = 2 } });
+    const a, const b, const c = area.splitColumns(.{ .{ .percent = 50 }, .fill, .{ .min = 2 } });
+    const wide, const none = area.splitColumns(.{ .{ .cells = 40 }, terminal.Length.fill });
+
+    try testing.expectEqualSlices(u16, &.{ 1, 7, 2 }, &.{ header.rows, body.rows, footer.rows });
+    try testing.expectEqual(8, footer.position.row);
+    try testing.expectEqualSlices(u16, &.{ 5, 2, 4 }, &.{ a.columns, b.columns, c.columns });
+    try testing.expectEqual(7, c.position.column);
+    try testing.expectEqualSlices(u16, &.{ 11, 0 }, &.{ wide.columns, none.columns });
+}
+
+test "the parts of a split never give more than the region" {
+    var screen: Screen = try .init(testing.allocator, .{ .rows = 1, .columns = 40 });
+    defer screen.deinit(testing.allocator);
+
+    for (0..41) |columns| {
+        const area = screen.area().sub(.{}, .{ .rows = 1, .columns = @intCast(columns) });
+        const parts = area.splitColumns(.{ .{ .cells = 7 }, .{ .percent = 200 }, .{ .min = 9 }, .fill });
+        var total: usize = 0;
+        for (parts) |part| total += part.columns;
+        try testing.expectEqual(columns, total);
+    }
+}
+
 test "fuzz print with any bytes" {
     try testing.fuzz({}, fuzzPrint, .{});
 }

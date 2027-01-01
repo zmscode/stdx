@@ -12,6 +12,7 @@ const terminal_module = @import("terminal.zig");
 const Screen = @import("Screen.zig");
 const cell_module = @import("cell.zig");
 const glyph_module = @import("glyph.zig");
+const layout_module = @import("layout.zig");
 
 const Cell = cell_module.Cell;
 const Style = terminal_module.Style;
@@ -142,8 +143,31 @@ pub fn print(
     /// How it looks.
     style: Style,
 ) void {
-    if (region.rows == 0) return;
-    var column: u16 = 0;
+    _ = region.printAt(.{}, text, style);
+}
+
+/// Writes one line of text from a cell of the region. Text that does not fit is
+/// lost. A combining mark at the start joins the character before the cell.
+///
+/// ```zig
+/// const end = area.printAt(.{ .row = 2, .column = 4 }, "name: ", .{ .dim = true });
+/// _ = area.printAt(.{ .row = 2, .column = end }, name, .{});
+/// ```
+///
+/// Returns the column after the last character that it wrote.
+pub fn printAt(
+    /// The region.
+    region: Region,
+    /// The first cell, from the corner of the region.
+    position: Position,
+    /// UTF-8 text. A control character, such as `\n`, shows as a space.
+    text: []const u8,
+    /// How it looks.
+    style: Style,
+) u16 {
+    var column = position.column;
+    if (position.row >= region.rows) return column;
+    const one = region.row(position.row);
     var index: usize = 0;
     var template: Cell = .init(" ", 1, style);
 
@@ -151,9 +175,9 @@ pub fn print(
         const byte = text[index];
         // Printable ASCII needs no decoding and no table.
         if (byte >= ' ' and byte < 0x7f) {
-            if (column >= region.columns) return;
+            if (column >= one.columns) return column;
             template.text[0] = byte;
-            region.store(column, template);
+            one.store(column, template);
             column += 1;
             index += 1;
             continue;
@@ -161,13 +185,73 @@ pub fn print(
         const glyph = glyph_module.next(text[index..]);
         index += glyph.len;
         if (glyph.width == 0) {
-            region.join(column, glyph.bytes);
+            one.join(column, glyph.bytes);
             continue;
         }
-        if (column >= region.columns) return;
-        region.put(column, glyph.bytes, glyph.width, style);
-        column += glyph.width;
+        if (column >= one.columns) return column;
+        one.put(column, glyph.bytes, glyph.width, style);
+        column +|= glyph.width;
     }
+
+    return column;
+}
+
+/// Divides the region into lines from top to bottom, one part for each length.
+///
+/// ```zig
+/// const header, const body = area.splitRows(.{ .{ .cells = 1 }, .fill });
+/// ```
+///
+/// Returns the parts, in order. See `Length` for the lengths.
+pub fn splitRows(
+    /// The region.
+    region: Region,
+    /// A list such as `.{ .{ .cells = 1 }, .fill }`.
+    lengths: anytype,
+) [lengths.len]Region {
+    var parts: [lengths.len]Region = undefined;
+    var sizes: [lengths.len]u16 = undefined;
+    layout_module.split(region.rows, &toLengths(lengths), &sizes);
+    var start: u16 = 0;
+    for (&parts, sizes) |*part, size| {
+        part.* = region.sub(.{ .row = start }, .{ .rows = size, .columns = region.columns });
+        start += size;
+    }
+
+    return parts;
+}
+
+/// Divides the region from left to right, one part for each length.
+///
+/// ```zig
+/// const files, const detail = area.splitColumns(.{ .{ .percent = 30 }, .fill });
+/// ```
+///
+/// Returns the parts, in order. See `Length` for the lengths.
+pub fn splitColumns(
+    /// The region.
+    region: Region,
+    /// A list such as `.{ .{ .percent = 30 }, .fill }`.
+    lengths: anytype,
+) [lengths.len]Region {
+    var parts: [lengths.len]Region = undefined;
+    var sizes: [lengths.len]u16 = undefined;
+    layout_module.split(region.columns, &toLengths(lengths), &sizes);
+    var start: u16 = 0;
+    for (&parts, sizes) |*part, size| {
+        part.* = region.sub(.{ .column = start }, .{ .rows = region.rows, .columns = size });
+        start += size;
+    }
+
+    return parts;
+}
+
+/// Makes a `Length` from each item of a list.
+fn toLengths(lengths: anytype) [lengths.len]layout_module.Length {
+    var list: [lengths.len]layout_module.Length = undefined;
+    inline for (lengths, &list) |value, *length| length.* = .from(value);
+
+    return list;
 }
 
 /// Gives the cells of the first line that are on the screen. An old region can be

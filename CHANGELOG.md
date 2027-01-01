@@ -15,6 +15,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
     `stdx.Io.Terminal` are now `ColourMode`, `setColourMode`, `getColourMode`,
     `BasicColour` and `Colour`.
   - `.center` of `draw.Alignment` is now `.centre`.
+  - `draw.ProgressOptions.width` is now optional. `null` gives 40 cells on a
+    terminal, as before.
   - The setting `interface.color` and the flag `--color` are now
     `interface.colour` and `--colour`.
   - `stdx.math.normalize` is now `normalise`, and `.normalize` of
@@ -31,6 +33,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   rules in `config.zon`.
 - `stdx.Io.Terminal.Screen` and `Region`, for a full screen program. `render`
   writes only the cells that changed.
+- `splitRows` and `splitColumns` of `Region`, with `stdx.Io.Terminal.Length`.
+- The `draw` functions write into a `Region` or a terminal. `BoxOptions.height`
+  fills a panel, and a progress bar with no width fills its region.
 - [docs/ideas-feasibility.md](docs/ideas-feasibility.md), the feasibility, good
   points and bad points of each open idea, with most detail for `stdx.math`.
 - [docs/screen-design.md](docs/screen-design.md), a proposed design for a screen

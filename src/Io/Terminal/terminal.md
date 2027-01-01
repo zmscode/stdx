@@ -38,8 +38,11 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 
 - [`Screen`](Screen.zig): a frame in memory. `render` writes only the cells that
   changed.
-- [`Region`](Region.zig): a rectangle of a screen, with `print`, `fill`, `row`,
-  `sub` and `inset`.
+- [`Region`](Region.zig): a rectangle of a screen, with `print`, `printAt`,
+  `fill`, `row`, `sub` and `inset`.
+- [`splitRows` and `splitColumns`](Region.zig): panels from a list of
+  [`Length`](layout.zig) values.
+- Each `draw` function takes a `Region` in the place of a terminal.
 
 ```zig
 var screen: stdx.Io.Terminal.Screen = try .init(gpa, size);
@@ -47,7 +50,9 @@ defer screen.deinit(gpa);
 
 // One frame: empty it, draw all of it, and write the changes.
 screen.clear();
-screen.area().row(0).print("Files", .{ .bold = true });
+const header, const body = screen.area().splitRows(.{ .{ .cells = 1 }, .fill });
+header.print("stdx", .{ .bold = true });
+try stdx.Io.Terminal.draw.writeBox(body, files, .{ .width = body.columns, .height = body.rows });
 try screen.render(terminal);
 ```
 
@@ -170,7 +175,6 @@ A full terminal interface does not belong in `stdx`. The parts to make one do.
 
 ## Limits
 
-- The `draw` functions do not write into a `Region`.
 - A cell holds at most 14 bytes of one character. A longer one becomes a space.
 - A `Screen` holds no links.
 

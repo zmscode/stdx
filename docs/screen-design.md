@@ -1,7 +1,6 @@
 # Design: screen buffer and regions
 
-State: step 1 of "Order of work" exists: `Screen`, `Region` and `render`. The
-other steps are a proposal.
+State: steps 1 and 2 of "Order of work" exist. The other steps are a proposal.
 
 ## Goal
 
@@ -105,6 +104,7 @@ position and a size. Thus it can be a `const`, and a copy is safe.
 | --------------------------------------------- | ---------------------------------------------------- |
 | `rows`, `columns`                             | The size                                             |
 | `print(text, style)`                          | Writes one line at the top left                      |
+| `printAt(position, text, style)`              | Writes one line from a cell, and gives the end       |
 | `row(index)`                                  | Gives one line of the region                         |
 | `sub(position, size)`                         | Gives a part, for a popup                            |
 | `inset(cells)`                                | Gives the part inside a margin, such as inside a box |
@@ -119,6 +119,8 @@ terminal it means 40. This changes the type of that field.
 
 A `Box` that you write one line at a time takes one line of a region for each
 part: `try box.row(area.row(1), "compile")`.
+
+`BoxOptions.height` fills a panel: the box gets empty rows to that height.
 
 A region is valid for one frame. Each write checks the limits of the screen, so
 an old region cannot write outside it.
@@ -137,6 +139,9 @@ A length is one of these:
 The number of regions is the number of lengths, and the compiler knows it. One
 pass computes the sizes, with no allocation. When the lengths do not fit, the
 last regions become smaller first.
+
+Zig cannot make a `Length` from `.{ .cells = n }` when a function takes
+`anytype`. `Length.from` does it at compile time.
 
 Ratatui uses a constraint solver, which permits `Max` and `Ratio` too. We do not
 copy it. Add a length when a program needs it.
@@ -223,6 +228,10 @@ not include the work of the terminal.
 | Each cell changes       | 63 us  | 33 us  | 13,364           |
 | Two panels with text    | 126 us | 9 us   | 291              |
 
+A later run measured a frame of two panels made with the `draw` functions: a
+rule, two boxes, a progress bar and a sparkline. It took about 110 us to draw and
+10 us to render.
+
 `ReleaseSafe` takes up to 40 us more. A frame at 60 frames for each second has
 16,700 us, and the slowest case here uses less than 1 percent of it. Thus we did
 not optimise.
@@ -240,7 +249,9 @@ is the first thing to improve if a program needs more speed.
 | `src/Io/Terminal/cell.zig`     | The 24 bytes of a cell             |
 | `src/Io/Terminal/glyph.zig`    | Characters and their widths        |
 | `src/Io/Terminal/Region.zig`   | Cells, text, rectangles and splits |
-| `src/Io/Terminal/draw.zig`     | The two targets (not built)        |
+| `src/Io/Terminal/draw.zig`     | The drawing functions              |
+| `src/Io/Terminal/canvas.zig`   | The two targets of `draw`          |
+| `src/Io/Terminal/layout.zig`   | `Length` and the sizes of a split  |
 | `src/Io/tests/screen_test.zig` | Tests                              |
 
 [THIRD_PARTY.md](../THIRD_PARTY.md) records what we took from ratatui.
@@ -251,7 +262,7 @@ is the first thing to improve if a program needs more speed.
 - Draw each one to a terminal and to a region. The characters must be equal.
 - Compare the bytes of `render`: first frame, no change, one cell, and wide
   characters.
-- Fuzz `print` and the splits with any bytes and sizes.
+- Fuzz `print` with any bytes, and split each width from 0 to 40.
 
 ## Rejected
 
@@ -265,13 +276,11 @@ is the first thing to improve if a program needs more speed.
 ## Order of work
 
 1. `Screen`, `Region` and `render`, with the measurements. Done.
-2. The `Region` target of `draw`, and the splits.
+2. The `Region` target of `draw`, and the splits. Done.
 3. Session setup, which also reads the size before each frame, as ratatui does.
 4. State for lists, tables and text fields.
 
 ## Questions for you
 
-1. `draw` takes `anytype`. The pages then do not show the type of the target.
-   Is that acceptable for one set of calls?
-2. A cell holds at most 14 bytes of one character. Is it acceptable to cut a
+1. A cell holds at most 14 bytes of one character. Is it acceptable to cut a
    long joined emoji?
