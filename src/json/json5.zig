@@ -146,7 +146,7 @@ const Translator = struct {
         /// The state of the translation. `index` is at a `/`.
         self: *Translator,
     ) Json5Error!void {
-        const found = jsonc.commentEnd(self.text, self.index) orelse return error.SyntaxError;
+        const found = commentEnd(self.text, self.index) orelse return error.SyntaxError;
         const end = try found;
         // A space keeps the tokens on the two sides apart.
         try self.emit(" ");
@@ -442,12 +442,37 @@ fn significant(
         const space = spaceLen(text, index);
         if (space > 0) {
             index += space;
-        } else if (jsonc.commentEnd(text, index)) |end| {
+        } else if (commentEnd(text, index)) |end| {
             index = try end;
         } else break;
     }
 
     return index;
+}
+
+/// Finds the end of a comment, as `jsonc.commentEnd` does. In JSON5, U+2028 and
+/// U+2029 also end a line comment.
+///
+/// Returns the index after the comment, or `null` when no comment starts there.
+fn commentEnd(
+    /// The text.
+    text: []const u8,
+    /// The byte where the comment can start.
+    start: usize,
+) ?jsonc.SyntaxError!usize {
+    const found = jsonc.commentEnd(text, start) orelse return null;
+    const end = found catch |err| return err;
+    if (text[start + 1] != '/') return end;
+
+    // Both separators start with the same byte, so look for that byte.
+    var index = start;
+    // Each turn moves `index` forward.
+    while (std.mem.findScalarPos(u8, text[0..end], index, 0xe2)) |at| {
+        if (isLineSeparator(text[at..])) return at;
+        index = at + 1;
+    }
+
+    return end;
 }
 
 /// Tells if `rest` starts with U+2028 or U+2029.

@@ -134,6 +134,18 @@ test "fromJson5 translates keys, commas, comments and spaces" {
     try expectJson("[1,// a\n]\u{a0}", "[1  \n] ");
 }
 
+test "fromJson5 ends a line comment at each JSON5 line break" {
+    // The separator stays as a space, so the value after it is not in the comment.
+    try expectJson("[1,// a\u{2028}2]", "[1,  2]");
+    try expectJson("[1,// a\u{2029}2]", "[1,  2]");
+    // A trailing comma is one also when such a comment follows it.
+    try expectJson("[1,// a\u{2028}]", "[1   ]");
+    // Another character that starts with the same byte does not end the comment.
+    try expectJson("1 // \u{2013} 2", "1  ");
+    // A block comment goes past a separator.
+    try expectJson("1/* \u{2028} 2 */", "1 ");
+}
+
 test "fromJson5 refuses wrong tokens" {
     const wrong = [_][]const u8{
         "abc",    "[a]", "'open", "\"a\nb\"", "01",     "0x",     "1.2.3",   ".",
