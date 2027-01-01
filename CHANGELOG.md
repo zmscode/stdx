@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `docs/terminal-plan.md`, the plan for the open bugs and features of
+  `stdx.Io.Terminal`. These items left `docs/ideas.md`.
 - `stdx.bench` reports a byte throughput: `Bench.setIterationBytes` and
   `Result.bytesPerSecond`. `writeResult` writes `iteration_bytes`.
 - `stdx.flags` reads flags before a command: give a struct a `command` field
