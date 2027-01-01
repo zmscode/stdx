@@ -1,4 +1,4 @@
-//! JSON with comments and trailing commas, into your own type.
+//! JSON, JSONC and JSON5 into your own type.
 //!
 //! The overview of the module is in `json.md`, beside this file.
 //!
@@ -12,6 +12,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const jsonc = @import("jsonc.zig");
+const json5 = @import("json5.zig");
 
 /// Replaces the comments and trailing commas of JSONC text with spaces.
 pub const blankComments = jsonc.blankComments;
@@ -19,9 +20,13 @@ pub const blankComments = jsonc.blankComments;
 pub const Diagnostic = jsonc.Diagnostic;
 /// Why a text cannot be made into JSON.
 pub const SyntaxError = jsonc.SyntaxError;
+/// Translates JSON5 text into JSON text.
+pub const fromJson5 = json5.fromJson5;
+/// Why a JSON5 text cannot be made into JSON.
+pub const Json5Error = json5.Json5Error;
 
-/// The errors of `parse`: a comment with no end, and the errors of `std.json`.
-pub const ParseError = SyntaxError || std.json.ParseError(std.json.Scanner);
+/// The errors of `parse`: those of the dialect, and those of `std.json`.
+pub const ParseError = Json5Error || std.json.ParseError(std.json.Scanner);
 
 /// The kind of text that `parse` accepts.
 pub const Dialect = enum {
@@ -29,6 +34,8 @@ pub const Dialect = enum {
     json,
     /// JSON with `//` and `/* */` comments, trailing commas and a byte order mark.
     jsonc,
+    /// JSON5, without `Infinity` and `NaN`.
+    json5,
 };
 
 /// The options of `parse`.
@@ -75,11 +82,15 @@ pub fn parse(
     /// The dialect and the place for errors.
     options: ParseOptions,
 ) ParseError!T {
-    const copy = try arena.dupe(u8, text);
-    switch (options.dialect) {
-        .json => {},
-        .jsonc => try blankComments(copy, options.diagnostic),
-    }
+    const copy = switch (options.dialect) {
+        .json => try arena.dupe(u8, text),
+        .jsonc => blanked: {
+            const blanked = try arena.dupe(u8, text);
+            try blankComments(blanked, options.diagnostic);
+            break :blanked blanked;
+        },
+        .json5 => try fromJson5(arena, text, options.diagnostic),
+    };
 
     var scanner: std.json.Scanner = .initCompleteInput(arena, copy);
     defer scanner.deinit();
@@ -91,6 +102,11 @@ pub fn parse(
     }) catch |err| {
         if (options.diagnostic) |diagnostic| {
             diagnostic.* = .{ .line = place.getLine(), .column = place.getColumn() };
+            // The JSON from JSON5 has its bytes in other places.
+            if (options.dialect == .json5) {
+                const index = try json5.sourceIndex(arena, text, place.getByteOffset());
+                diagnostic.* = jsonc.placeOf(text, index);
+            }
         }
         return err;
     };

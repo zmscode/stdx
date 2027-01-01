@@ -99,6 +99,87 @@ test "parse gives the line of the original text" {
     try testing.expectEqualStrings("x", settings.name);
 }
 
+fn expectJson(text: []const u8, expected: []const u8) !void {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    try testing.expectEqualStrings(expected, try json.fromJson5(arena.allocator(), text, null));
+}
+
+fn expectRefused(text: []const u8, expected: anyerror) !void {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const options: json.ParseOptions = .{ .dialect = .json5 };
+    try testing.expectError(expected, json.parse(std.json.Value, arena.allocator(), text, options));
+}
+
+test "fromJson5 translates strings" {
+    try expectJson("'a\"b'", "\"a\\\"b\"");
+    try expectJson("'\\'\\x41\\v\\0\\q'", "\"'\\u0041\\u000b\\u0000q\"");
+    try expectJson("'a\\\nb\\\r\nc\\\u{2028}d'", "\"abcd\"");
+    try expectJson("'a\tb'", "\"a\\u0009b\"");
+}
+
+test "fromJson5 keeps the spaces of JSON" {
+    try expectJson("\t[\r\n 1]\t", "\t[\r\n 1]\t");
+    try expectJson("\x0b[1]\x0c", " [1] ");
+}
+
+test "fromJson5 translates numbers" {
+    try expectJson("[+1,.5,5.,5.e2,-0x1F,+.5E-1]", "[1,0.5,5,5e2,-31,0.5E-1]");
+}
+
+test "fromJson5 translates keys, commas, comments and spaces" {
+    try expectJson("{a:1,$_b:2,true:3,}", "{\"a\":1,\"$_b\":2,\"true\":3 }");
+    try expectJson("{\\u0061 /* c */ :null}", "{\"\\u0061\"   :null}");
+    try expectJson("[1,// a\n]\u{a0}", "[1  \n] ");
+}
+
+test "fromJson5 refuses wrong tokens" {
+    const wrong = [_][]const u8{
+        "abc",    "[a]", "'open", "\"a\nb\"", "01",     "0x",     "1.2.3",   ".",
+        "+",      "1e",  "--1",   "'\\1'",    "'\\01'", "'\\x4'", "{a-b:1}", "/",
+        "1/**/2", "[,]", "{,}",   "[1,,]",    "{a}",    "{1a:1}", "a:1",
+    };
+    for (wrong) |text| try expectRefused(text, error.SyntaxError);
+    try expectRefused("[Infinity]", error.NonFiniteNumber);
+    try expectRefused("-NaN", error.NonFiniteNumber);
+    try expectRefused("/* open", error.UnterminatedComment);
+}
+
+test "parse reads JSON5 and gives the place in the original text" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var diagnostic: json.Diagnostic = .{};
+    const options: json.ParseOptions = .{ .dialect = .json5, .diagnostic = &diagnostic };
+
+    const settings = try json.parse(Settings, a, "{name: 'lamp', port: 0x50}", options);
+    try testing.expectEqual(80, settings.port);
+
+    const text = "{ // one\n name: 'a\\\nb',\n colour: 1 }";
+    try testing.expectError(error.UnknownField, json.parse(Settings, a, text, options));
+    try testing.expectEqual(4, diagnostic.line);
+}
+
+test "fromJson5 fuzz" {
+    try testing.fuzz({}, fuzzFromJson5, .{});
+}
+
+/// No input stops the program, and valid JSON does not change.
+fn fuzzFromJson5(_: void, smith: *testing.Smith) !void {
+    var buffer: [64]u8 = undefined;
+    const text = buffer[0..smith.slice(&buffer)];
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const result = try arena.allocator().dupe(u8, text);
+    const translated = json.fromJson5(arena.allocator(), result, null) catch |err| {
+        if (err == error.OutOfMemory) return err;
+        try testing.expect(!try std.json.validate(testing.allocator, text));
+        return;
+    };
+    if (try std.json.validate(testing.allocator, text)) try testing.expectEqualStrings(text, translated);
+}
+
 test "blankComments fuzz" {
     try testing.fuzz({}, fuzzBlankComments, .{});
 }

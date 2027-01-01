@@ -76,7 +76,7 @@ pub fn blankComments(
 
 /// Returns the index after the comment that starts at `start`, or `null` when no
 /// comment starts there. A line comment stops before its line break.
-fn commentEnd(text: []const u8, start: usize) ?SyntaxError!usize {
+pub fn commentEnd(text: []const u8, start: usize) ?SyntaxError!usize {
     const rest = text[start..];
     if (std.mem.startsWith(u8, rest, "//")) {
         return std.mem.findAnyPos(u8, text, start, "\r\n") orelse text.len;
@@ -105,7 +105,7 @@ fn stringEnd(text: []const u8, start: usize) usize {
 }
 
 /// Tells if a value can stop with `byte`, so that a comma can follow it.
-fn endsValue(byte: u8) bool {
+pub fn endsValue(byte: u8) bool {
     return switch (byte) {
         0, '[', '{', ',', ':' => false,
         // lint:allow switch_else: a string, a number, a word or a closed list.
@@ -120,7 +120,8 @@ fn blank(comment: []u8) void {
     }
 }
 
-fn placeOf(text: []const u8, index: usize) Diagnostic {
+/// Gives the line and column of byte `index`.
+pub fn placeOf(text: []const u8, index: usize) Diagnostic {
     const before = text[0..index];
     const line_start = if (std.mem.findScalarLast(u8, before, '\n')) |at| at + 1 else 0;
 
