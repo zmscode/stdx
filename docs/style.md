@@ -68,6 +68,7 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
     - "When to use it": the problems that the module solves
     - "What is in it": each main declaration, and when to use it
     - "Example": one realistic task in a `zig` code block, with comments
+    - "Defaults": each default value that the module uses (refer to rule 6)
     - "Design": why the module is as it is
     - "Limits": what the module does not do
 4. Use a `##` heading for each item after the first. In "What is in it", a `###`
@@ -77,6 +78,11 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
    the model.
 5. In the `//!` comment of the root file, give the first line of the overview and
    the name of the `.md` file.
+6. Declare each default value that the module uses in the "Defaults" part of the
+   overview. A default value is a value that the module uses when the caller
+   gives none. Examples are an option, a limit, a timeout and a setting of
+   `config.zon`. Give its name, its value, its unit and how to change it. If the
+   module has no default values, do not add the part.
 
 ### Declarations
 

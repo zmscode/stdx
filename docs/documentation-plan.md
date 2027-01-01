@@ -149,7 +149,7 @@ Do `Io.Terminal`, with one commit for each part:
    explain it with comments.
 8. Compile each example of the module in a scratch test. Do not commit that test.
 9. Update the overview and the `//!` comment of the root file. "What is in it"
-   names each main declaration.
+   names each main declaration, and "Defaults" gives each default value.
 10. Make sure that the check finds no gap, `ste-lint.py` finds no hard finding
     and `toolsx check` passes.
 11. Compare the code before and after. Only comments, and the commas that
