@@ -16,6 +16,7 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 ### `StartupAllocator`
 
 - Use it for a server or a game loop that must not allocate after startup.
+- `State` tells what the allocator permits now.
 - Call `lock` after the setup. A later allocation gets `error.OutOfMemory`.
 - Do not use it when the work of the program needs new memory.
 
@@ -24,12 +25,20 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 - Use it to measure the peak memory and the allocations of a task, or to give
   a task a budget.
 - Use `std.testing.allocator` to find leaks in a test.
-- Use `std.heap.DebugAllocator` to find the source of a leak.
+- Use `std.heap.SafeAllocator` to find the source of a leak.
 
 ### `StatsAllocator`
 
 - Use it to find the call sites with the most bytes, and the lifetimes of their
-  blocks. `writeReport` shows them, and `sortedSites` gives the figures.
+  blocks.
+- `writeReport` shows the sites with their source lines.
+- `sortedSites` gives the figures of each site.
+- `Site` holds the figures of one call site.
+- `Options` sets the stack depth.
+- `stack_depth_max` is the largest stack depth.
+- `ReportOptions` limits the sites of a report.
+- `ReportError` tells why a report failed.
+- `frames_max` is the most addresses of one site.
 - Set `stack_depth` above 1 when a site is inside a container.
 - Use `std.heap.SafeAllocator` to find leaks, and
   `stdx.testing.GuardAllocator` to find use of freed memory.
@@ -45,6 +54,8 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 ### `BumpArenaAllocator`
 
 - An arena for one thread, such as one parser or one worker.
+- `Options` sets the sizes of its chunks.
+- `ResetMode` tells `reset` to keep the chunks or to free them.
 - Use it when small allocations are a large part of the work.
 - Use `std.heap.ArenaAllocator` when threads share the arena, or when you are
   not sure.
@@ -52,6 +63,10 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 ### `ScopeArenaAllocator`
 
 - An arena in your buffer, with `scope` and `ref`.
+- `Scope` is an open part of the arena, which `end` frees.
+- `Ref` is a value that is null after its scope ends.
+- `scope_depth_max` is the most open scopes.
+- `poison_byte` fills freed memory in a safe build.
 - Use it for temporary memory in nested steps, with a fixed limit.
 - Use `std.heap.FixedBufferAllocator` when you free everything at one time.
 - Use one of the other arenas when you do not know the size.
@@ -59,7 +74,11 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 ### `Dict`
 
 - Strings by key, in the order of insertion. One `deinit` frees everything.
-- `put` and `putAll` copy the strings. `get`, `getAs` and `has` read them.
+- `put` and `putAll` copy the strings.
+- `Pair` is one key and value for `putAll`.
+- `get` and `has` read the strings.
+- `getAs` reads a number, a boolean or an enum.
+- `GetError` tells why `getAs` failed.
 - A slice from `get` stays valid after `put` and `remove`.
 - Use it for settings and variables. Use `std.StringHashMapUnmanaged` for a
   cache or for other types of value.
@@ -86,6 +105,24 @@ defer dict.deinit();
 try dict.put("port", "8080");
 const port = try dict.getAs(u16, "port") orelse 80;
 ```
+
+## Defaults
+
+- `BumpArenaAllocator.Options.chunk_size_min`: 65 536 bytes, the first chunk.
+  Change it with `initOptions`.
+- `BumpArenaAllocator.Options.chunk_size_max`: 4 194 304 bytes, the limit of the
+  growth. Change it with `initOptions`.
+- The limit of a `CountingAllocator`: `std.math.maxInt(usize)` bytes, with
+  `init`. Set a limit with `initLimit`.
+- `StatsAllocator.Options.stack_depth`: 1 frame. Change it in the options of `init`.
+- `StatsAllocator.ReportOptions.sites_max`: 20 sites. Change it in the options of
+  `writeReport`.
+- `StatsAllocator.stack_depth_max`: 16 frames, a fixed limit.
+- `ScopeArenaAllocator.scope_depth_max`: 15 open scopes, a fixed limit.
+- `ScopeArenaAllocator.poison_byte`: `0xAA`, a fixed byte.
+- The alignment of each `SizeClassPool` block: 16 bytes, fixed.
+- The booleans of `Dict.getAs`: the exact spellings of `stdx.fmt.parseBool`.
+  You cannot change this.
 
 ## Design
 
@@ -126,6 +163,8 @@ frees the old value at once, and has no order.
 - A `free` while locked stops a safe build only.
 - `SizeClassPool` does not find a block that you destroy two times.
 - A plain slice from a `ScopeArenaAllocator` has no check. Only a `Ref` has one.
+- In ReleaseFast and ReleaseSmall, the growth of memory of an outer scope is
+  undefined behaviour.
 - A list of an outer scope must not grow in an inner scope. A safe build finds
   this, but not for the first allocation of an empty list.
 - `BumpArenaAllocator`, `ScopeArenaAllocator`, `SizeClassPool` and `Dict` are

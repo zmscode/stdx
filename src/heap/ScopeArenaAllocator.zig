@@ -17,6 +17,7 @@ const FixedBufferAllocator = std.heap.FixedBufferAllocator;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 
+/// The arena, which is this file.
 const ScopeArenaAllocator = @This();
 
 /// The most scopes that can be open at one time.
@@ -26,6 +27,11 @@ pub const scope_depth_max = 15;
 pub const poison_byte = 0xAA;
 
 /// An open part of the arena. `end` frees what was allocated in it.
+///
+/// ```zig
+/// const scope: stdx.heap.ScopeArenaAllocator.Scope = arena.scope();
+/// defer scope.end(); // frees the temporary memory of this step
+/// ```
 pub const Scope = struct {
     /// The arena of the scope.
     arena: *ScopeArenaAllocator,
@@ -35,7 +41,8 @@ pub const Scope = struct {
     serial: u64,
 
     /// Frees the memory of this scope. End the scopes in the opposite order of
-    /// their start. A safe build stops on a wrong order.
+    /// their start. A safe build stops on a wrong order, and on a second `end`.
+    /// In other builds, the result of these is undefined.
     ///
     /// ```zig
     /// const scope = arena.scope();
@@ -55,6 +62,12 @@ pub const Scope = struct {
 };
 
 /// A value that is available while its scope is open.
+///
+/// ```zig
+/// const Held = stdx.heap.ScopeArenaAllocator.Ref([]u8);
+/// const held: Held = arena.ref(name);
+/// if (held.get(&arena)) |value| use(value); // null after the scope ends
+/// ```
 pub fn Ref(
     /// The type of the value, for example a slice or a pointer into the arena.
     comptime T: type,
@@ -98,7 +111,8 @@ serial_last: u64,
 
 /// An empty arena in `buffer`. It never allocates.
 ///
-/// It is not thread-safe. Do not copy it after the first scope.
+/// It is not thread-safe. Do not move or copy it while code has its allocator or
+/// a `Scope`.
 ///
 /// ```zig
 /// var arena: stdx.heap.ScopeArenaAllocator = .init(&buffer);
@@ -121,8 +135,11 @@ pub fn init(
 /// In a scope, do not let a list or a map of an outer scope grow. The new memory
 /// would end with the inner scope. A safe build stops when an allocation of an
 /// outer scope grows. It does not find the first allocation of an empty list.
+/// In ReleaseFast and ReleaseSmall, such a growth is undefined behaviour. It can
+/// report success and get no memory, or crash the program.
 ///
-/// A `free` of memory from an outer scope does nothing.
+/// A `free` of memory from an outer scope does nothing. Other memory becomes
+/// free again only when it is the last allocation.
 ///
 /// ```zig
 /// const scratch = arena.allocator();
@@ -137,7 +154,8 @@ pub fn allocator(
     };
 }
 
-/// Starts a scope. At most `scope_depth_max` can be open.
+/// Starts a scope. At most `scope_depth_max` can be open, and a safe build stops
+/// above that.
 ///
 /// ```zig
 /// const scope = arena.scope();
@@ -186,7 +204,14 @@ pub fn reset(
     arena.serials[0] = arena.serial_last;
 }
 
-fn rewind(arena: *ScopeArenaAllocator, mark: usize) void {
+/// Frees the memory after `mark`. A safe build fills it with `poison_byte`, and
+/// stops when `mark` is after the end of the used memory.
+fn rewind(
+    /// The arena.
+    arena: *ScopeArenaAllocator,
+    /// An index into the buffer.
+    mark: usize,
+) void {
     assert(mark <= arena.fixed.end_index);
     if (std.debug.runtime_safety) {
         @memset(arena.fixed.buffer[mark..arena.fixed.end_index], poison_byte);
@@ -195,20 +220,42 @@ fn rewind(arena: *ScopeArenaAllocator, mark: usize) void {
 }
 
 /// Whether `memory` is from before the open scope.
-fn isOuter(arena: *const ScopeArenaAllocator, memory: []const u8) bool {
+fn isOuter(
+    /// The arena.
+    arena: *const ScopeArenaAllocator,
+    /// An allocation of this arena.
+    memory: []const u8,
+) bool {
     return @intFromPtr(memory.ptr) < @intFromPtr(arena.fixed.buffer.ptr) + arena.marks[arena.depth];
 }
 
-fn alloc(context: *anyopaque, len: usize, alignment: Alignment, return_address: usize) ?[*]u8 {
+/// The `alloc` of the allocator. It returns null when the buffer is full.
+fn alloc(
+    /// The `ScopeArenaAllocator`, as a type-erased pointer.
+    context: *anyopaque,
+    /// The number of bytes.
+    len: usize,
+    /// The alignment of the memory.
+    alignment: Alignment,
+    /// The return address of the caller, which `std` passes on.
+    return_address: usize,
+) ?[*]u8 {
     const arena: *ScopeArenaAllocator = @ptrCast(@alignCast(context));
     return arena.fixed.allocator().rawAlloc(len, alignment, return_address);
 }
 
+/// The `resize` of the allocator. For memory of an outer scope, it frees nothing
+/// and permits only a smaller length. Refer to `allocator` for growth.
 fn resize(
+    /// The `ScopeArenaAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The allocation to change.
     memory: []u8,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The new number of bytes.
     new_len: usize,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) bool {
     const arena: *ScopeArenaAllocator = @ptrCast(@alignCast(context));
@@ -220,17 +267,34 @@ fn resize(
     return arena.fixed.allocator().rawResize(memory, alignment, new_len, return_address);
 }
 
+/// The `remap` of the allocator. It never moves memory. It returns the same
+/// pointer when `resize` succeeds, and null otherwise.
 fn remap(
+    /// The `ScopeArenaAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The allocation to change.
     memory: []u8,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The new number of bytes.
     new_len: usize,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) ?[*]u8 {
     return if (resize(context, memory, alignment, new_len, return_address)) memory.ptr else null;
 }
 
-fn free(context: *anyopaque, memory: []u8, alignment: Alignment, return_address: usize) void {
+/// The `free` of the allocator. It ignores memory of an outer scope.
+fn free(
+    /// The `ScopeArenaAllocator`, as a type-erased pointer.
+    context: *anyopaque,
+    /// The allocation to free.
+    memory: []u8,
+    /// The alignment of the memory.
+    alignment: Alignment,
+    /// The return address of the caller, which `std` passes on.
+    return_address: usize,
+) void {
     const arena: *ScopeArenaAllocator = @ptrCast(@alignCast(context));
     // A free of outer memory must not move the end below the mark of the scope.
     if (arena.isOuter(memory)) return;

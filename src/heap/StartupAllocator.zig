@@ -15,9 +15,15 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 
+/// The wrapper, which is this file.
 const StartupAllocator = @This();
 
 /// What the allocator permits now.
+///
+/// ```zig
+/// std.debug.assert(startup.state == .open);
+/// startup.lock(); // now `.locked`
+/// ```
 pub const State = enum {
     /// All requests go to the child. This is the start.
     open,
@@ -65,7 +71,8 @@ pub fn allocator(
 }
 
 /// Ends the startup. From now on, each request for memory fails with
-/// `error.OutOfMemory`. The state must be `open`.
+/// `error.OutOfMemory`, and `resize` and `remap` fail also. A safe build stops
+/// when the state is not `open`.
 ///
 /// A `free` in this state stops a safe build: a program that frees memory is
 /// likely to need it again.
@@ -82,7 +89,7 @@ pub fn lock(
 }
 
 /// Starts the end of the program: `free` is permitted again, and allocation is
-/// not. The state must be `locked`.
+/// not. A safe build stops when the state is not `locked`.
 ///
 /// ```zig
 /// startup.lock();
@@ -97,7 +104,8 @@ pub fn unlock(
 }
 
 /// The number of allocations that failed because the allocator was not open. A
-/// value above 0 shows that some code allocates too late.
+/// value above 0 shows that some code allocates too late. A refused `resize` or
+/// `remap` is not in the number.
 ///
 /// ```zig
 /// if (startup.refusedCount() > 0) std.log.warn("late allocation", .{});
@@ -109,7 +117,18 @@ pub fn refusedCount(
     return startup.refused.load(.monotonic);
 }
 
-fn alloc(context: *anyopaque, len: usize, alignment: Alignment, return_address: usize) ?[*]u8 {
+/// The `alloc` of the allocator. It returns null when the state is not `open`, and
+/// counts the refusal. It also returns null when `child` has no memory.
+fn alloc(
+    /// The `StartupAllocator`, as a type-erased pointer.
+    context: *anyopaque,
+    /// The number of bytes.
+    len: usize,
+    /// The alignment of the memory.
+    alignment: Alignment,
+    /// The return address of the caller, which `std` passes on.
+    return_address: usize,
+) ?[*]u8 {
     const startup: *StartupAllocator = @ptrCast(@alignCast(context));
     if (startup.state != .open) {
         _ = startup.refused.fetchAdd(1, .monotonic);
@@ -118,11 +137,18 @@ fn alloc(context: *anyopaque, len: usize, alignment: Alignment, return_address: 
     return startup.child.rawAlloc(len, alignment, return_address);
 }
 
+/// The `resize` of the allocator. It returns false when the state is not `open`,
+/// also for a smaller length.
 fn resize(
+    /// The `StartupAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The allocation to change.
     memory: []u8,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The new number of bytes.
     new_len: usize,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) bool {
     const startup: *StartupAllocator = @ptrCast(@alignCast(context));
@@ -130,11 +156,17 @@ fn resize(
     return startup.child.rawResize(memory, alignment, new_len, return_address);
 }
 
+/// The `remap` of the allocator. It returns null when the state is not `open`.
 fn remap(
+    /// The `StartupAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The allocation to change.
     memory: []u8,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The new number of bytes.
     new_len: usize,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) ?[*]u8 {
     const startup: *StartupAllocator = @ptrCast(@alignCast(context));
@@ -142,7 +174,17 @@ fn remap(
     return startup.child.rawRemap(memory, alignment, new_len, return_address);
 }
 
-fn free(context: *anyopaque, memory: []u8, alignment: Alignment, return_address: usize) void {
+/// The `free` of the allocator. A safe build stops when the state is `locked`.
+fn free(
+    /// The `StartupAllocator`, as a type-erased pointer.
+    context: *anyopaque,
+    /// The allocation to free.
+    memory: []u8,
+    /// The alignment of the memory.
+    alignment: Alignment,
+    /// The return address of the caller, which `std` passes on.
+    return_address: usize,
+) void {
     const startup: *StartupAllocator = @ptrCast(@alignCast(context));
     assert(startup.state != .locked);
     startup.child.rawFree(memory, alignment, return_address);

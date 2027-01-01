@@ -12,6 +12,7 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 
+/// The counter, which is this file.
 const CountingAllocator = @This();
 
 /// Gives and takes back the memory.
@@ -94,6 +95,9 @@ pub fn liveSize(
 
 /// The largest number of live bytes since `init` or `resetPeak`.
 ///
+/// With many threads, the value can include the bytes of a request that then
+/// fails, and it can miss a maximum that lasts a very short time.
+///
 /// ```zig
 /// const peak = counting.peakSize();
 /// ```
@@ -104,7 +108,8 @@ pub fn peakSize(
     return counting.peak.load(.monotonic);
 }
 
-/// The number of allocations that the limit or the child refused.
+/// The number of allocations that the limit or the child refused. A refused
+/// `resize` or `remap` is not in the number.
 ///
 /// ```zig
 /// if (counting.refusedCount() > 0) std.log.warn("out of budget", .{});
@@ -149,9 +154,14 @@ pub fn resetPeak(
 
 /// Adds `size` to the live bytes, or returns false when the limit does not
 /// permit it.
-fn reserve(counting: *CountingAllocator, size: usize) bool {
+fn reserve(
+    /// The counter.
+    counting: *CountingAllocator,
+    /// The number of bytes to add.
+    size: usize,
+) bool {
     var live = counting.liveSize();
-    // Each turn follows a change by a different thread.
+    // Each turn follows a change by a different thread, or a spurious failure.
     while (size <= counting.size_max - live) {
         live = counting.live.cmpxchgWeak(live, live + size, .monotonic, .monotonic) orelse
             return true;
@@ -159,16 +169,37 @@ fn reserve(counting: *CountingAllocator, size: usize) bool {
     return false;
 }
 
-fn release(counting: *CountingAllocator, size: usize) void {
+/// Takes `size` from the live bytes. A safe build stops when `size` is above them.
+fn release(
+    /// The counter.
+    counting: *CountingAllocator,
+    /// The number of bytes to remove.
+    size: usize,
+) void {
     const before = counting.live.fetchSub(size, .monotonic);
     assert(before >= size);
 }
 
-fn updatePeak(counting: *CountingAllocator) void {
+/// Raises the peak to the live bytes, when they are above it.
+fn updatePeak(
+    /// The counter.
+    counting: *CountingAllocator,
+) void {
     _ = counting.peak.fetchMax(counting.liveSize(), .monotonic);
 }
 
-fn alloc(context: *anyopaque, len: usize, alignment: Alignment, return_address: usize) ?[*]u8 {
+/// The `alloc` of the allocator. It returns null when the limit or `child` refuses,
+/// and counts the refusal.
+fn alloc(
+    /// The `CountingAllocator`, as a type-erased pointer.
+    context: *anyopaque,
+    /// The number of bytes.
+    len: usize,
+    /// The alignment of the memory.
+    alignment: Alignment,
+    /// The return address of the caller, which `std` passes on.
+    return_address: usize,
+) ?[*]u8 {
     const counting: *CountingAllocator = @ptrCast(@alignCast(context));
     if (counting.reserve(len)) {
         if (counting.child.rawAlloc(len, alignment, return_address)) |memory| {
@@ -182,11 +213,18 @@ fn alloc(context: *anyopaque, len: usize, alignment: Alignment, return_address: 
     return null;
 }
 
+/// The `resize` of the allocator. It returns false when the limit or `child`
+/// refuses. Then the figures do not change.
 fn resize(
+    /// The `CountingAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The allocation to change.
     memory: []u8,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The new number of bytes.
     new_len: usize,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) bool {
     const counting: *CountingAllocator = @ptrCast(@alignCast(context));
@@ -201,11 +239,18 @@ fn resize(
     return true;
 }
 
+/// The `remap` of the allocator. It returns null when the limit or `child`
+/// refuses. Then the figures do not change.
 fn remap(
+    /// The `CountingAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The allocation to change.
     memory: []u8,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The new number of bytes.
     new_len: usize,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) ?[*]u8 {
     const counting: *CountingAllocator = @ptrCast(@alignCast(context));
@@ -220,7 +265,17 @@ fn remap(
     return moved;
 }
 
-fn free(context: *anyopaque, memory: []u8, alignment: Alignment, return_address: usize) void {
+/// The `free` of the allocator.
+fn free(
+    /// The `CountingAllocator`, as a type-erased pointer.
+    context: *anyopaque,
+    /// The allocation to free.
+    memory: []u8,
+    /// The alignment of the memory.
+    alignment: Alignment,
+    /// The return address of the caller, which `std` passes on.
+    return_address: usize,
+) void {
     const counting: *CountingAllocator = @ptrCast(@alignCast(context));
     counting.child.rawFree(memory, alignment, return_address);
     counting.release(memory.len);

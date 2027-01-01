@@ -20,6 +20,7 @@ const Writer = std.Io.Writer;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 
+/// The recorder, which is this file.
 const StatsAllocator = @This();
 
 /// The largest `Options.stack_depth`.
@@ -30,6 +31,11 @@ pub const stack_depth_max = 16;
 pub const frames_max = stack_depth_max + 1;
 
 /// The settings of `init`.
+///
+/// ```zig
+/// const options: stdx.heap.StatsAllocator.Options = .{ .stack_depth = 8 };
+/// var stats: stdx.heap.StatsAllocator = .init(gpa, std.heap.page_allocator, io, options);
+/// ```
 pub const Options = struct {
     /// The stack frames that name a call site, from 1 to `stack_depth_max`.
     ///
@@ -40,6 +46,12 @@ pub const Options = struct {
 };
 
 /// The figures of one call site.
+///
+/// ```zig
+/// const sites = try stats.sortedSites(gpa);
+/// defer gpa.free(sites);
+/// for (sites) |site| std.log.info("{d} bytes live", .{site.live_bytes});
+/// ```
 pub const Site = struct {
     /// The return addresses, the innermost first. Those after `frame_count` are 0.
     ///
@@ -49,7 +61,8 @@ pub const Site = struct {
     frames: [frames_max]usize,
     /// The number of frames in `frames`.
     frame_count: usize,
-    /// The number of allocations. A change of size is not one.
+    /// The number of allocations. A change of size is not one, but a `realloc`
+    /// that moves the memory with a new allocation is one.
     count: u64 = 0,
     /// All bytes that the site asked for, with the growth of its blocks.
     total_bytes: u64 = 0,
@@ -80,6 +93,11 @@ pub const Site = struct {
 };
 
 /// The settings of `writeReport`.
+///
+/// ```zig
+/// const options: stdx.heap.StatsAllocator.ReportOptions = .{ .sites_max = 5 };
+/// try stats.writeReport(writer, options);
+/// ```
 pub const ReportOptions = struct {
     /// The most sites that the report shows, those with the most bytes first.
     sites_max: usize = 20,
@@ -183,7 +201,8 @@ pub fn untrackedCount(
     return stats.untracked;
 }
 
-/// A copy of the sites, those with the most `total_bytes` first.
+/// A copy of the sites, those with the most `total_bytes` first. It blocks while
+/// a different thread holds the lock.
 ///
 /// ```zig
 /// const sites = try stats.sortedSites(gpa);
@@ -244,7 +263,13 @@ pub fn writeReport(
     for (sites[0..@min(sites.len, options.sites_max)]) |*site| try writeSite(writer, site);
 }
 
-fn writeSite(writer: *Writer, site: *Site) Writer.Error!void {
+/// Writes the figures of one site, then the source lines of its stack.
+fn writeSite(
+    /// Gets the text.
+    writer: *Writer,
+    /// The site to show.
+    site: *Site,
+) Writer.Error!void {
     try writer.print("\n{d} bytes in {d} allocations, {d} bytes live, {d} bytes at peak\n", .{
         site.total_bytes,
         site.count,
@@ -268,11 +293,23 @@ fn writeSite(writer: *Writer, site: *Site) Writer.Error!void {
     try std.debug.writeStackTrace(&trace, .{ .writer = writer, .mode = .no_color });
 }
 
-fn moreBytes(_: void, first: Site, second: Site) bool {
+/// The order of `sortedSites`: true when `first` has more `total_bytes`.
+fn moreBytes(
+    /// Not used.
+    _: void,
+    /// The site on the left.
+    first: Site,
+    /// The site on the right.
+    second: Site,
+) bool {
     return first.total_bytes > second.total_bytes;
 }
 
-fn now(stats: *const StatsAllocator) u64 {
+/// The time of the `awake` clock, in nanoseconds.
+fn now(
+    /// The recorder.
+    stats: *const StatsAllocator,
+) u64 {
     return @intCast(Io.Clock.awake.now(stats.io).nanoseconds);
 }
 
@@ -282,7 +319,14 @@ fn now(stats: *const StatsAllocator) u64 {
 /// is often inlined into the caller, so that address is one level too high. The
 /// `call_address` of the function that `std` called is exact then. The two
 /// together name the site in each build mode.
-fn capture(stats: *const StatsAllocator, call_address: usize, return_address: usize) Site {
+fn capture(
+    /// The recorder.
+    stats: *const StatsAllocator,
+    /// The return address in the function that `std` called.
+    call_address: usize,
+    /// The return address that `std` passes on.
+    return_address: usize,
+) Site {
     var site: Site = .{ .frames = @splat(0), .frame_count = 2 };
     site.frames[0] = call_address;
     site.frames[1] = return_address;
@@ -301,7 +345,17 @@ fn capture(stats: *const StatsAllocator, call_address: usize, return_address: us
 }
 
 /// Adds a new block to its site. The caller holds the lock.
-fn record(stats: *StatsAllocator, address: usize, len: usize, new_site: Site) void {
+/// When the tables have no memory, it only adds 1 to `untracked`.
+fn record(
+    /// The recorder.
+    stats: *StatsAllocator,
+    /// The address of the new block.
+    address: usize,
+    /// The number of bytes of the block.
+    len: usize,
+    /// The site of the call, with zero figures. It is kept when the site is new.
+    new_site: Site,
+) void {
     stats.blocks.ensureUnusedCapacity(stats.table_gpa, 1) catch {
         stats.untracked += 1;
         return;
@@ -322,7 +376,16 @@ fn record(stats: *StatsAllocator, address: usize, len: usize, new_site: Site) vo
 
 /// Counts a change of size, and the new address of a block that moved. The
 /// caller holds the lock.
-fn change(stats: *StatsAllocator, old: []u8, new_address: usize, new_len: usize) void {
+fn change(
+    /// The recorder.
+    stats: *StatsAllocator,
+    /// The block before the change.
+    old: []u8,
+    /// The address after the change.
+    new_address: usize,
+    /// The number of bytes after the change.
+    new_len: usize,
+) void {
     // A block that the tables do not have is already in `untracked`.
     const removed = stats.blocks.fetchRemove(@intFromPtr(old.ptr)) orelse return;
     const site = &stats.site_table.values()[removed.value.site_index];
@@ -337,10 +400,16 @@ fn change(stats: *StatsAllocator, old: []u8, new_address: usize, new_len: usize)
 }
 
 // `noinline`, so that `@returnAddress` is the place of the call.
+/// The `alloc` of the allocator. It returns null when `child` has no memory. It
+/// blocks while a different thread holds the lock.
 noinline fn alloc(
+    /// The `StatsAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The number of bytes.
     len: usize,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) ?[*]u8 {
     const stats: *StatsAllocator = @ptrCast(@alignCast(context));
@@ -357,11 +426,18 @@ noinline fn alloc(
 // The lock stays over each call to `child`. Without it, a second thread could get
 // a freed address before the tables drop it.
 
+/// The `resize` of the allocator. It returns what `child` returns, and counts the
+/// change only when that is true.
 fn resize(
+    /// The `StatsAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The allocation to change.
     memory: []u8,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The new number of bytes.
     new_len: usize,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) bool {
     const stats: *StatsAllocator = @ptrCast(@alignCast(context));
@@ -372,11 +448,18 @@ fn resize(
     return true;
 }
 
+/// The `remap` of the allocator. It returns what `child` returns, and counts the
+/// change only when that is not null.
 fn remap(
+    /// The `StatsAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The allocation to change.
     memory: []u8,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The new number of bytes.
     new_len: usize,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) ?[*]u8 {
     const stats: *StatsAllocator = @ptrCast(@alignCast(context));
@@ -388,7 +471,17 @@ fn remap(
     return moved;
 }
 
-fn free(context: *anyopaque, memory: []u8, alignment: Alignment, return_address: usize) void {
+/// The `free` of the allocator. It also adds the lifetime of the block to its site.
+fn free(
+    /// The `StatsAllocator`, as a type-erased pointer.
+    context: *anyopaque,
+    /// The allocation to free.
+    memory: []u8,
+    /// The alignment of the memory.
+    alignment: Alignment,
+    /// The return address of the caller, which `std` passes on.
+    return_address: usize,
+) void {
     const stats: *StatsAllocator = @ptrCast(@alignCast(context));
     stats.mutex.lockUncancelable(stats.io);
     defer stats.mutex.unlock(stats.io);

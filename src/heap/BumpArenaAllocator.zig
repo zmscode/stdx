@@ -18,9 +18,15 @@ const mem = std.mem;
 const Allocator = mem.Allocator;
 const Alignment = mem.Alignment;
 
+/// The arena, which is this file.
 const BumpArenaAllocator = @This();
 
 /// The sizes of the chunks that the arena gets from its child.
+///
+/// ```zig
+/// const options: stdx.heap.BumpArenaAllocator.Options = .{ .chunk_size_min = 4096 };
+/// var arena: stdx.heap.BumpArenaAllocator = .initOptions(gpa, options);
+/// ```
 pub const Options = struct {
     /// The bytes of the first chunk. Each next chunk is two times larger.
     chunk_size_min: usize = 64 * 1024,
@@ -29,6 +35,10 @@ pub const Options = struct {
 };
 
 /// What `reset` does with the chunks.
+///
+/// ```zig
+/// arena.reset(.retain_capacity); // the next line uses the same chunks
+/// ```
 pub const ResetMode = enum {
     /// Give all chunks back to the child.
     free_all,
@@ -42,7 +52,11 @@ const Chunk = struct {
     used: usize,
     capacity: usize,
 
-    fn bytes(chunk: *Chunk) [*]u8 {
+    /// The first byte after the header of the chunk.
+    fn bytes(
+        /// The chunk.
+        chunk: *Chunk,
+    ) [*]u8 {
         return @as([*]u8, @ptrCast(chunk)) + @sizeOf(Chunk);
     }
 };
@@ -125,6 +139,7 @@ pub fn allocator(
 pub fn reset(
     /// The arena.
     arena: *BumpArenaAllocator,
+    /// What to do with the chunks.
     mode: ResetMode,
 ) void {
     switch (mode) {
@@ -141,7 +156,18 @@ pub fn reset(
     arena.current = arena.first;
 }
 
-fn alloc(context: *anyopaque, len: usize, alignment: Alignment, _: usize) ?[*]u8 {
+/// The `alloc` of the allocator. It returns null when `child` has no memory, or
+/// when the size is too large for a `usize`.
+fn alloc(
+    /// The `BumpArenaAllocator`, as a type-erased pointer.
+    context: *anyopaque,
+    /// The number of bytes.
+    len: usize,
+    /// The alignment of the memory.
+    alignment: Alignment,
+    /// Not used.
+    _: usize,
+) ?[*]u8 {
     const arena: *BumpArenaAllocator = @ptrCast(@alignCast(context));
     const align_bytes = alignment.toByteUnits();
     // The most bytes that the request can need, with its alignment.
@@ -157,7 +183,20 @@ fn alloc(context: *anyopaque, len: usize, alignment: Alignment, _: usize) ?[*]u8
 }
 
 /// Changes the length of the last allocation in place.
-fn resize(context: *anyopaque, memory: []u8, _: Alignment, new_len: usize, _: usize) bool {
+/// It returns false for memory that is not the last of the current chunk, and
+/// when the chunk has no space for `new_len`.
+fn resize(
+    /// The `BumpArenaAllocator`, as a type-erased pointer.
+    context: *anyopaque,
+    /// The allocation to change.
+    memory: []u8,
+    /// Not used.
+    _: Alignment,
+    /// The new number of bytes.
+    new_len: usize,
+    /// Not used.
+    _: usize,
+) bool {
     const arena: *BumpArenaAllocator = @ptrCast(@alignCast(context));
     const chunk = arena.current orelse return false;
 
@@ -173,20 +212,44 @@ fn resize(context: *anyopaque, memory: []u8, _: Alignment, new_len: usize, _: us
     return true;
 }
 
+/// The `remap` of the allocator. It never moves memory. It returns the same
+/// pointer when `resize` succeeds, and null otherwise.
 fn remap(
+    /// The `BumpArenaAllocator`, as a type-erased pointer.
     context: *anyopaque,
+    /// The allocation to change.
     memory: []u8,
+    /// The alignment of the memory.
     alignment: Alignment,
+    /// The new number of bytes.
     new_len: usize,
+    /// The return address of the caller, which `std` passes on.
     return_address: usize,
 ) ?[*]u8 {
     return if (resize(context, memory, alignment, new_len, return_address)) memory.ptr else null;
 }
 
-fn free(_: *anyopaque, _: []u8, _: Alignment, _: usize) void {}
+/// The `free` of the allocator. It does nothing: `reset` and `deinit` free the
+/// memory.
+fn free(
+    /// The `BumpArenaAllocator`, as a type-erased pointer.
+    _: *anyopaque,
+    /// Not used.
+    _: []u8,
+    /// Not used.
+    _: Alignment,
+    /// Not used.
+    _: usize,
+) void {}
 
 /// A chunk with `needed` free bytes: the current one, a later one, or a new one.
-fn chunkFor(arena: *BumpArenaAllocator, needed: usize) ?*Chunk {
+/// It returns null when `child` has no memory for a new chunk.
+fn chunkFor(
+    /// The arena.
+    arena: *BumpArenaAllocator,
+    /// The number of bytes, with the space for the alignment.
+    needed: usize,
+) ?*Chunk {
     var next = arena.current;
     while (next) |chunk| : (next = chunk.next) {
         if (chunk.capacity - chunk.used >= needed) {
@@ -198,7 +261,14 @@ fn chunkFor(arena: *BumpArenaAllocator, needed: usize) ?*Chunk {
 }
 
 /// Puts a new chunk after the current one.
-fn addChunk(arena: *BumpArenaAllocator, needed: usize) ?*Chunk {
+/// The new chunk becomes the current one. Null when `child` has no memory, or the
+/// size is too large for a `usize`.
+fn addChunk(
+    /// The arena.
+    arena: *BumpArenaAllocator,
+    /// The smallest number of bytes that the chunk must hold.
+    needed: usize,
+) ?*Chunk {
     const grown = if (arena.current) |chunk|
         @min(chunk.capacity *| 2, arena.options.chunk_size_max)
     else
@@ -220,7 +290,12 @@ fn addChunk(arena: *BumpArenaAllocator, needed: usize) ?*Chunk {
     return chunk;
 }
 
-fn freeChunks(arena: *BumpArenaAllocator) void {
+/// Gives all chunks back to `child`. The caller must then set `first` and
+/// `current`, or not use the arena again.
+fn freeChunks(
+    /// The arena.
+    arena: *BumpArenaAllocator,
+) void {
     var next = arena.first;
     while (next) |chunk| {
         next = chunk.next;

@@ -26,7 +26,8 @@ const assert = std.debug.assert;
 /// var messages: Messages = .init(&buffer);
 /// ```
 pub fn SizeClassPool(
-    /// The block sizes in bytes, from small to large. Each is above 0.
+    /// The block sizes in bytes, from small to large. Each is above 0. An empty
+    /// list, or a wrong order, does not compile.
     comptime classes: []const usize,
 ) type {
     comptime checkClasses(classes);
@@ -56,7 +57,7 @@ pub fn SizeClassPool(
         }
 
         /// A block of `size` bytes, from the first class that is large enough.
-        /// The bytes are not initialised.
+        /// The bytes are not initialised. A safe build stops when `size` is 0.
         ///
         /// ```zig
         /// const message = try messages.create(100);
@@ -87,6 +88,9 @@ pub fn SizeClassPool(
         /// Gives a block back to its class. The pool does not find a block
         /// that you destroy two times.
         ///
+        /// A safe build stops when the block is not in the buffer, when no block
+        /// is live, or when the length is above `size_max`.
+        ///
         /// ```zig
         /// messages.destroy(message);
         /// ```
@@ -94,7 +98,7 @@ pub fn SizeClassPool(
             /// The pool.
             pool: *Self,
             /// The slice from `create`, with the same length. A different length
-            /// can put the block in the wrong class.
+            /// can put the block in the wrong class, and blocks can then overlap.
             block: []align(alignment.toByteUnits()) u8,
         ) void {
             assert(pool.live_count > 0);
@@ -133,7 +137,12 @@ pub fn SizeClassPool(
             pool.* = .init(pool.fresh.buffer);
         }
 
-        fn classIndex(size: usize) ?usize {
+        /// The index of the first class that holds `size` bytes, or null when `size` is
+        /// above `size_max`.
+        fn classIndex(
+            /// The number of bytes.
+            size: usize,
+        ) ?usize {
             for (classes, 0..) |class_size, class_index| {
                 if (size <= class_size) return class_index;
             }
@@ -141,13 +150,20 @@ pub fn SizeClassPool(
         }
 
         /// The bytes of one block. A free block holds a list node.
-        fn blockSize(class_index: usize) usize {
+        fn blockSize(
+            /// The index of the class in `classes`.
+            class_index: usize,
+        ) usize {
             return @max(classes[class_index], @sizeOf(std.SinglyLinkedList.Node));
         }
     };
 }
 
-fn checkClasses(classes: []const usize) void {
+/// Stops the compilation when `classes` is empty, has a 0, or does not increase.
+fn checkClasses(
+    /// The block sizes of a pool.
+    classes: []const usize,
+) void {
     if (classes.len == 0) @compileError("SizeClassPool needs a class");
     var previous: usize = 0;
     for (classes) |size| {

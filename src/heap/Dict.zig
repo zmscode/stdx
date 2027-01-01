@@ -15,9 +15,15 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const fmt = @import("../fmt/fmt.zig");
 
+/// The dictionary, which is this file.
 const Dict = @This();
 
 /// One key and its value, for `putAll`.
+///
+/// ```zig
+/// const pair: stdx.heap.Dict.Pair = .{ "host", "::1" };
+/// try dict.putAll(&.{pair});
+/// ```
 pub const Pair = struct {
     /// The key, at index 0 of a tuple.
     []const u8,
@@ -25,6 +31,13 @@ pub const Pair = struct {
     []const u8,
 };
 
+/// Why `getAs` cannot give a value.
+///
+/// ```zig
+/// const port = dict.getAs(u16, "port") catch |err| switch (err) {
+///     error.InvalidCharacter, error.Overflow => return error.BadPort,
+/// };
+/// ```
 pub const GetError = error{
     /// The text is not a value of the type.
     InvalidCharacter,
@@ -137,7 +150,8 @@ pub fn get(
 
 /// The value of `key` as a `T`, or null when the key is not there.
 ///
-/// `T` is an integer, a float, `bool` or an enum. `stdx.fmt` has the rules for
+/// `T` is an integer, a float, `bool` or an enum, and a different type does not
+/// compile. `stdx.fmt` has the rules for
 /// numbers and booleans. An enum value is the exact name of a tag.
 ///
 /// ```zig
