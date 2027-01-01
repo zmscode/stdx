@@ -74,6 +74,13 @@ pub const RunResult = struct {
     /// The most resident memory that the system reports for the program. Null
     /// when the system gives no number.
     memory_peak: ?ByteSize,
+    /// The processor time that the program used in user code. It includes the
+    /// programs that it started and waited for. Null when the system gives no
+    /// number. Threads add up, so it can be longer than `duration`.
+    cpu_user: ?Io.Duration,
+    /// The processor time that the system used for the program, with the same
+    /// rules as `cpu_user`.
+    cpu_system: ?Io.Duration,
 
     /// Whether the program stopped by itself with exit code 0.
     ///
@@ -241,6 +248,8 @@ pub fn run(
         .stderr = captured[1],
         .duration = duration,
         .memory_peak = peakOf(child),
+        .cpu_user = if (child.resource_usage_statistics.rusage) |usage| durationOf(usage.utime) else null,
+        .cpu_system = if (child.resource_usage_statistics.rusage) |usage| durationOf(usage.stime) else null,
     };
 }
 
@@ -256,6 +265,19 @@ fn peakOf(child: std.process.Child) ?ByteSize {
     const bytes = child.resource_usage_statistics.getMaxRss() orelse return null;
 
     return .{ .bytes = bytes };
+}
+
+/// Changes a time of `rusage` into a duration.
+///
+/// Returns the duration.
+fn durationOf(
+    /// Seconds and microseconds.
+    time: std.posix.timeval,
+) Io.Duration {
+    const seconds: i96 = time.sec;
+    const microseconds: i96 = time.usec;
+
+    return .fromNanoseconds(seconds * std.time.ns_per_s + microseconds * std.time.ns_per_us);
 }
 
 fn statusOf(term: std.process.Child.Term) Status {

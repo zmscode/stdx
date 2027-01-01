@@ -81,3 +81,19 @@ test "a signal, a long stream and a missing program" {
     const missing = process.run(testing.allocator, io, &.{"stdx-no-such-program"}, .{});
     try testing.expectError(error.FileNotFound, missing);
 }
+
+test "it reports the processor time" {
+    if (comptime !is_supported) return error.SkipZigTest;
+
+    // The loop needs much more processor time than one tick of the system.
+    var result = try runScript("i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done", .{});
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result.ok());
+    const user = result.cpu_user.?.nanoseconds;
+    const system = result.cpu_system.?.nanoseconds;
+    try testing.expect(user > 0);
+    try testing.expect(system >= 0);
+    // One thread cannot use more processor time than the time that passed.
+    try testing.expect(user + system <= result.duration.nanoseconds + std.time.ns_per_s / 10);
+}

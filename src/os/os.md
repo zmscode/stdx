@@ -20,7 +20,7 @@ Things that depend on the operating system, and that `std.os` does not have.
 ### Programs
 
 - [`run`](process.zig): runs a program, with input, captured output, a time limit
-  and a memory limit.
+  and a memory limit. It reports the time, the processor time and the peak memory.
 
 ### Files
 

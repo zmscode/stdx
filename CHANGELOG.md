@@ -29,6 +29,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.os.run` reports `cpu_user` and `cpu_system` in `RunResult`.
 - `stdx.math.Limit`, a maximum that can be `.unlimited`, and `Bounded`, a number
   (whole or float) that stays in a range.
 - `stdx.math.BigInt`, a whole number of any size that you change in place.
