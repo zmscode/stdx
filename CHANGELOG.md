@@ -32,7 +32,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   or in one column.
 - `Terminal.Form`, `Button`, `Toggle`, `Slider`, `NumberStepper`, `Select` and
   `TreeView`: forms with checks, and a tree that opens and closes.
-- `Terminal.Toasts`, `LogView` and `Progress`, ring and line spinners,
+- `Terminal.Toasts`, `LogView` and `Progress`, ring, line and bar spinners,
+  more frames of one cell,
   `draw.writeStat`, `draw.writeGauge`, `draw.grid` and `draw.panel`.
 
 #### Changed

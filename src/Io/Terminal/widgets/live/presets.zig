@@ -42,6 +42,57 @@ pub const arrows: Spinner = .{ .frames = &.{ "←", "↖", "↑", "↗", "→", 
 /// A line with a branch that turns.
 pub const pipes: Spinner = .{ .frames = &.{ "┤", "┘", "┴", "└", "├", "┌", "┬", "┐" } };
 
+/// A Braille cell with one hole, turning the other way.
+pub const braille: Spinner = .{ .frames = &.{ "⣷", "⣯", "⣟", "⡿", "⢿", "⣻", "⣽", "⣾" } };
+
+/// The usual Braille frames of a command line tool.
+pub const dots: Spinner = .{ .frames = &.{ "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" } };
+
+/// A line that turns.
+pub const line: Spinner = .{ .frames = &.{ "│", "╱", "─", "╲" } };
+
+/// A quarter block that goes around a cell.
+pub const blocks: Spinner = .{ .frames = &.{ "▘", "▝", "▗", "▖" } };
+
+/// A small arc that turns.
+pub const arcs: Spinner = .{ .frames = &.{ "◜", "◝", "◞", "◟" } };
+
+/// A corner that turns.
+pub const corners: Spinner = .{ .frames = &.{ "┌", "┐", "┘", "└" } };
+
+/// A circle with a hand that turns.
+pub const clock: Spinner = .{ .frames = &.{ "◴", "◷", "◶", "◵" } };
+
+/// A circle with a dark half that turns.
+pub const moon: Spinner = .{ .frames = &.{ "◑", "◒", "◐", "◓" } };
+
+/// A dot that jumps.
+pub const bounce: Spinner = .{ .frames = &.{ "⠁", "⠂", "⠄", "⠂" } };
+
+/// A half block that goes around a cell.
+pub const half_block: Spinner = .{ .frames = &.{ "▌", "▀", "▐", "▄" } };
+
+/// A square with one part filled.
+pub const squares: Spinner = .{ .frames = &.{ "◰", "◳", "◲", "◱" } };
+
+/// The faces of a die.
+pub const dice: Spinner = .{ .frames = &.{ "⚀", "⚁", "⚂", "⚃", "⚄", "⚅" } };
+
+/// A bar that rises and falls.
+pub const bar: Spinner = .{ .frames = &.{ "▁", "▃", "▅", "▇", "█", "▇", "▅", "▃" } };
+
+/// A circle that fills.
+pub const circle_fill: Spinner = .{ .frames = &.{ "○", "◔", "◑", "◕", "●" } };
+
+/// A block that moves as a piston.
+pub const piston: Spinner = .{ .frames = &.{ "▏", "▎", "▍", "▌", "▋", "▊", "▉", "▊", "▋", "▌", "▍", "▎" } };
+
+/// Two dots that move down.
+pub const pair: Spinner = .{ .frames = &.{ "⠉", "⠒", "⠤", "⣀", "⠤", "⠒" } };
+
+/// A diamond that opens and closes.
+pub const diamonds: Spinner = .{ .frames = &.{ "◇", "◈", "◆", "◈" } };
+
 /// Writes a row of frames, each one a step after the one on its left, so that a
 /// wave moves. `target` is a `std.Io.Terminal` or a `Region`.
 ///

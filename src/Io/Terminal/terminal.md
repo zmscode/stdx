@@ -190,7 +190,7 @@ For a question with the arrow keys and no full screen, use
 - [`LogView`](widgets/live/LogView.zig): the last lines of a log, with filters.
 - [`Progress`](widgets/live/Progress.zig): a tree of jobs that any thread can change.
 - [`draw.Ring`](widgets/live/rings.zig): a large ring spinner.
-- [`draw.LinearSpinner` and `draw.BounceBar`](widgets/live/motion.zig): spinners of one line.
+- [`draw.LinearSpinner` and `draw.BarSpinner`](widgets/live/motion.zig): a window that moves, and a wide bar.
 - [`draw.spinners`](widgets/live/presets.zig): more frames of one cell.
 - [`draw.writeStat` and `draw.writeGauge`](widgets/live/stats.zig): the tiles of a dashboard.
 - [`draw.grid` and `draw.panel`](widgets/live/panels.zig): equal tiles, and a border with a title.

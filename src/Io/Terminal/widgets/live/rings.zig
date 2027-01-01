@@ -31,6 +31,10 @@ pub const Ring = struct {
     direction: Direction = .clockwise,
     /// The part of the ring that the arc covers, from 1 to 100.
     arc_percent: u8 = 35,
+    /// The width of the line of the ring, in dots, from 1 to 4.
+    thickness: u8 = 2,
+    /// Fills the middle with dim dots.
+    centre: bool = false,
     /// Also shows the dots of the ring that are not in the arc.
     track: bool = false,
     /// Shows `#` for the arc and `.` for the track, in the place of dots.
@@ -95,7 +99,11 @@ pub const Ring = struct {
         const rows = @min(area.rows, rows_max);
         const columns = @min(area.columns, columns_max);
         if (rows == 0 or columns == 0) return;
-        const dots: Dots = .{ .width = @as(u32, columns) * 2, .height = @as(u32, rows) * 4 };
+        const dots: Dots = .{
+            .width = @as(u32, columns) * 2,
+            .height = @as(u32, rows) * 4,
+            .thickness = std.math.clamp(ring.thickness, 1, 4),
+        };
         const steps = dots.steps(ring.shape);
         const step: f32 = @floatFromInt(tick % steps);
         const head = step / @as(f32, @floatFromInt(steps));
@@ -124,17 +132,20 @@ pub const Ring = struct {
         const arc = @as(f32, @floatFromInt(std.math.clamp(ring.arc_percent, 1, 100))) / 100;
         var lit: u8 = 0;
         var all: u8 = 0;
+        var middle: u8 = 0;
         for (bits, 0..) |pair, down| {
             for (pair, 0..) |bit, across| {
                 const x = @as(u32, cell.column) * 2 + @as(u32, @intCast(across));
                 const y = @as(u32, cell.row) * 4 + @as(u32, @intCast(down));
+                if (dots.isMiddle(x, y)) middle |= bit;
                 const place = dots.place(ring.shape, x, y) orelse continue;
                 all |= bit;
                 const at = if (ring.direction == .clockwise) place else 1 - place;
                 if (@mod(head - at, 1) < arc) lit |= bit;
             }
         }
-        const pattern = if (lit != 0) lit else if (ring.track) all else 0;
+        var pattern = if (lit != 0) lit else if (ring.track) all else 0;
+        if (pattern == 0 and ring.centre) pattern = middle;
         if (pattern == 0) return;
         const style = if (lit != 0) ring.style else ring.track_style;
         var buffer: [4]u8 = undefined;
@@ -151,6 +162,22 @@ const Dots = struct {
     width: u32,
     /// The number of dots down, at least 4.
     height: u32,
+    /// The width of the line of the ring.
+    thickness: u8,
+
+    /// Tells if a dot is in the middle, with a space to the ring.
+    fn isMiddle(
+        /// The dots.
+        dots: Dots,
+        /// The dot from the left.
+        x: u32,
+        /// The dot from the top.
+        y: u32,
+    ) bool {
+        const space = @as(u32, dots.thickness) + 1;
+
+        return x >= space and y >= space and x + space < dots.width and y + space < dots.height;
+    }
 
     /// Gives the number of ticks of one turn.
     fn steps(
@@ -199,14 +226,15 @@ const Dots = struct {
     ) ?f32 {
         const right = dots.width - 1;
         const bottom = dots.height - 1;
-        const is_side = x == 0 or x == right;
-        const is_end = y == 0 or y == bottom;
+        // The distance to the nearest side.
+        const across = @min(x, right - x);
+        const down = @min(y, bottom - y);
         // No corner dot, so that the corners look round.
-        if (is_side == is_end) return null;
-        var at: u32 = 2 * right + bottom + (bottom -| y);
-        if (y == bottom) at = right + bottom + (right - x);
-        if (x == right) at = right + y;
-        if (y == 0) at = x;
+        if (@min(across, down) >= dots.thickness or (across == 0 and down == 0)) return null;
+        var at: u32 = 2 * right + bottom + (bottom - y);
+        if (down < across) {
+            at = if (y < dots.height / 2) x else right + bottom + (right - x);
+        } else if (x >= dots.width / 2) at = right + y;
 
         return @as(f32, @floatFromInt(at)) / @as(f32, @floatFromInt(2 * (right + bottom)));
     }
@@ -227,8 +255,10 @@ const Dots = struct {
         const unit_x = across / radius_x;
         const unit_y = down / radius_y;
         const far = @sqrt(unit_x * unit_x + unit_y * unit_y);
-        // Half a dot each side of the line.
-        if (@abs(far - 1) * @min(radius_x, radius_y) > 0.5) return null;
+        // The line goes inwards from the circle.
+        const inside = (1 - far) * @min(radius_x, radius_y);
+        const line: f32 = @floatFromInt(dots.thickness - 1);
+        if (inside < -0.5 or inside > line + 0.5) return null;
 
         return @mod(std.math.atan2(unit_x, -unit_y) / std.math.tau, 1);
     }

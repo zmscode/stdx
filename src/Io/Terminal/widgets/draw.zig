@@ -310,8 +310,8 @@ const panels_module = @import("live/panels.zig");
 pub const Ring = rings_module.Ring;
 /// A window of lit cells that moves along a line.
 pub const LinearSpinner = motion_module.LinearSpinner;
-/// A short bar that bounces, with a trail.
-pub const BounceBar = motion_module.BounceBar;
+/// A wide bar that bounces, loops, squeezes or radiates.
+pub const BarSpinner = motion_module.BarSpinner;
 /// More animations of one cell for `Spinner`.
 pub const spinners = presets_module;
 /// A row of spinner frames that moves as a wave.
