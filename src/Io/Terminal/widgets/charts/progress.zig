@@ -57,6 +57,8 @@ pub const ProgressOptions = struct {
     gradient: ?Gradient = null,
     /// Writes the percentage after the bar, such as ` 42%`.
     percent: bool = false,
+    /// Shows at least the smallest mark for a fraction above 0, and `<1%`.
+    show_nonzero: bool = false,
 };
 
 /// Writes a progress bar, with no new line. To move the bar on a terminal, write
@@ -85,7 +87,8 @@ pub fn writeProgressBar(
     const done: f64 = if (std.math.isNan(fraction)) 0 else std.math.clamp(fraction, 0, 1);
     const width = options.width orelse barWidth(&canvas, options.percent);
     const steps: usize = options.fill.partial.len + 1;
-    const total: usize = @intFromFloat(done * @as(f64, @floatFromInt(width * steps)));
+    var total: usize = @intFromFloat(done * @as(f64, @floatFromInt(width * steps)));
+    if (options.show_nonzero and done > 0 and width > 0) total = @max(total, 1);
     const full = total / steps;
     const part = total % steps;
 
@@ -101,7 +104,10 @@ pub fn writeProgressBar(
         var buffer: [8]u8 = undefined;
         const percent: u8 = @intFromFloat(done * 100);
         // The text is at most ` 100%`, so it fits.
-        const label = std.fmt.bufPrint(&buffer, " {d:>3}%", .{percent}) catch unreachable;
+        var label = std.fmt.bufPrint(&buffer, " {d:>3}%", .{percent}) catch unreachable;
+        if (options.show_nonzero and percent == 0 and done > 0) {
+            label = std.fmt.bufPrint(&buffer, "  <1%", .{}) catch unreachable;
+        }
         try canvas.text(label, .{});
     }
 }

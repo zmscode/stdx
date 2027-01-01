@@ -14,6 +14,12 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `Terminal.writeSafe`, `Terminal.Lines` with a hanging indent, `Screen.writeLines`,
   and `wrap` for the rows of a box.
 - `Fill.line` has a half cell, so a thin progress bar moves in smaller steps.
+- Charts: `draw.writeDivergingBar`, `draw.bin`, `draw.writeHistogram`,
+  `draw.writeRange` and `draw.writeAxis`. Sparklines take `min` and `gap`, and
+  progress bars `show_nonzero`.
+- `Binding`, `findAction`, `draw.writeHints`, `draw.writeKeyHelp`, `Choices`,
+  `Filter` and `draw.InlineView`.
+- `stdx.Io.select` and `stdx.Io.selectMany`: questions with the arrow keys.
 
 #### Changed
 

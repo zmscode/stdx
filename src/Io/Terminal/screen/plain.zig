@@ -55,8 +55,11 @@ fn isBlank(
     return cell.isSpace() and cell.background == 0 and !cell.attributes.underline and !cell.attributes.strikethrough;
 }
 
-/// Writes one row, with one style code for each run of cells that look the same.
-fn writeRow(
+/// Writes one row, with one style code for each run of cells that look the same,
+/// and no new line.
+///
+/// Errors: those of `writeStyled`.
+pub fn writeRow(
     /// The screen.
     screen: *const Screen,
     /// Gets the row.

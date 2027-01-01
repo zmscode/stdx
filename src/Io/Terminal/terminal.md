@@ -127,6 +127,28 @@ replaced.
 - [`Screen.writeLines`](screen/Screen.zig): a screen as styled lines, for a
   report that uses `writeTable` or another widget of a region.
 
+### Charts
+
+- [`draw.writeDivergingBar`](widgets/charts/diverging.zig): a change to the left
+  or the right of a centre line.
+- [`draw.bin` and `draw.writeHistogram`](widgets/charts/histogram.zig): counts of
+  samples in equal ranges.
+- [`draw.writeRange` and `draw.writeAxis`](widgets/charts/range.zig): the spread
+  of runs on a shared scale.
+
+### Keys, choices and live output
+
+- [`Binding` and `findAction`](widgets/controls/keys.zig): keys as data.
+- [`draw.writeHints` and `draw.writeKeyHelp`](widgets/controls/keys.zig): the help
+  of those keys.
+- [`Choices`](widgets/controls/Choices.zig): check boxes and radio buttons.
+- [`Filter`](widgets/controls/Filter.zig): a list with a filter line.
+- [`draw.InlineView`](widgets/live/InlineView.zig): a few rows that change in
+  place at the cursor, with finished lines above. It needs no `Session`.
+
+For a question with the arrow keys and no full screen, use
+[`stdx.Io.select` and `stdx.Io.selectMany`](../select.zig).
+
 ### Colour
 
 - [`setColourMode`](terminal.zig): `.auto`, `.always` or `.never`, for the whole program.

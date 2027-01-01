@@ -34,6 +34,10 @@ const fields_module = @import("text/fields.zig");
 const columns_module = @import("layout/columns.zig");
 const tree_module = @import("layout/tree.zig");
 const bars_module = @import("charts/bars.zig");
+const diverging_module = @import("charts/diverging.zig");
+const histogram_module = @import("charts/histogram.zig");
+const range_module = @import("charts/range.zig");
+const keys_module = @import("controls/keys.zig");
 
 pub const writeScrollbar = scrollbar_module.writeScrollbar;
 pub const ScrollbarOptions = scrollbar_module.ScrollbarOptions;
@@ -235,3 +239,37 @@ pub const FieldsOptions = fields_module.FieldsOptions;
 pub const writeFields = fields_module.writeFields;
 /// One line that changes in place, for progress without a full screen.
 pub const LiveLine = @import("live/LiveLine.zig");
+/// The characters of a diverging bar.
+pub const DivergingGlyphs = diverging_module.DivergingGlyphs;
+/// How `writeDivergingBar` draws.
+pub const DivergingOptions = diverging_module.DivergingOptions;
+/// A bar from a centre line to the left or the right.
+pub const writeDivergingBar = diverging_module.writeDivergingBar;
+/// The counts of `bin`.
+pub const Bins = histogram_module.Bins;
+/// The range that `bin` cuts into bins.
+pub const BinOptions = histogram_module.BinOptions;
+/// Counts samples in bins of equal size.
+pub const bin = histogram_module.bin;
+/// How `writeHistogram` draws.
+pub const HistogramOptions = histogram_module.HistogramOptions;
+/// One line for each bin: its label, a bar and its count.
+pub const writeHistogram = histogram_module.writeHistogram;
+/// The five values of one row of a range plot.
+pub const Range = range_module.Range;
+/// The characters of a range plot.
+pub const RangeGlyphs = range_module.RangeGlyphs;
+/// How `writeRange` and `writeAxis` draw.
+pub const RangeOptions = range_module.RangeOptions;
+/// One row of a range plot.
+pub const writeRange = range_module.writeRange;
+/// An axis with labels at round values.
+pub const writeAxis = range_module.writeAxis;
+/// How `writeHints` and `writeKeyHelp` draw.
+pub const HintsOptions = keys_module.HintsOptions;
+/// The keys of a program in one line.
+pub const writeHints = keys_module.writeHints;
+/// Each key on its own line.
+pub const writeKeyHelp = keys_module.writeKeyHelp;
+/// A few rows that change in place at the cursor.
+pub const InlineView = @import("live/InlineView.zig");

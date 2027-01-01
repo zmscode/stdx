@@ -31,5 +31,5 @@ Public names do not change.
 
 - [x] Move the files, with no change of behaviour.
 - [x] Wave 1: parts 1, 2, 3, 4, 5, 17, 18 and 19.
-- [ ] Wave 2: parts 6, 7, 8, 9, 10, 21, 22, 23 and 29.
+- [x] Wave 2: parts 6, 7, 8, 9, 10, 21, 22, 23 and 29.
 - [ ] Review, then delete this plan.

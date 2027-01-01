@@ -51,6 +51,10 @@ pub const Length = @import("../../math/layout.zig").Length;
 pub const writeWithoutEscapes = @import("escape/strip.zig").writeWithoutEscapes;
 pub const writeSafe = @import("widgets/text/safe.zig").writeSafe;
 pub const Lines = @import("screen/wrap.zig").Lines;
+pub const Binding = @import("widgets/controls/keys.zig").Binding;
+pub const findAction = @import("widgets/controls/keys.zig").findAction;
+pub const Choices = @import("widgets/controls/Choices.zig");
+pub const Filter = @import("widgets/controls/Filter.zig");
 
 const input_parser = @import("input/input_parser.zig");
 const colour_module = @import("../../colour/colour.zig");

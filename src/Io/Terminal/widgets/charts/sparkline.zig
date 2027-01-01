@@ -29,6 +29,11 @@ pub const SparklineOptions = struct {
     levels: Levels = .blocks,
     /// The value that fills a cell. `null` takes the largest value.
     max: ?u64 = null,
+    /// The value of the lowest character. Raise it, so that values
+    /// that are close together do not look flat.
+    min: u64 = 0,
+    /// A value that means "no value". It shows as a space.
+    gap: ?u64 = null,
     /// How it looks.
     style: Style = .{},
 };
@@ -60,12 +65,20 @@ pub fn writeSparkline(
     };
     var max: u64 = options.max orelse 0;
     if (options.max == null) {
-        for (values) |value| max = @max(max, value);
+        for (values) |value| {
+            if (value != options.gap) max = @max(max, value);
+        }
     }
+    const span = max -| options.min;
 
     var canvas: Canvas = .of(target);
     for (values) |value| {
-        const level: usize = if (max == 0) 0 else @intCast(@as(u128, @min(value, max)) * 7 / max);
+        if (value == options.gap) {
+            try canvas.text(" ", .{});
+            continue;
+        }
+        const above = @min(value, max) -| options.min;
+        const level: usize = if (span == 0) 0 else @intCast(@as(u128, above) * 7 / span);
         try canvas.text(levels[level], options.style);
     }
 }

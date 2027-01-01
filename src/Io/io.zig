@@ -12,6 +12,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ByteSize = @import("../mem/mem.zig").ByteSize;
 const prompt = @import("prompt.zig");
+const select_module = @import("select.zig");
 const files = @import("files.zig");
 const Io = std.Io;
 
@@ -33,6 +34,11 @@ pub const confirm = prompt.confirm;
 pub const choose = prompt.choose;
 /// Asks for a secret, and does not show it.
 pub const password = prompt.password;
+pub const Picker = select_module.Picker;
+pub const SelectError = select_module.SelectError;
+pub const SelectOptions = select_module.SelectOptions;
+pub const select = select_module.select;
+pub const selectMany = select_module.selectMany;
 
 pub const Path = @import("Path.zig");
 pub const FileType = @import("FileType.zig").FileType;
