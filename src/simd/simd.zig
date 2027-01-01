@@ -24,16 +24,17 @@ const debug = @import("../debug/debug.zig");
 /// It adds in a different order from a simple loop, so the last digits of a float
 /// result can differ, and can differ between targets.
 ///
-/// An integer sum must fit in `T`. With a signed type, the positive values alone
-/// and the negative values alone must fit too, because the order is different.
-/// When they do not, the function can panic, or return a wrong number with no
-/// panic.
+/// An integer result is exact. It panics in every build mode when the sum does
+/// not fit in `T`. Only the final sum counts: a part of the values can have a sum
+/// that does not fit.
 pub fn sum(
     /// The type of one value: an integer or a float type.
     comptime T: type,
     /// The values to add.
     values: []const T,
 ) T {
+    if (@typeInfo(T) == .int) return sumIntegers(T, values);
+
     const lanes = laneCount(T);
     const Block = @Vector(lanes, T);
     // Four totals let the CPU do four additions at the same time.
@@ -50,6 +51,55 @@ pub fn sum(
     for (values[index..]) |value| result += value;
 
     return result;
+}
+
+/// `sum` for an integer type. It adds in wider types, so that no step can
+/// overflow, then checks that the result fits. For `{ 100, 100, -100 }` as
+/// `i8` it returns 100.
+fn sumIntegers(
+    /// An integer type.
+    comptime T: type,
+    /// The values to add.
+    values: []const T,
+) T {
+    const info = @typeInfo(T).int;
+    // One value of the vectors, twice as wide as `T` or more.
+    const Wide = @Int(info.signedness, if (info.bits <= 64) @max(32, 2 * info.bits) else info.bits + 64);
+    // Holds the sum of each slice that fits in memory.
+    const Total = @Int(info.signedness, info.bits + @bitSizeOf(usize));
+    // After this many values, a `Wide` total could overflow.
+    const part_len_max = 1 << @min(@bitSizeOf(Wide) - info.bits, @bitSizeOf(usize) - 1);
+    const lanes = laneCount(T);
+    const Block = @Vector(lanes, Wide);
+
+    var result: Total = 0;
+    var rest = values;
+
+    while (rest.len != 0) {
+        const part = rest[0..@min(rest.len, part_len_max)];
+        rest = rest[part.len..];
+
+        var totals: [4]Block = @splat(@splat(0));
+        var index: usize = 0;
+
+        while (part.len - index >= 4 * lanes) : (index += 4 * lanes) {
+            inline for (&totals, 0..) |*total, at| {
+                const block: @Vector(lanes, T) = part[index + at * lanes ..][0..lanes].*;
+                total.* += @as(Block, block);
+            }
+        }
+
+        for (totals) |total| {
+            const narrow: [lanes]Wide = total;
+            for (narrow) |value| result += value;
+        }
+        for (part[index..]) |value| result += value;
+    }
+
+    const fits = std.math.cast(T, result);
+    debug.assert(fits != null, "the sum {d} does not fit in {s}", .{ result, @typeName(T) });
+
+    return fits.?;
 }
 
 /// The sum of `left[i] * right[i]`. The slices must have the same length.

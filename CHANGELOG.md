@@ -330,8 +330,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - The doc comments and examples of `stdx.sort` follow the style guide, and
   `sort.md` is its overview.
 - The doc comments and examples of `stdx.simd` follow the style guide, and
-  `simd.md` is its overview. They say when an integer `sum` overflows with no
-  panic.
+  `simd.md` is its overview.
 - The doc comments and examples of `stdx.debug` follow the style guide.
   `debug.md` is now its overview, and the ideas that it held are in
   `docs/ideas.md`.
@@ -363,6 +362,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `stdx.simd.sum` of integers returned a wrong number with no panic for some
+  overflows, and panicked for some sums that fit. Now it panics when the sum does
+  not fit, in every build mode, and only then.
 - `stdx.Io.Terminal.TextField.insert` stopped the program on text with a cut off
   UTF-8 character, and kept a lone byte such as `0xff`.
 - `stdx.shell.split` reads the number and control escapes of fish and bash,

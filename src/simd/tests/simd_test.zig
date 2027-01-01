@@ -24,6 +24,40 @@ test "sum and dot agree with a simple loop for each length" {
     }
 }
 
+test "an integer sum that fits is correct, although a part of it does not fit" {
+    var values: [len_max]i8 = undefined;
+    // All the large values come first, so a total of type i8 would overflow.
+    for (&values, 0..) |*value, index| value.* = if (index < len_max / 2) 100 else -100;
+    try testing.expectEqual(0, simd.sum(i8, &values));
+
+    // Each lane gets one sign only.
+    for (&values, 0..) |*value, index| value.* = if (index % 2 == 0) 100 else -100;
+    try testing.expectEqual(0, simd.sum(i8, &values));
+}
+
+test "an integer sum agrees with a wide loop for each length" {
+    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
+    const random = prng.random();
+
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, u128, i7, usize }) |T| {
+        var values: [len_max]T = undefined;
+        // Small enough that the sum of all values fits in T.
+        const limit = std.math.maxInt(T) / (if (std.math.maxInt(T) > len_max) len_max else 1);
+        for (&values) |*value| value.* = random.intRangeAtMost(T, 0, limit);
+
+        var total: T = 0;
+        for (0..len_max) |len| {
+            if (std.math.maxInt(T) <= len_max) break;
+            try testing.expectEqual(total, simd.sum(T, values[0..len]));
+            total += values[len];
+        }
+
+        var one: [len_max]T = @splat(0);
+        one[len_max - 1] = std.math.maxInt(T);
+        try testing.expectEqual(std.math.maxInt(T), simd.sum(T, &one));
+    }
+}
+
 test "findAny agrees with std at each position" {
     var bytes: [len_max]u8 = @splat('a');
 

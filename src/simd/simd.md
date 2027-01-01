@@ -49,10 +49,15 @@ One measurement on an Apple M6 with `-O fast` and 65,536 items, the median of 2,
 runs:
 
 - `f32` sum: about 33 µs for a loop, and 2.5 µs for `sum`.
-- `u32` sum: about 15 µs for a loop, and 2.3 µs for `sum`.
+- `u32` sum: about 15 µs for a loop, and 2 µs for `sum`.
 - `f32` dot product: about 35 µs for a loop, and 4 µs for `dot`.
 - One of 4 bytes, no match: about 29 µs for `std.mem.findAny`, and 2 µs for
   `findAny`.
+
+For integers, `sum` adds in a type that is twice as wide as `T` or more, then
+checks the result. Thus no step can overflow, and a sum that fits never panics.
+A check of each addition in `T` was rejected: in a different order, it can fail
+for a sum that fits.
 
 `std.mem.findScalar` and `std.mem.countScalar` already use SIMD, so the module has
 no copy of them.
@@ -60,9 +65,8 @@ no copy of them.
 ## Limits
 
 - `dot` takes floats only.
-- `sum` does not find each integer overflow: it can return a wrong number with
-  no panic.
-- With signed integers, `sum` can panic although the final sum fits in `T`.
+- An integer `sum` must fit in `T`, or it panics. For a larger total, use a loop
+  with a wider type.
 - The last digits of a float result can differ between targets.
 - `findAny` needs a set that is known at compile time.
 - There is no minimum, maximum, square root or number parsing. Measure such a loop
