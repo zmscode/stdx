@@ -293,6 +293,104 @@ pub const Rgb = struct {
     }
 };
 
+/// A colour with an alpha part, in the sRGB colour space. Alpha tells how much
+/// the colour covers what is behind it. A terminal cell has no transparency, so
+/// use `over` to get the `Rgb` to show.
+pub const Rgba = struct {
+    /// The red part.
+    r: u8,
+    /// The green part.
+    g: u8,
+    /// The blue part.
+    b: u8,
+    /// The alpha part, from 0 (not visible) to 255 (covers all).
+    a: u8 = 255,
+
+    /// What `stdx.flags` shows for a wrong value.
+    pub const value_hint = "use a colour, such as #ff8800 or #ff880080";
+
+    /// Reads `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. A form with no alpha
+    /// digits covers all.
+    ///
+    /// ```zig
+    /// const shadow = try stdx.colour.Rgba.parse("#00000080"); // half of black
+    /// ```
+    ///
+    /// Returns the colour.
+    ///
+    /// Errors:
+    /// - `error.InvalidColour`: the text has a different form.
+    pub fn parse(
+        /// The full text, with no spaces.
+        text: []const u8,
+    ) Rgb.ParseError!Rgba {
+        switch (text.len) {
+            4, 7 => {
+                const rgb = try Rgb.parse(text);
+                return .{ .r = rgb.r, .g = rgb.g, .b = rgb.b };
+            },
+            5 => {
+                const rgb = try Rgb.parse(text[0..4]);
+                const alpha = std.fmt.charToDigit(text[4], 16) catch return error.InvalidColour;
+                return .{ .r = rgb.r, .g = rgb.g, .b = rgb.b, .a = alpha * 17 };
+            },
+            9 => {
+                const rgb = try Rgb.parse(text[0..7]);
+                const high = std.fmt.charToDigit(text[7], 16) catch return error.InvalidColour;
+                const low = std.fmt.charToDigit(text[8], 16) catch return error.InvalidColour;
+                return .{ .r = rgb.r, .g = rgb.g, .b = rgb.b, .a = high * 16 + low };
+            },
+            // lint:allow switch_else: each other length is wrong.
+            else => return error.InvalidColour,
+        }
+    }
+
+    /// Writes the colour as `#rrggbbaa`. Use it with `{f}`.
+    ///
+    /// ```zig
+    /// std.log.info("shadow {f}", .{shadow}); // shadow #00000080
+    /// ```
+    ///
+    /// Errors:
+    /// - `error.WriteFailed`: `writer` refused.
+    pub fn format(
+        /// The colour.
+        colour: Rgba,
+        /// Gets the text.
+        writer: *Io.Writer,
+    ) Io.Writer.Error!void {
+        try writer.print("#{x:0>2}{x:0>2}{x:0>2}{x:0>2}", .{ colour.r, colour.g, colour.b, colour.a });
+    }
+
+    /// Puts the colour on a background. It mixes the sRGB parts, as web
+    /// browsers and design tools do.
+    ///
+    /// ```zig
+    /// const shown = shadow.over(theme_background);
+    /// const style: stdx.Io.Terminal.Style = .{ .background = .{ .rgb = shown } };
+    /// ```
+    ///
+    /// Returns the colour that a person sees.
+    pub fn over(
+        /// The colour in front.
+        colour: Rgba,
+        /// The colour behind.
+        background: Rgb,
+    ) Rgb {
+        return .{
+            .r = blend(colour.r, background.r, colour.a),
+            .g = blend(colour.g, background.g, colour.a),
+            .b = blend(colour.b, background.b, colour.a),
+        };
+    }
+
+    /// Gives the part that shows when `front` with `alpha` covers `back`.
+    fn blend(front: u8, back: u8, alpha: u8) u8 {
+        const sum = @as(u32, front) * alpha + @as(u32, back) * (255 - alpha);
+        return @intCast((sum + 127) / 255);
+    }
+};
+
 /// A colour in the OKLab colour space, in which equal distances look equal. Its
 /// formulas are from https://bottosson.github.io/posts/oklab/.
 pub const Oklab = struct {

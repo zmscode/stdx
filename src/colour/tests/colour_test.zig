@@ -1,6 +1,7 @@
 const std = @import("std");
 const colour = @import("../colour.zig");
 const Rgb = colour.Rgb;
+const Rgba = colour.Rgba;
 const Oklab = colour.Oklab;
 const testing = std.testing;
 
@@ -22,6 +23,32 @@ test "format writes six small digits" {
     var buffer: [16]u8 = undefined;
     try testing.expectEqualStrings("#ff8800", try std.fmt.bufPrint(&buffer, "{f}", .{orange}));
     try testing.expectEqualStrings("#000000", try std.fmt.bufPrint(&buffer, "{f}", .{Rgb.black}));
+}
+
+test "Rgba reads each form and writes eight digits" {
+    try testing.expectEqual(Rgba{ .r = 255, .g = 136, .b = 0 }, try Rgba.parse("#f80"));
+    try testing.expectEqual(Rgba{ .r = 255, .g = 136, .b = 0 }, try Rgba.parse("#ff8800"));
+    try testing.expectEqual(Rgba{ .r = 255, .g = 136, .b = 0, .a = 136 }, try Rgba.parse("#f808"));
+    try testing.expectEqual(Rgba{ .r = 255, .g = 136, .b = 0, .a = 128 }, try Rgba.parse("#ff880080"));
+
+    var buffer: [16]u8 = undefined;
+    const half: Rgba = .{ .r = 0, .g = 0, .b = 0, .a = 128 };
+    try testing.expectEqualStrings("#00000080", try std.fmt.bufPrint(&buffer, "{f}", .{half}));
+}
+
+test "Rgba refuses other forms" {
+    for ([_][]const u8{ "", "#ff", "#ff88g", "#ff88000", "#ff8800g0", "#ff8800000", "ff880080" }) |text| {
+        try testing.expectError(error.InvalidColour, Rgba.parse(text));
+    }
+}
+
+test "over covers the background by the alpha part" {
+    var shade: Rgba = .{ .r = 255, .g = 136, .b = 0, .a = 0 };
+    try testing.expectEqual(Rgb.white, shade.over(.white));
+    shade.a = 255;
+    try testing.expectEqual(orange, shade.over(.white));
+    shade.a = 128;
+    try testing.expectEqual(Rgb{ .r = 255, .g = 195, .b = 127 }, shade.over(.white));
 }
 
 test "OKLab keeps each colour of a sample" {

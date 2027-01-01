@@ -14,6 +14,7 @@ Colours: hex text, mixing, contrast and the nearest terminal colour.
 ### Colours
 
 - `Rgb`: red, green and blue parts, with `parse`, `{f}`, `mix` and `contrast`.
+- `Rgba`: an `Rgb` with an alpha part. `over` puts it on a background.
 - `BasicColour`: the 16 colours of each colour terminal.
 - `Oklab`: a colour space in which equal distances look equal.
 
@@ -39,8 +40,8 @@ fn check(theme: Theme) error{LowContrast}!void {
 `mix` works in OKLab. A mix of the sRGB parts makes some gradients dark or grey
 in the middle. `stdx.Io.Terminal` uses `Rgb` and `BasicColour` from here.
 
-HSV, HSL and alpha are not here, because no program needs them yet. A terminal
-cell has no transparency.
+A terminal cell has no transparency, so `Rgba.over` gives the `Rgb` to show. HSV
+and HSL are not here, because no program needs them yet.
 
 ## Limits
 
