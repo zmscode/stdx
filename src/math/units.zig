@@ -252,6 +252,11 @@ pub const Distance = struct {
     pub const zero: Distance = .{ .metres = 0 };
 
     /// A unit of length. Each name is also the text that `parse` reads.
+    ///
+    /// ```zig
+    /// const unit = std.meta.stringToEnum(stdx.math.Distance.Unit, "km").?;
+    /// const metres = 5 * unit.inMetres(); // 5000
+    /// ```
     pub const Unit = enum {
         /// Nanometre.
         nm,
@@ -431,7 +436,10 @@ pub const Distance = struct {
 };
 
 /// The text before the letters at the end, and those letters.
-fn splitUnit(text: []const u8) struct { number: []const u8, unit: []const u8 } {
+fn splitUnit(
+    /// The full text.
+    text: []const u8,
+) struct { number: []const u8, unit: []const u8 } {
     var start = text.len;
     while (start > 0 and std.ascii.isAlphabetic(text[start - 1])) start -= 1;
 

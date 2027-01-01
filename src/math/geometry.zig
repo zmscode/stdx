@@ -547,8 +547,8 @@ pub fn Geometry(
             /// ```zig
             /// // A side bar of 30 percent, and the rest.
             /// const ui = stdx.math.Geometry(i32, .{});
-            /// const side, const main = ui.rect(0, 0, 200, 100).splitColumns(.{ .{ .percent = 30 }, .fill });
-            /// std.debug.assert(side.size.width == 60 and main.left() == 60);
+            /// const side, const content = ui.rect(0, 0, 200, 100).splitColumns(.{ .{ .percent = 30 }, .fill });
+            /// std.debug.assert(side.size.width == 60 and content.left() == 60);
             /// ```
             pub fn splitColumns(
                 /// The rectangle.

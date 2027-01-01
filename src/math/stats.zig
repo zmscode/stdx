@@ -173,7 +173,7 @@ pub const Summary = struct {
 /// `precision_bits` is not from 1 to 16.
 ///
 /// ```zig
-/// var latency: Histogram(5) = .{};
+/// var latency: stdx.math.Histogram(5) = .{};
 /// for (1..11) |value| latency.add(value);
 /// // latency.percentile(50).? is 5
 /// ```
@@ -394,7 +394,7 @@ pub const MovingAverage = struct {
 /// `perSecond` divide by `slot_ns`, so a `slot_ns` of 0 is not permitted.
 ///
 /// ```zig
-/// var requests: RateCounter(10) = .{ .slot_ns = std.time.ns_per_s };
+/// var requests: stdx.math.RateCounter(10) = .{ .slot_ns = std.time.ns_per_s };
 /// requests.add(0, 50);
 /// // 50 events in a window of 10 seconds.
 /// // requests.perSecond(0) is 5
@@ -532,7 +532,7 @@ pub const Extreme = enum {
 /// Returns the type. The compiler stops if `window` is 0.
 ///
 /// ```zig
-/// var worst: SlidingExtreme(u32, 2, .largest) = .{};
+/// var worst: stdx.math.SlidingExtreme(u32, 2, .largest) = .{};
 /// worst.add(9);
 /// worst.add(3);
 /// // worst.get().? is 9
@@ -653,7 +653,7 @@ pub fn SlidingExtreme(
 ///
 /// ```zig
 /// var prng: std.Random.DefaultPrng = .init(1);
-/// var sample: Reservoir(u32, 3) = .{};
+/// var sample: stdx.math.Reservoir(u32, 3) = .{};
 /// for (0..100) |item| sample.add(prng.random(), @intCast(item));
 /// // sample.items().len is 3
 /// ```
@@ -729,7 +729,7 @@ pub fn Reservoir(
 /// Returns the type. The compiler stops if `capacity` is 0.
 ///
 /// ```zig
-/// var top: TopK(u16, 2) = .{};
+/// var top: stdx.math.TopK(u16, 2) = .{};
 /// for ([_]u16{ 200, 404, 200, 200 }) |status| top.add(status);
 /// // top.sorted()[0].key is 200
 /// ```
@@ -748,7 +748,8 @@ pub fn TopK(
         ///
         /// ```zig
         /// for (top.sorted()) |entry| {
-        ///     // entry.count is never too low, and at most entry.excess too high.
+        ///     // `count` is never too low, and at most `excess` too high.
+        ///     std.log.info("{d}: {d}, {d}", .{ entry.key, entry.count, entry.excess });
         /// }
         /// ```
         pub const Entry = struct {
@@ -846,7 +847,7 @@ pub fn TopK(
 /// Returns the type. The compiler stops if `precision` is not from 7 to 18.
 ///
 /// ```zig
-/// var users: HyperLogLog(12) = .{};
+/// var users: stdx.math.HyperLogLog(12) = .{};
 /// users.add("ana");
 /// users.add("ben");
 /// users.add("ana");
@@ -972,7 +973,7 @@ pub fn HyperLogLog(
 /// Returns the type. The compiler stops if `width` or `depth` is 0.
 ///
 /// ```zig
-/// var hits: CountMin(256, 4) = .{};
+/// var hits: stdx.math.CountMin(256, 4) = .{};
 /// hits.add("/home", 3);
 /// // true: hits.count("/home") >= 3
 /// ```

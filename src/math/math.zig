@@ -253,7 +253,7 @@ pub fn prefixSums(
 ///
 /// ```zig
 /// var buffer: [4]u32 = undefined;
-/// const scores: Fenwick(u32) = .init(&buffer);
+/// const scores: stdx.math.Fenwick(u32) = .init(&buffer);
 /// scores.add(2, 10);
 /// // scores.prefix(4) is 10
 /// ```
@@ -403,7 +403,7 @@ pub fn reduce(
 /// Returns the type.
 ///
 /// ```zig
-/// var sum: CompensatedSum(f64) = .{};
+/// var sum: stdx.math.CompensatedSum(f64) = .{};
 /// for ([_]f64{ 1, 1e100, 1, -1e100 }) |value| sum.add(value);
 /// // sum.total() is 2
 /// ```
@@ -551,7 +551,7 @@ pub fn smoothstep(
 /// signed, or if `fraction_bits` is not less than the bits of `Int` minus 1.
 ///
 /// ```zig
-/// const Money = Fixed(i64, 16);
+/// const Money = stdx.math.Fixed(i64, 16);
 /// const price: Money = try .fromFloat(2.5);
 /// const total = try price.mul(try .fromInt(3));
 /// // total.toFloat() is 7.5

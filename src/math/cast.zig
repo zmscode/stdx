@@ -57,7 +57,12 @@ pub fn exactCast(
 }
 
 /// The integer with the value of the float, or null if there is none in `T`.
-fn intFromExact(comptime T: type, value: anytype) ?T {
+fn intFromExact(
+    /// An integer type.
+    comptime T: type,
+    /// A float.
+    value: anytype,
+) ?T {
     const V = @TypeOf(value);
     const info = @typeInfo(T).int;
     if (!std.math.isFinite(value) or @trunc(value) != value) return null;
@@ -73,7 +78,12 @@ fn intFromExact(comptime T: type, value: anytype) ?T {
 }
 
 /// The float with the value of the integer, or null if `T` must round it.
-fn floatFromExact(comptime T: type, value: anytype) ?T {
+fn floatFromExact(
+    /// A float type.
+    comptime T: type,
+    /// An integer.
+    value: anytype,
+) ?T {
     const result: T = @floatFromInt(value);
     const back = intFromExact(@TypeOf(value), result) orelse return null;
 
@@ -81,7 +91,12 @@ fn floatFromExact(comptime T: type, value: anytype) ?T {
 }
 
 /// The float in `T`, or null if `T` must round it.
-fn narrowExact(comptime T: type, value: anytype) ?T {
+fn narrowExact(
+    /// A float type.
+    comptime T: type,
+    /// A float.
+    value: anytype,
+) ?T {
     const result: T = @floatCast(value);
     if (std.math.isNan(value)) return result;
 

@@ -9,6 +9,13 @@
 const std = @import("std");
 
 /// The size of one part of a split, in the units of the whole.
+///
+/// ```zig
+/// // A screen has a side panel of 30 percent, and the text gets the rest.
+/// const lengths = [_]stdx.math.Length{ .{ .percent = 30 }, .fill };
+/// var widths: [lengths.len]u16 = undefined;
+/// stdx.math.split(u16, 100, &lengths, &widths); // 30 and 70
+/// ```
 pub const Length = union(enum) {
     /// Exactly this size.
     fixed: u32,
@@ -26,7 +33,8 @@ pub const Length = union(enum) {
     /// const length: stdx.math.Length = .from(.{ .percent = 30 });
     /// ```
     ///
-    /// Returns the length. Another value is a compile error.
+    /// Returns the length. A safe build stops the program for another enum
+    /// literal. Other values of a wrong type are compile errors.
     pub fn from(
         /// The value.
         value: anytype,
@@ -57,7 +65,8 @@ pub const Length = union(enum) {
 pub fn split(
     /// A float type, or a whole number type.
     comptime T: type,
-    /// The size to divide. It is not negative.
+    /// The size to divide. It must not be negative. A safe build stops the program
+    /// for a negative size.
     total: T,
     /// One length for each part.
     lengths: []const Length,
@@ -101,7 +110,16 @@ pub fn split(
 }
 
 /// Gives the size that a part has before it gets a share of the rest.
-fn wanted(comptime Wide: type, total: anytype, length: Length) Wide {
+///
+/// Returns the size. It is 0 for `.fill`.
+fn wanted(
+    /// The type for the sums.
+    comptime Wide: type,
+    /// The size to divide.
+    total: anytype,
+    /// The length of the part.
+    length: Length,
+) Wide {
     const percent: u8 = switch (length) {
         .fixed, .min => |units| return if (@typeInfo(Wide) == .float) @floatFromInt(units) else units,
         .percent => |percent| @min(percent, 100),

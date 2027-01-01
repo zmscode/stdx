@@ -42,7 +42,7 @@ Use it when `std.math` is not enough:
 - `Percent` and `Probability`: 25 % and 0.25 cannot be mixed by accident.
 - `Id`: one ID type for each kind of thing.
 - `Angle` and `Distance`: a value that knows its unit.
-- `Limit`: a maximum that can be `.unlimited`.
+- `Limit`: a maximum that can be unlimited.
 - `Bounded`: a whole number or a float that stays in a range.
 
 ### Graphics
@@ -77,13 +77,18 @@ const worst = latency.percentile(99).?; // 250, at most 1 part in 32 too high
 const percent = try stdx.math.mulDiv(u64, 3, 100, 4, .down); // 75
 ```
 
-## Casts between signed and unsigned
+## Defaults
 
-| You want | Use |
-| --- | --- |
-| The same number, or no result | `stdx.math.exactCast(i64, x)` |
-| The nearest number that fits | `std.math.lossyCast(i64, x)` |
-| The same bits: the largest `u64` becomes `-1` | `@bitCast(x)` |
+- `GeometryOptions.y_direction` is `.down`, as on a screen.
+- `GeometryOptions.edges` is `.half_open`.
+- `GeometryOptions.negative_size` is `.assert`.
+- `GeometryOptions.tolerance` is 0, in the unit of the coordinates.
+- `BigInt.text_len_max` is 10,000 bytes. You cannot change it.
+- `bisect` stops after at most 2,100 halvings. You cannot change this limit.
+- `newton` stops after at most 100 steps. You cannot change this limit.
+- `MeanInterval` and `Comparison` use 95 %. You cannot change it.
+
+Set the options of `GeometryOptions` in the call of `Geometry`.
 
 ## Design
 
@@ -106,6 +111,12 @@ prime it took 0.44 µs. Miller-Rabin with 12 fixed bases took 11 µs, and with 7
 bases and Montgomery multiplication it took 1.2 µs. That is one measurement, on
 an Apple computer with `-O fast`.
 
+### Casts between signed and unsigned
+
+- For the same number or no result, use `stdx.math.exactCast(i64, x)`.
+- For the nearest number that fits, use `std.math.lossyCast(i64, x)`.
+- For the same bits, use `@bitCast(x)`. The largest `u64` then becomes -1.
+
 ### Comparisons
 
 `Comparison` uses Welch's t-test. It needs only a `Summary` of each set, so the
@@ -124,7 +135,7 @@ and two runs can give different answers.
   often are not, because the computer changes its speed during a run. Take the two
   sets in turns to reduce this.
 - Times have a long tail. With few values, the true confidence is below 95 %.
-- A `Comparison` does not correct for many comparisons. In 100 comparisons of
+- A `Comparison` does not adjust for many comparisons. In 100 comparisons of
   equal programs, about 5 show a difference.
 - For `clamp`, `lerp`, `sqrt` and sorting, use `std`.
 - `std.zon` and `std.json` do not check the range of a `Percent` or a `Probability`.

@@ -26,7 +26,7 @@ const debug = @import("../debug/debug.zig");
 /// Returns the type. The build fails if `T` is not a float type, or if a size is 0.
 ///
 /// ```zig
-/// const Mat2x3 = Matrix(f32, 2, 3);
+/// const Mat2x3 = stdx.math.Matrix(f32, 2, 3);
 /// const m: Mat2x3 = .fromRows(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } });
 /// // m.apply(.{ 1, 1, 1 }) is .{ 6, 15 }
 /// ```
@@ -504,7 +504,7 @@ pub fn normalise(
 /// Returns the type.
 ///
 /// ```zig
-/// const Q = Quaternion(f64);
+/// const Q = stdx.math.Quaternion(f64);
 /// const turn: Q = .fromAxisAngle(.{ 0, 0, 1 }, std.math.pi);
 /// // turn.rotate(.{ 1, 0, 0 })[0] is about -1
 /// ```

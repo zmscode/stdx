@@ -10,6 +10,7 @@ const Managed = std.math.big.int.Managed;
 const Const = std.math.big.int.Const;
 const Mutable = std.math.big.int.Mutable;
 
+/// The type of this file.
 const BigInt = @This();
 
 /// The number. Give it to a `std.math.big.int` function that `BigInt` lacks.
@@ -188,7 +189,7 @@ pub fn mul(
 ///
 /// Errors:
 /// - `error.DivisionByZero`: the operand is 0. The number does not change.
-/// - `error.OutOfMemory`: the allocator refused. The value can be lost.
+/// - `error.OutOfMemory`: the allocator refused. The number does not change.
 pub fn div(
     /// The number to change.
     big: *BigInt,
@@ -207,7 +208,7 @@ pub fn div(
 ///
 /// Errors:
 /// - `error.DivisionByZero`: the operand is 0. The number does not change.
-/// - `error.OutOfMemory`: the allocator refused. The value can be lost.
+/// - `error.OutOfMemory`: the allocator refused. The number does not change.
 pub fn rem(
     /// The number to change.
     big: *BigInt,
@@ -351,17 +352,36 @@ const Operand = struct {
     /// The number made from a plain integer.
     temporary: ?Managed,
 
-    fn get(operand: *const Operand) *const Managed {
+    /// Returns the number. The pointer is valid while `operand` does not move.
+    fn get(
+        /// The operand.
+        operand: *const Operand,
+    ) *const Managed {
         return operand.borrowed orelse &operand.temporary.?;
     }
 
-    fn deinit(operand: *Operand) void {
+    /// Frees the temporary number, if there is one.
+    fn deinit(
+        /// The operand.
+        operand: *Operand,
+    ) void {
         if (operand.temporary) |*number| number.deinit();
     }
 };
 
 /// Wraps a `BigInt` or a plain integer as an `Operand`.
-fn operandOf(big: *const BigInt, operand: anytype) Allocator.Error!Operand {
+///
+/// Returns the operand. The caller frees it with `deinit`. A pointer to a
+/// `BigInt` is borrowed, and a `BigInt` value is copied.
+///
+/// Errors:
+/// - `error.OutOfMemory`: the allocator of a number refused.
+fn operandOf(
+    /// The number whose allocator holds a plain integer.
+    big: *const BigInt,
+    /// An integer, a `BigInt` or a pointer to a `BigInt`.
+    operand: anytype,
+) Allocator.Error!Operand {
     const Type = @TypeOf(operand);
     if (Type == BigInt) return .{ .borrowed = null, .temporary = try operand.managed.clone() };
     if (comptime isBig(Type)) return .{ .borrowed = &operand.managed, .temporary = null };
@@ -370,7 +390,18 @@ fn operandOf(big: *const BigInt, operand: anytype) Allocator.Error!Operand {
 }
 
 /// The shared work of `div` and `rem`.
-fn divide(big: *BigInt, operand: anytype, part: enum { quotient, remainder }) DivError!void {
+///
+/// Errors:
+/// - `error.DivisionByZero`: the operand is 0. The number does not change.
+/// - `error.OutOfMemory`: an allocator refused. The value does not change.
+fn divide(
+    /// The number to change.
+    big: *BigInt,
+    /// The divisor, as for `div`.
+    operand: anytype,
+    /// The result that `big` receives.
+    part: enum { quotient, remainder },
+) DivError!void {
     var other = try big.operandOf(operand);
     defer other.deinit();
     if (other.get().toConst().eqlZero()) return error.DivisionByZero;
@@ -389,6 +420,9 @@ fn divide(big: *BigInt, operand: anytype, part: enum { quotient, remainder }) Di
 }
 
 /// True for `BigInt` and a pointer to it.
-fn isBig(comptime T: type) bool {
+fn isBig(
+    /// The type of an operand.
+    comptime T: type,
+) bool {
     return T == BigInt or T == *BigInt or T == *const BigInt;
 }
