@@ -18,6 +18,10 @@
 pub const Reader = @import("Reader.zig");
 /// Writes rows to a `std.Io.Writer`.
 pub const Writer = @import("Writer.zig");
+/// The errors of `Reader.columns`.
+pub const ColumnsError = @import("records.zig").ColumnsError;
+/// The options of `Reader.columns`.
+pub const ColumnsOptions = @import("records.zig").ColumnsOptions;
 /// The errors of `Reader.records` and of `next` of its result.
 pub const RecordError = @import("records.zig").RecordError;
 /// The rows of a file, each as a `T`.

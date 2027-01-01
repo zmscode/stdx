@@ -1,6 +1,7 @@
 //! The rows of a file as a struct, with the names of the columns.
 
 const std = @import("std");
+const Allocator = std.mem.Allocator;
 const fmt = @import("../../fmt/fmt.zig");
 const Reader = @import("Reader.zig");
 
@@ -15,6 +16,59 @@ pub const RecordError = Reader.Error || error{
     /// A cell does not hold a value of the type of its field.
     InvalidValue,
 };
+
+/// The errors of `Reader.columns`.
+pub const ColumnsError = RecordError || Allocator.Error || error{
+    /// The file has more rows than `ColumnsOptions.rows_max`.
+    TooManyRows,
+};
+
+/// The options of `Reader.columns`.
+///
+/// ```zig
+/// const options: stdx.grammars.csv.ColumnsOptions = .{ .rows_max = 10_000 };
+/// ```
+pub const ColumnsOptions = struct {
+    /// The largest number of rows after the first one.
+    rows_max: usize = 1 << 20,
+};
+
+/// Reads each row into a list with one array for each field of `T`.
+/// `Reader.columns` calls it.
+///
+/// ```zig
+/// var table = try readColumns(User, &reader, gpa, arena, .{});
+/// ```
+///
+/// Returns the list, in `gpa`.
+///
+/// Errors: those of `Reader.columns`.
+pub fn readColumns(
+    /// A struct. Its field names are the column names.
+    comptime T: type,
+    /// A reader that has not read a row.
+    reader: *Reader,
+    /// Holds the list.
+    gpa: Allocator,
+    /// Holds the text of the fields.
+    arena: Allocator,
+    /// The limit.
+    options: ColumnsOptions,
+) ColumnsError!std.MultiArrayList(T) {
+    var rows: Records(T) = try .init(reader);
+    var table: std.MultiArrayList(T) = .empty;
+    errdefer table.deinit(gpa);
+
+    // Each turn reads a row of the file.
+    while (try rows.read(arena)) |row| {
+        if (table.len == options.rows_max) {
+            report(reader, "fewer rows", "");
+            return error.TooManyRows;
+        }
+        try table.append(gpa, row);
+    }
+    return table;
+}
 
 /// The rows of a file, each as a `T`. Make it with `Reader.records`.
 ///
@@ -96,6 +150,17 @@ pub fn Records(
             /// The rows.
             self: *Self,
         ) RecordError!?T {
+            return self.read(null);
+        }
+
+        /// Reads the next row. With an allocator, it first copies the text of each
+        /// field whose type holds a pointer, so that the row stays valid.
+        fn read(
+            /// The rows.
+            self: *Self,
+            /// An `Allocator`, or `null` for a row that points into the reader.
+            arena: anytype,
+        ) !?T {
             const row = try self.reader.next() orelse return null;
             if (row.len != self.width) {
                 report(self.reader, "the fields of the first row", "");
@@ -104,13 +169,16 @@ pub fn Records(
 
             var result: T = undefined;
             inline for (info.field_names, info.field_types, info.field_attrs, 0..) |name, Field, attributes, field| {
-                const text = if (self.columns[field]) |index| row[index] else "";
+                var text: []const u8 = if (self.columns[field]) |index| row[index] else "";
                 const default: ?Field = attributes.defaultValue(Field);
                 // An empty cell is a value of a text field and of an optional.
                 const empty_is_value = Field == []const u8 or @typeInfo(Field) == .optional;
                 const absent = self.columns[field] == null or (text.len == 0 and !empty_is_value);
                 // A file of one column writes `null` as `""`.
                 const is_text = self.width > 1 and Reader.isEmptyInQuotes(text);
+                if (@TypeOf(arena) != @TypeOf(null) and comptime holdsPointer(Field)) {
+                    text = try arena.dupe(u8, text);
+                }
 
                 @field(result, name) = if (absent and default != null)
                     default.?
@@ -123,6 +191,23 @@ pub fn Records(
             }
             return result;
         }
+    };
+}
+
+/// Tells if a value of `T` can point to the text that it came from.
+fn holdsPointer(
+    /// The type.
+    comptime T: type,
+) bool {
+    return switch (@typeInfo(T)) {
+        .pointer => true,
+        .optional => |optional| holdsPointer(optional.child),
+        .array => |array| holdsPointer(array.child),
+        inline .@"struct", .@"union" => |info| for (info.field_types) |Field| {
+            if (holdsPointer(Field)) break true;
+        } else false,
+        // lint:allow switch_else: each other type is only its own bytes.
+        else => false,
     };
 }
 

@@ -38,6 +38,7 @@ test {
     _ = @import("flags/tests/flags_test.zig");
     _ = @import("flags/tests/flags_large_test.zig");
     _ = @import("fmt/tests/fmt_test.zig");
+    _ = @import("grammars/csv/tests/columns_test.zig");
     _ = @import("grammars/csv/tests/csv_test.zig");
     _ = @import("grammars/env/tests/env_test.zig");
     _ = @import("grammars/ini/tests/ini_test.zig");

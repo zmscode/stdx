@@ -232,6 +232,37 @@ pub fn records(
     return .init(reader);
 }
 
+/// Reads the whole file into a list with one array for each field of `T`, so that
+/// you can sum or search one column. It reads the file as `records` does, and
+/// copies each text.
+///
+/// ```zig
+/// var table = try reader.columns(Sale, gpa, arena, .{ .rows_max = 10_000 });
+/// defer table.deinit(gpa);
+/// for (table.items(.price)) |price| total += price;
+/// ```
+///
+/// Returns the list. Free it with `deinit(gpa)`. Its text is in `arena`.
+///
+/// Errors:
+/// - `error.TooManyRows`: the file has more rows than `options.rows_max`.
+/// - `error.OutOfMemory`.
+/// - Each error of `records` and of `Records.next`.
+pub fn columns(
+    /// The reader. It must not have read a row.
+    reader: *Reader,
+    /// A struct. Its field names are the column names.
+    comptime T: type,
+    /// Holds the list.
+    gpa: std.mem.Allocator,
+    /// Holds the text. Use an arena: the fields are not freed one at a time.
+    arena: std.mem.Allocator,
+    /// The limit.
+    options: records_module.ColumnsOptions,
+) records_module.ColumnsError!std.MultiArrayList(T) {
+    return records_module.readColumns(T, reader, gpa, arena, options);
+}
+
 /// Reads one field, and what ends it.
 fn readField(
     /// The reader.

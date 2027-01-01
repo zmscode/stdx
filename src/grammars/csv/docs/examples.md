@@ -123,3 +123,34 @@ pub fn main(init: std.process.Init) !void {
     try out.flush();
 }
 ```
+
+## Sum one column
+
+`columns` keeps one array for each field, so a sum reads only the numbers.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+const Sale = struct { item: []const u8, price: u32 };
+
+pub fn main(init: std.process.Init) !void {
+    var input: std.Io.Reader = .fixed("item,price\napple,3\npear,4\n");
+    var record: [1024]u8 = undefined;
+    var fields: [16][]const u8 = undefined;
+    var reader: stdx.grammars.csv.Reader = .init(&input, .{ .record = &record, .fields = &fields }, .{});
+
+    var table = try reader.columns(Sale, init.gpa, init.arena.allocator(), .{});
+    defer table.deinit(init.gpa);
+
+    var total: u64 = 0;
+    for (table.items(.price)) |price| total += price;
+
+    var buffer: [1024]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    const writer: stdx.grammars.csv.Writer = .{ .out = &stdout.interface };
+    try writer.writeColumns(Sale, table);
+    try stdout.interface.print("total {d}\n", .{total}); // total 7
+    try stdout.interface.flush();
+}
+```

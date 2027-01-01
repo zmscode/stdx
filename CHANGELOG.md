@@ -37,6 +37,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `Points` and `Style`.
 - `stdx.grammars.svg.Document`: the elements, properties and shapes of a file.
 - `stdx.grammars.svg.Writer`: writes a drawing, and checks each value first.
+- `stdx.grammars.csv`: `Reader.columns` reads a file into a
+  `std.MultiArrayList`, and `Writer.writeColumns` writes one.
 
 #### Fixed
 

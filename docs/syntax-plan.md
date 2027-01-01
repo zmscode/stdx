@@ -529,7 +529,7 @@ A move and a change are in different commits, so that the review is easy.
 
 ### Phase 6
 
-- [ ] 21. Add `csv.Reader.columns` and `csv.Writer.writeColumns`.
+- [x] 21. Add `csv.Reader.columns` and `csv.Writer.writeColumns`.
 
 The API of `stdx.syntax` is not stable until step 17 is complete. CSV, INI and XML
 are very different, so the three of them test it.

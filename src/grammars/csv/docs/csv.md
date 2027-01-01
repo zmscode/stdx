@@ -1,6 +1,7 @@
 # stdx.grammars.csv
 
-CSV and other delimited text: read and write rows, or a struct for each row.
+CSV and other delimited text: read and write rows, a struct for each row, or a
+column for each field.
 
 ## When to use it
 
@@ -17,6 +18,8 @@ CSV and other delimited text: read and write rows, or a struct for each row.
 - `Reader.isEmptyInQuotes`: tells `""` from an empty field.
 - `Reader.Options.diagnostic`: the line, the column and the name of an error.
 - `Records`: the type that `Reader.records` returns.
+- `Reader.columns`: a whole file as a `std.MultiArrayList`, one array for each
+  field. `ColumnsOptions` and `ColumnsError` go with it.
 - `Reader.Buffers` and `Reader.Options`: your memory and the delimiter.
 - `Reader.Error` and `RecordError`: why a row or a record was refused.
 
@@ -25,6 +28,7 @@ CSV and other delimited text: read and write rows, or a struct for each row.
 - `Writer.writeRow`: one row from a slice of fields.
 - `Writer.writeHeader`: the names of the fields of a struct as the first row.
 - `Writer.writeRecord`: one row from a struct.
+- `Writer.writeColumns`: a header and all the rows of a `std.MultiArrayList`.
 - `Writer.LineEnd`: `\n` or `\r\n` after each row.
 - `Writer.RecordError`: the errors of `writeRecord`, such as a float that is not
   finite.
@@ -34,6 +38,7 @@ CSV and other delimited text: read and write rows, or a struct for each row.
 - `Reader.Options.delimiter`: `,`. Set it in `Reader.init`.
 - `Writer.delimiter`: `,`. Set the field.
 - `Writer.line_end`: `.lf`, which is `\n`. Set `.crlf` for `\r\n`.
+- `ColumnsOptions.rows_max`: 1,048,576 rows.
 - `Writer.value_len_max`: 512 bytes for the text of one value that `writeRecord`
   formats, such as a number. Text fields have no limit. You cannot change it.
 
@@ -44,8 +49,11 @@ each setting in the code.
 
 ## Behaviour
 
-- Memory: the module does not allocate. The two buffers of the reader set the
+- Memory: only `Reader.columns` allocates. The two buffers of the reader set the
   size of a row and the number of its fields.
+- `Reader.columns` puts the list in `gpa`. It copies into `arena` the text of
+  each field whose type holds a pointer. Use an arena, because nothing frees the
+  texts one at a time.
 - Lifetime: a row, and the text in a record, are valid until the next call of
   `next`. Copy what you keep.
 - Errors: `Reader.line` is the line of the row. For `error.InvalidValue`,
@@ -64,6 +72,7 @@ each setting in the code.
   ignores columns that the struct does not have.
 - Output: the writer does not flush. Flush your `std.Io.Writer`. `writeRecord`
   checks each value before it writes, so a row that it refuses writes nothing.
+  `writeColumns` writes the rows before the one that it refuses.
 - Preconditions: `Reader.init` asserts that the delimiter is not `"`, `\r` or
   `\n`. `writeRow` asserts that it has at least one field. The writer does not
   check its delimiter.
@@ -85,6 +94,8 @@ works in both.
 
 ## Limits
 
+- `Reader.columns` holds the whole table. For a file that does not fit in memory,
+  use `Reader.records`.
 - A `"` in a field with no quotes is an error. Some programs write such files.
 - In a file of one column, `null` and the empty text of a `?[]const u8` read back
   the same, as `null`.

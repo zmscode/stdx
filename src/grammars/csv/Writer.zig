@@ -133,6 +133,26 @@ pub fn writeRecord(
     try writer.endRow();
 }
 
+/// Writes the names of the fields of `T`, then one row for each item of a list.
+/// `Reader.columns` can read the rows.
+///
+/// ```zig
+/// try csv.writeColumns(Sale, table);
+/// ```
+///
+/// Errors: those of `writeRecord`. The rows before the wrong one are written.
+pub fn writeColumns(
+    /// The writer.
+    writer: Writer,
+    /// A struct with one field or more.
+    comptime T: type,
+    /// The list. The function does not change it.
+    table: std.MultiArrayList(T),
+) RecordError!void {
+    try writer.writeHeader(T);
+    for (0..table.len) |index| try writer.writeRecord(table.get(index));
+}
+
 /// Writes one field, with quotes when it needs them or `quote` is true.
 fn writeField(
     /// The writer.

@@ -15,7 +15,7 @@ API can change.
 | `stdx.debug`   | Assertions with a message, checked in every build mode                                                   | [debug.md](src/debug/docs/debug.md)         |
 | `stdx.flags`   | Flags and commands from a type, with `--help` and fish completions                                       | [flags.md](src/flags/docs/flags.md)         |
 | `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.md](src/fmt/docs/fmt.md)               |
-| `stdx.grammars` | Readers and writers of text formats: CSV and delimited text, `.env`, INI, XML and SVG                   | [grammars.md](src/grammars/docs/grammars.md) |
+| `stdx.grammars` | Readers and writers of text formats: CSV and delimited text, `.env`, INI, XML and SVG                  | [grammars.md](src/grammars/docs/grammars.md) |
 | `stdx.heap`    | Arenas, a size class pool, allocators that count, record or lock, and a dictionary of strings            | [heap.md](src/heap/docs/heap.md)            |
 | `stdx.Io`      | Files, paths, project search, file watching, prompts, a bounded writer, file types, terminal UIs                    | [io.md](src/Io/docs/io.md)                  |
 | `stdx.json`    | JSON, JSONC and JSON5 into your own type                                                                 | [json.md](src/json/docs/json.md)            |
