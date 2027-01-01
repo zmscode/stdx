@@ -1,0 +1,131 @@
+//! Replaces the comments and trailing commas of JSONC text with spaces.
+
+const std = @import("std");
+
+const byte_order_mark = "\xEF\xBB\xBF";
+
+/// Why a text cannot be made into JSON.
+pub const SyntaxError = error{
+    /// A `/*` has no `*/` after it.
+    UnterminatedComment,
+};
+
+/// A place in a text.
+pub const Diagnostic = struct {
+    /// The line, from 1. It is 0 before an error.
+    line: u64 = 0,
+    /// The column in bytes, from 1. It is 0 before an error.
+    column: u64 = 0,
+};
+
+/// Makes JSON from JSONC, in place. Each comment, each trailing comma and a byte
+/// order mark at the start become spaces. Line breaks stay. Thus each other byte
+/// keeps its place, and an error position in the result is correct for the
+/// original text.
+///
+/// A trailing comma is a comma after a value and before `]` or `}`. The function
+/// does not check the JSON. A wrong text such as `[,]` stays wrong, and a JSON
+/// parser then refuses it.
+///
+/// ```zig
+/// var text = "[1, 2,] // two".*;
+/// try stdx.json.blankComments(&text, null); // "[1, 2 ]       "
+/// ```
+///
+/// Errors:
+/// - `error.UnterminatedComment`: a block comment has no end. A part of the text
+///   can already be changed.
+pub fn blankComments(
+    /// The JSONC text. The function changes it.
+    text: []u8,
+    /// Gets the place of the `/*` that has no end, or `null`.
+    diagnostic: ?*Diagnostic,
+) SyntaxError!void {
+    if (std.mem.startsWith(u8, text, byte_order_mark)) @memset(text[0..byte_order_mark.len], ' ');
+
+    // A comma that is trailing, if the next byte of JSON closes a list.
+    var comma: ?usize = null;
+    // The last byte of JSON before this one.
+    var previous: u8 = 0;
+    var index: usize = 0;
+    // Each step moves `index` forward.
+    while (index < text.len) {
+        const byte = text[index];
+        if (std.ascii.isWhitespace(byte)) {
+            index += 1;
+            continue;
+        }
+        if (commentEnd(text, index)) |end| {
+            const stop = end catch |err| {
+                if (diagnostic) |place| place.* = placeOf(text, index);
+                return err;
+            };
+            blank(text[index..stop]);
+            index = stop;
+            continue;
+        }
+
+        if (byte == ']' or byte == '}') {
+            if (comma) |at| text[at] = ' ';
+        }
+        comma = if (byte == ',' and endsValue(previous)) index else null;
+        previous = byte;
+        index = if (byte == '"') stringEnd(text, index) else index + 1;
+    }
+}
+
+/// Returns the index after the comment that starts at `start`, or `null` when no
+/// comment starts there. A line comment stops before its line break.
+fn commentEnd(text: []const u8, start: usize) ?SyntaxError!usize {
+    const rest = text[start..];
+    if (std.mem.startsWith(u8, rest, "//")) {
+        return std.mem.findAnyPos(u8, text, start, "\r\n") orelse text.len;
+    }
+    if (!std.mem.startsWith(u8, rest, "/*")) return null;
+
+    const close = std.mem.findPos(u8, text, start + 2, "*/") orelse return error.UnterminatedComment;
+    return close + 2;
+}
+
+/// Returns the index after the string that starts at `start`, or the length of
+/// the text when the string has no end. The JSON parser reports that error.
+fn stringEnd(text: []const u8, start: usize) usize {
+    var index = start + 1;
+    while (index < text.len) : (index += 1) {
+        switch (text[index]) {
+            // The next byte is a part of the string, also when it is a quote.
+            '\\' => index += 1,
+            '"' => return index + 1,
+            // lint:allow switch_else: each other byte is a part of the string.
+            else => {},
+        }
+    }
+
+    return text.len;
+}
+
+/// Tells if a value can stop with `byte`, so that a comma can follow it.
+fn endsValue(byte: u8) bool {
+    return switch (byte) {
+        0, '[', '{', ',', ':' => false,
+        // lint:allow switch_else: a string, a number, a word or a closed list.
+        else => true,
+    };
+}
+
+/// Writes spaces over a comment, and keeps its line breaks.
+fn blank(comment: []u8) void {
+    for (comment) |*byte| {
+        if (byte.* != '\n' and byte.* != '\r') byte.* = ' ';
+    }
+}
+
+fn placeOf(text: []const u8, index: usize) Diagnostic {
+    const before = text[0..index];
+    const line_start = if (std.mem.findScalarLast(u8, before, '\n')) |at| at + 1 else 0;
+
+    return .{
+        .line = std.mem.countScalar(u8, before, '\n') + 1,
+        .column = index - line_start + 1,
+    };
+}

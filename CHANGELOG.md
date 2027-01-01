@@ -43,6 +43,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.json.parse`, which reads JSON and JSONC into a type, and
+  `stdx.json.blankComments`.
 - `stdx.Io.Terminal.ColourDepth`. A `Session` with `.environ` writes the nearest
   of the 256 or 16 colours on a terminal with no 24-bit colour.
 - `stdx.Io.Terminal.Theme.fromPalette` and `Theme.Palette.parse`, which make a

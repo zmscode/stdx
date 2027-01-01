@@ -13,6 +13,7 @@ pub const flags = @import("flags/flags.zig");
 pub const fmt = @import("fmt/fmt.zig");
 pub const heap = @import("heap/heap.zig");
 pub const Io = @import("Io/io.zig");
+pub const json = @import("json/json.zig");
 pub const log = @import("log/log.zig");
 pub const math = @import("math/math.zig");
 pub const shell = @import("shell/shell.zig");
@@ -53,6 +54,7 @@ test {
     _ = @import("Io/tests/terminal_test.zig");
     _ = @import("Io/tests/input_test.zig");
     _ = @import("Io/tests/path_test.zig");
+    _ = @import("json/tests/json_test.zig");
     _ = @import("log/tests/log_test.zig");
     _ = @import("log/tests/throttle_test.zig");
     _ = @import("math/tests/big_int_test.zig");

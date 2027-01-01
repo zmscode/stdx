@@ -19,6 +19,9 @@ projects.
 | `src/heap/SizeClassPool.zig`          | `src/heap/size_class_pool.zig`           | Own free lists, aligned blocks, `reset`                      |
 | `src/shell/shell.zig`                 | `src/shell.zig` (`quote`, `word`)        | No SIMD, and `.posix` quotes a leading `=`                   |
 
+`src/json/jsonc.zig` is new code that follows `src/jsonc.zig` at commit `e35cecd`.
+It also blanks comments and trailing commas for `std.json`. The API is different.
+
 The date algorithms are `civil_from_days` and `days_from_civil` by Howard Hinnant.
 
 ```text
