@@ -497,3 +497,24 @@ test "confirm on a flag asks before a guess of it" {
     const args = try parseWith(Wipe, a, &.{"--forse"}, run, "y\n", &prompt);
     try testing.expect(args.force);
 }
+
+const Listen = struct {
+    bind: std.Io.net.IpAddress,
+};
+
+test "parse reads an IP address and names it in the help text" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var output: std.Io.Writer.Allocating = .init(arena.allocator());
+
+    const args = try parse(Listen, arena.allocator(), &.{"--bind=[::1]:80"});
+    try testing.expectEqual(80, args.bind.getPort());
+
+    const options: flags.Options = .{ .program = "listen", .output = &output.writer };
+    const bad = flags.parseSlice(Listen, arena.allocator(), &.{"--bind=localhost"}, options);
+    try testing.expectError(error.InvalidArguments, bad);
+    try testing.expect(std.mem.indexOf(u8, output.written(), "127.0.0.1:8080") != null);
+
+    try flags.writeHelp(Listen, &output.writer, options);
+    try testing.expect(std.mem.indexOf(u8, output.written(), "--bind=<address>") != null);
+}

@@ -186,3 +186,11 @@ fn fuzzRoundTrip(_: void, smith: *testing.Smith) !void {
         try testing.expectEqual(null, try reader.next());
     }
 }
+
+test "records reads an IP address" {
+    var fixed: Fixed = .{};
+    var reader = fixed.start("bind\n[::1]:80\n", .{});
+    var items = try reader.records(struct { bind: std.Io.net.IpAddress });
+
+    try testing.expectEqual(80, (try items.next()).?.bind.getPort());
+}

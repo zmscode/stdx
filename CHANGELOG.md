@@ -7,6 +7,12 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 ### 2027-01-01
 
+#### Added
+
+- `stdx.fmt.parseIpAddress` reads an IPv4 or IPv6 address, with or without a
+  port. `parseValue` uses it, so `stdx.flags`, `stdx.env` and `stdx.csv` read a
+  `std.Io.net.IpAddress` field.
+
 #### Changed
 
 - `docs/ideas.md` has an idea for a faster `stdx.zon` parser.

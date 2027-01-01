@@ -9,6 +9,32 @@ const parseDecimal = fmt.parseDecimal;
 const parseDuration = fmt.parseDuration;
 const parseFloat = fmt.parseFloat;
 const Duration = std.Io.Duration;
+const parseIpAddress = fmt.parseIpAddress;
+const IpAddress = std.Io.net.IpAddress;
+
+test parseIpAddress {
+    const ip4 = try parseIpAddress("127.0.0.1:8080");
+    try testing.expect(ip4.eql(&try IpAddress.parseIp4("127.0.0.1", 8080)));
+
+    const loopback = try IpAddress.parseIp6("::1", 0);
+    try testing.expect((try parseIpAddress("::1")).eql(&loopback));
+    try testing.expect((try parseIpAddress("[::1]")).eql(&loopback));
+    try testing.expectEqual(443, (try parseIpAddress("[::1]:443")).getPort());
+    try testing.expectEqual(0, (try parseIpAddress("10.0.0.1")).getPort());
+}
+
+test "parseIpAddress refuses other text" {
+    for ([_][]const u8{ "", "localhost", "256.0.0.1", "::g", "[::1", "fe80::1%en0" }) |text| {
+        try testing.expectError(error.InvalidAddress, parseIpAddress(text));
+    }
+    try testing.expectError(error.InvalidPort, parseIpAddress("127.0.0.1:65536"));
+    try testing.expectError(error.InvalidPort, parseIpAddress("[::1]:http"));
+}
+
+test "parseValue reads an IP address" {
+    const address = try fmt.parseValue(IpAddress, "127.0.0.1:80");
+    try testing.expectEqual(80, address.getPort());
+}
 
 test "parseValue selects the parser of the type" {
     const parseValue = fmt.parseValue;

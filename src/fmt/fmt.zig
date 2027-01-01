@@ -28,7 +28,7 @@
 //! `parseValue` selects the parser from a type. `stdx.flags`, `stdx.csv` and
 //! `stdx.env` use it, so a field reads the same text in each.
 //!
-//! `stdx.flags` uses all five parsers. The list indexes of `stdx.zon.Document`
+//! `stdx.flags` uses these parsers. The list indexes of `stdx.zon.Document`
 //! use `parseDecimal`.
 //!
 //! Options for leading zeros, `+` and `-0` can come from
@@ -56,6 +56,8 @@ pub const ParseColourError = error{
 };
 
 pub const ParseDecimalError = std.fmt.ParseIntError;
+
+pub const ParseIpAddressError = std.Io.net.IpAddress.ParseLiteralError;
 
 pub const ParseByteSizeError = error{
     /// The text is not a byte size. A number with no unit is also this error.
@@ -164,6 +166,35 @@ pub fn parseColour(
     };
 }
 
+/// Reads an IPv4 or IPv6 address, with or without a port. It reads text only, and
+/// does not look up a host name.
+///
+/// ```zig
+/// const local = try stdx.fmt.parseIpAddress("127.0.0.1:8080");
+/// const loopback = try stdx.fmt.parseIpAddress("::1"); // The port is 0.
+/// const server = try stdx.fmt.parseIpAddress("[::1]:443");
+/// ```
+///
+/// An IPv6 address with a port needs the brackets. `std.Io.net.IpAddress.parseLiteral`
+/// does not accept an IPv6 address without brackets, and this function does.
+///
+/// Returns the address. The port is 0 when the text has none.
+///
+/// Errors:
+/// - `error.InvalidAddress`: the text is not an address. A host name and an IPv6
+///   zone, such as `%en0`, are also this error.
+/// - `error.InvalidPort`: the port is not a number from 0 to 65535.
+pub fn parseIpAddress(
+    /// The full text, with no spaces around it.
+    text: []const u8,
+) ParseIpAddressError!std.Io.net.IpAddress {
+    // Two colons show a bare IPv6 address. IPv4 with a port has only one.
+    const is_bare_ip6 = !std.mem.startsWith(u8, text, "[") and std.mem.count(u8, text, ":") > 1;
+    if (is_bare_ip6) return std.Io.net.IpAddress.parseIp6(text, 0) catch error.InvalidAddress;
+
+    return std.Io.net.IpAddress.parseLiteral(text);
+}
+
 /// Reads text into a value of `T`. `stdx.flags`, `stdx.csv` and `stdx.env` read
 /// their fields with it.
 ///
@@ -173,8 +204,8 @@ pub fn parseColour(
 /// ```
 ///
 /// `T` can be `[]const u8`, which gives `text` itself, a `bool`, a whole number,
-/// a float, an enum, `std.Io.Duration`, `stdx.mem.ByteSize`, or a type with
-/// `pub fn parse([]const u8)`. An optional is not permitted: the caller decides
+/// a float, an enum, `std.Io.Duration`, `std.Io.net.IpAddress`,
+/// `stdx.mem.ByteSize`, or a type with `pub fn parse([]const u8)`. An optional is not permitted: the caller decides
 /// what an absent value is.
 ///
 /// Returns the value. Text in the result points into `text`.
@@ -193,6 +224,8 @@ pub fn parseValue(
     if (T == bool) return parseBool(text, .{});
     if (T == std.Io.Duration) return parseDuration(text);
     if (T == mem.ByteSize) return parseByteSize(text);
+    // Before the switch: the `parse` of this type also needs a port.
+    if (T == std.Io.net.IpAddress) return parseIpAddress(text);
 
     switch (@typeInfo(T)) {
         .int => return parseDecimal(T, text),

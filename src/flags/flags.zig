@@ -541,6 +541,7 @@ const Parser = struct {
     fn valueHint(parser: *Parser, comptime T: type, text: []const u8, err: anyerror) Io.Writer.Error!void {
         if (T == Io.Duration) return parser.hint("use a duration, such as 30s or 1h30m", .{});
         if (T == ByteSize) return parser.hint("use a size, such as 512B or 64KiB", .{});
+        if (T == Io.net.IpAddress) return parser.hint("use an address, such as 127.0.0.1:8080 or [::1]:8080", .{});
         if (comptime hasParse(T)) {
             // A type can say which values are correct.
             if (@hasDecl(T, "value_hint")) return parser.hint("{s}", .{@as([]const u8, T.value_hint)});
@@ -894,6 +895,7 @@ fn placeholder(comptime T: type) []const u8 {
         if (T == []const u8 or T == [:0]const u8) return "<text>";
         if (T == Io.Duration) return "<duration>";
         if (T == ByteSize) return "<size>";
+        if (T == Io.net.IpAddress) return "<address>";
         if (hasParse(T)) return "<value>";
 
         return switch (@typeInfo(T)) {

@@ -52,6 +52,7 @@ Use 'greet --help' for more.
 | `dry_run: bool = false`                   | `--dry-run`                                     |
 | `timeout: std.Io.Duration`                | `--timeout=1m30s`                               |
 | `memory: stdx.mem.ByteSize`               | `--memory=64MiB`                                |
+| `bind: std.Io.net.IpAddress`              | `--bind=127.0.0.1:8080`, `--bind=[::1]:80`      |
 | `positional: struct { path: []const u8 }` | arguments without a name, in field order        |
 
 A `bool` value is one that [`stdx.fmt.parseBool`](../fmt/fmt.zig) accepts, such
@@ -63,6 +64,9 @@ A `stdx.mem.ByteSize` value is one that `stdx.fmt.parseByteSize` accepts.
 
 A list in `positional` must be last, and it takes all the arguments that remain.
 After `--`, each argument is positional.
+
+A `std.Io.net.IpAddress` value is one that `stdx.fmt.parseIpAddress` accepts.
+The port is 0 when the value has none.
 
 A type with `parse` can also give two optional declarations. `value_hint` is the
 text for a wrong value. `format` gives the default in `--help`.

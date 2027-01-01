@@ -126,3 +126,12 @@ fn fuzzParse(_: void, smith: *testing.Smith) !void {
     defer map.deinit();
     env.parse(testing.allocator, buffer[0..smith.slice(&buffer)], &map, null) catch return;
 }
+
+test "read takes an IP address" {
+    var map: Map = .init(testing.allocator);
+    defer map.deinit();
+    try map.put("BIND", "127.0.0.1:80");
+
+    const settings = try env.read(struct { bind: std.Io.net.IpAddress }, &map, null);
+    try testing.expectEqual(80, settings.bind.getPort());
+}
