@@ -14,6 +14,23 @@
     - [ ] ease of use mainly
     - [ ] potentially for help and errors, input and output, tests and patterns
 - [ ] (?)(*) add functionality for generating `man` pages for certain cli commands
+- [ ] (?) accept a flag of the parent after the command
+    - now: `tool serve --verbose` is an error, with a hint to write `--verbose` before `serve`
+    - [ ] a: keep it. Each flag has one place, and the hint shows it
+    - [ ] b: add `Flag{ .global = true }`, so that such a flag can be in each place. A command with a flag of the same name stops the build
+    - [ ] c: accept each parent flag after the command. A new flag of a command can then hide a flag of the parent, with no warning
+    - suggestion: b, when a program needs it
+- [ ] (?) permit `positional` with a `command` field
+    - now: the build stops, because a word can be an argument or the name of a command
+    - [ ] a: keep it. Each command can declare its own `positional`
+    - [ ] b: read necessary arguments before the command, as in `tool <project> deploy`. No lists and no optional arguments
+    - [ ] c: read a word that names no command as an argument of the default command. A wrong command name then becomes an argument
+    - suggestion: a. Do b only for a real use
+- [ ] (?)(*) let a counted flag take a number
+    - now: `--verbose=2` is an error. Write `-vv`
+    - [ ] a: keep it
+    - [ ] b: `--verbose=2` sets the count, and each later `-v` adds to it. This helps a script that has the level as a number
+    - suggestion: b. It is small, and no command line that works now changes
 
 ### `stdx.config`
 
@@ -272,7 +289,6 @@
     - from: `stdx.fmt`
     - `stdx.fmt.parseIpAddress`, and `parseValue` reads a `std.Io.net.IpAddress`. Ports use `stdx.math.Bounded`, and `parseValue` already read `std.http.Method`
     - done: 2027-01-01 18:12 +1100, commit `239f21b6`
-
 
 ---
 

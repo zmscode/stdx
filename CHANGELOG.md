@@ -22,6 +22,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `docs/ideas.md` has three ideas for the limits of commands and counted flags
+  in `stdx.flags`, each with possible solutions.
 - `docs/ideas.md` records the completed ideas for the guides, the usage text of
   `stdx.flags` and network inputs. It rejects the ideas for number bases and
   network comparisons.
