@@ -73,6 +73,11 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Focus`](widgets/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
 - [`Tabs`](widgets/Tabs.zig): a row of titles, and [`Dialog`](widgets/Dialog.zig): a question
   with buttons over the screen.
+- [`Menu`](widgets/Menu.zig): a list of actions at the pointer, such as for a right
+  click. A terminal gives the right click to the program only with the mouse on.
+  Many terminals then show their own menu with Shift and a right click.
+- `Session.pause`, `unpause` and `runProgram`: give the terminal to an editor or
+  a pager, and come back.
 - [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of
   each part. `fromPalette` makes one from your colours, which `Theme.Palette.parse`
   reads from hex text. `check` finds a part that is hard to read.

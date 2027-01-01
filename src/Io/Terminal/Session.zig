@@ -15,6 +15,7 @@
 //! }
 //! ```
 
+const builtin = @import("builtin");
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -72,6 +73,12 @@ pub const StartError = Allocator.Error || RawMode.EnableError || ResizeWatcher.I
     NotSupported,
 };
 
+/// The errors of `unpause`.
+pub const UnpauseError = RawMode.EnableError || TerminalGuard.InstallError || Io.Writer.Error;
+
+/// The errors of `runProgram`.
+pub const RunProgramError = UnpauseError || std.process.SpawnError || std.process.Child.WaitError;
+
 /// The errors of `frame`.
 pub const FrameError = Screen.ResizeError || Io.Cancelable;
 
@@ -105,6 +112,8 @@ guard: TerminalGuard,
 output_buffer: [1 << 16]u8,
 /// Holds input.
 input_buffer: [1024]u8,
+/// `true` between `pause` and `unpause`.
+is_paused: bool,
 /// `wake` sets it.
 wake_flag: std.atomic.Value(bool),
 
@@ -175,6 +184,7 @@ fn setUp(session: *Session) StartError!void {
     session.input = .init(options.input, &session.input_buffer);
     session.input.resize = &session.watcher;
     session.wake_flag = .init(false);
+    session.is_paused = false;
     if (options.wake) session.input.wake_flag = &session.wake_flag;
     session.writer = options.output.writerStreaming(io, &session.output_buffer);
     errdefer session.leaveScreen();
@@ -236,13 +246,116 @@ pub fn stop(
     /// The session. Do not use it after this call.
     session: *Session,
 ) void {
-    session.leaveScreen();
-    session.guard.uninstall();
+    session.pause();
     session.watcher.uninstall();
-    session.raw.disable(session.io);
     session.screen.deinit(session.gpa);
     session.gpa.destroy(session);
 }
+
+/// Gives the terminal back for a time, such as for an editor or a pager: the usual
+/// screen, with no raw mode. Call `unpause` before the next frame. It does nothing
+/// when the session is paused already.
+///
+/// ```zig
+/// session.pause();
+/// defer session.unpause() catch {};
+/// ```
+pub fn pause(
+    /// The session.
+    session: *Session,
+) void {
+    if (session.is_paused) return;
+    session.leaveScreen();
+    session.screen.shown_pointer = .default;
+    session.guard.uninstall();
+    session.raw.disable(session.io);
+    session.is_paused = true;
+}
+
+/// Takes the terminal again after `pause`. The next `render` writes all cells. It
+/// does nothing when the session is not paused.
+///
+/// ```zig
+/// try session.unpause();
+/// ```
+///
+/// Errors: those of `RawMode.enable`, `TerminalGuard.install` and the output. The
+/// session then stays paused.
+pub fn unpause(
+    /// The session.
+    session: *Session,
+) UnpauseError!void {
+    if (!session.is_paused) return;
+    const options = session.options;
+    session.raw = try .enable(session.io, options.input, .{ .interrupt_keys = options.interrupt_keys });
+    errdefer session.raw.disable(session.io);
+    session.guard = try .install(.{ .raw = session.raw, .output = options.output });
+    errdefer session.guard.uninstall();
+    errdefer session.leaveScreen();
+    try session.enterScreen();
+    // A part of an escape code from before has no use now.
+    session.input.start = 0;
+    session.input.end = 0;
+    session.input.parser = .{};
+    session.screen.invalidate();
+    session.is_paused = false;
+}
+
+/// Runs a program that uses the terminal, such as an editor, and comes back. While
+/// it runs, Ctrl-C and Ctrl-\ go to that program, and do not end this one.
+///
+/// ```zig
+/// _ = try session.runProgram(&.{ "vim", "+12", "src/main.zig" });
+/// ```
+///
+/// Returns how the program ended.
+///
+/// Errors:
+/// - `error.FileNotFound` and the other errors of `std.process.spawn`: the program
+///   did not start. The session continues.
+/// - Those of `unpause`.
+pub fn runProgram(
+    /// The session.
+    session: *Session,
+    /// The program and its arguments. The first is a name in `PATH` or a path.
+    argv: []const []const u8,
+) RunProgramError!std.process.Child.Term {
+    session.pause();
+    const term = waitFor(session.io, session.options, argv);
+    try session.unpause();
+
+    return term;
+}
+
+fn waitFor(io: Io, options: Options, argv: []const []const u8) RunProgramError!std.process.Child.Term {
+    // The keys that interrupt reach this program also. A handler, and not "ignore",
+    // because the other program would keep "ignore".
+    const signals = if (has_signals) [_]std.posix.SIG{ .INT, .QUIT } else [_]void{};
+    var previous: if (has_signals) [signals.len]std.posix.Sigaction else void = undefined;
+    if (has_signals) {
+        const action: std.posix.Sigaction = .{
+            .handler = .{ .handler = onInterrupt },
+            .mask = std.posix.sigemptyset(),
+            .flags = std.posix.SA.RESTART,
+        };
+        for (signals, &previous) |signal, *old| std.posix.sigaction(signal, &action, old);
+    }
+    defer if (has_signals) {
+        for (signals, &previous) |signal, *old| std.posix.sigaction(signal, old, null);
+    };
+    var child = try std.process.spawn(io, .{
+        .argv = argv,
+        .stdin = .{ .file = options.input },
+        .stdout = .{ .file = options.output },
+    });
+    defer child.kill(io);
+
+    return child.wait(io);
+}
+
+const has_signals = builtin.os.tag != .windows and builtin.os.tag != .wasi;
+
+fn onInterrupt(_: std.posix.SIG) callconv(.c) void {}
 
 /// Starts a frame. It gives the screen the size of the window, and empties it.
 ///
@@ -277,6 +390,7 @@ pub fn render(
     /// The session.
     session: *Session,
 ) Screen.RenderError!void {
+    std.debug.assert(!session.is_paused);
     try session.screen.render(.{ .writer = &session.writer.interface, .mode = session.mode });
 }
 

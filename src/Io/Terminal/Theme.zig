@@ -17,6 +17,7 @@ const list_module = @import("draw/list.zig");
 const TextView = @import("widgets/TextView.zig");
 const Tabs = @import("widgets/Tabs.zig");
 const Dialog = @import("widgets/Dialog.zig");
+const Menu = @import("widgets/Menu.zig");
 const Region = @import("screen/Region.zig");
 
 const Theme = @This();
@@ -320,6 +321,27 @@ pub fn tabs(
     theme: Theme,
 ) Tabs.DrawOptions {
     return .{ .style = theme.muted, .selected_style = theme.header };
+}
+
+/// Gives the settings of `Menu.draw`.
+///
+/// ```zig
+/// try menu.draw(screen.area(), theme.menu(&.{ "Open", "Rename" }));
+/// ```
+///
+/// Returns the settings.
+pub fn menu(
+    /// The theme.
+    theme: Theme,
+    /// The text of each action.
+    items: []const []const u8,
+) Menu.DrawOptions {
+    return .{
+        .items = items,
+        .style = theme.border_focused,
+        .text_style = theme.text,
+        .selected_style = theme.selected,
+    };
 }
 
 /// Gives the settings of `Dialog.draw`.

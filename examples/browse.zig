@@ -28,6 +28,23 @@ const Focused = Terminal.Focus(enum { files, preview, filter });
 
 const Part = enum { files, tabs, preview };
 
+/// What the menu of a right click can do.
+const Action = enum {
+    open,
+    up,
+    edit,
+    wrap,
+
+    fn label(action: Action, app: *const App) []const u8 {
+        return switch (action) {
+            .open => "Open",
+            .up => "Up a folder",
+            .edit => "Edit",
+            .wrap => if (app.is_wrapped) "Do not wrap lines" else "Wrap lines",
+        };
+    }
+};
+
 const App = struct {
     io: Io,
     /// Holds the names of one folder.
@@ -53,6 +70,11 @@ const App = struct {
     is_own_theme: bool = false,
     /// Open while the program asks to quit.
     dialog: ?Terminal.Dialog = null,
+    /// Open after a right click.
+    menu: ?Terminal.Menu = null,
+    actions: []const Action = &.{},
+    /// Set to give the terminal to the editor before the next frame.
+    wants_editor: bool = false,
     hits: Terminal.Hits(Part) = .{},
     pointer_at: ?Terminal.Position = null,
 
@@ -99,7 +121,9 @@ pub fn main(init: std.process.Init) !void {
     };
     defer session.stop();
 
+    const editor = try editorCommand(init.arena.allocator(), init.environ_map);
     while (true) {
+        if (app.wants_editor) try edit(&app, session, editor);
         load(&app);
         try view(&app, try session.frame());
         try session.render();
@@ -108,12 +132,43 @@ pub fn main(init: std.process.Init) !void {
         var event = try session.next(null);
         for (0..events_max) |_| {
             if (!try update(&app, event orelse break)) return;
+            if (app.wants_editor) break;
             event = try session.next(.fromNanoseconds(0));
         }
     }
 }
 
 const events_max = 64;
+
+/// The program of `VISUAL` or `EDITOR` with its arguments, and room for a path.
+fn editorCommand(arena: std.mem.Allocator, environ: *const std.process.Environ.Map) ![][]const u8 {
+    const value = environ.get("VISUAL") orelse environ.get("EDITOR") orelse "vi";
+    var argv: std.ArrayList([]const u8) = .empty;
+    var words = std.mem.tokenizeScalar(u8, value, ' ');
+    while (words.next()) |word| try argv.append(arena, word);
+    if (argv.items.len == 0) try argv.append(arena, "vi");
+    try argv.append(arena, "");
+
+    return argv.items;
+}
+
+/// Runs the editor on the selected file, and reads the file again.
+fn edit(app: *App, session: *Terminal.Session, argv: [][]const u8) !void {
+    app.wants_editor = false;
+    const entry = app.entries[selected(app) orelse return];
+    if (entry.is_dir) return;
+    const path = try std.fs.path.join(app.arena.child_allocator, &.{ app.path(), entry.name });
+    defer app.arena.child_allocator.free(path);
+    argv[argv.len - 1] = path;
+    _ = session.runProgram(argv) catch |err| switch (err) {
+        error.FileNotFound => {
+            app.preview = "The editor was not found. Set VISUAL or EDITOR.";
+            return;
+        },
+        else => |other| return other,
+    };
+    app.shown = null;
+}
 
 /// Makes a theme from three colours, and refuses one that is hard to read.
 fn ownTheme(text: []const u8, background: ?[]const u8, accent: ?[]const u8) !Terminal.Theme {
@@ -258,7 +313,18 @@ fn update(app: *App, event: Terminal.Event) !bool {
     if (event == .colour_scheme and !app.is_own_theme) app.theme = .of(event.colour_scheme);
     if (event == .mouse) app.pointer_at = event.mouse.position;
     if (event == .key and event.key.is(.ctrl('c'))) return false;
-    // The dialog is on top, so it comes first.
+    // A menu or the dialog is on top, so it comes first.
+    if (app.menu) |*menu| {
+        switch (menu.handle(event)) {
+            .chosen => |item| {
+                app.menu = null;
+                try act(app, app.actions[item]);
+            },
+            .cancelled => app.menu = null,
+            .used, .ignored => {},
+        }
+        return true;
+    }
     if (app.dialog) |*dialog| {
         switch (dialog.handle(event)) {
             .chosen => |button| if (button == 0) return false else {
@@ -302,6 +368,7 @@ fn onKey(app: *App, key: Terminal.Key) !void {
             if (key.is(.enter)) return enter(app);
             if (key.is(.backspace)) return up(app);
             if (key.is(.char('/'))) app.focus.current = .filter;
+            if (key.is(.char('e'))) app.wants_editor = true;
             if (key.is(.char('q'))) app.dialog = .{ .selected = 1 };
         },
         .preview => onPreviewKey(app, key),
@@ -319,8 +386,10 @@ fn onPreviewKey(app: *App, key: Terminal.Key) void {
 }
 
 fn onMouse(app: *App, mouse: Terminal.Mouse) !void {
-    if (app.split.handle(mouse)) return;
+    const is_right = mouse.action == .press and mouse.button == .right;
+    if (!is_right and app.split.handle(mouse)) return;
     const hit = app.hits.route(mouse) orelse return;
+    if (is_right) return openMenu(app, mouse, hit);
     const event: Terminal.Event = .{ .mouse = mouse };
     switch (hit.id) {
         .files => try onFiles(app, mouse, hit.cell orelse return),
@@ -332,6 +401,30 @@ fn onMouse(app: *App, mouse: Terminal.Mouse) !void {
             if (mouse.action == .press) app.focus.current = .preview;
             _ = app.view.handle(event);
         },
+    }
+}
+
+fn openMenu(app: *App, mouse: Terminal.Mouse, hit: Terminal.Hits(Part).Hit) void {
+    switch (hit.id) {
+        .files => {
+            const cell = hit.cell orelse return;
+            const index = app.list.at(cell.row, app.count) orelse return;
+            app.focus.current = .files;
+            app.list.select(index, app.count);
+            app.actions = if (app.entries[app.matches[index]].is_dir) &.{ .open, .up } else &.{ .edit, .up };
+        },
+        .preview => app.actions = &.{ .wrap, .edit },
+        .tabs => return,
+    }
+    app.menu = .{ .at = mouse.position };
+}
+
+fn act(app: *App, action: Action) !void {
+    switch (action) {
+        .open => try enter(app),
+        .up => try up(app),
+        .edit => app.wants_editor = true,
+        .wrap => app.is_wrapped = !app.is_wrapped,
     }
 }
 
@@ -359,7 +452,12 @@ fn view(app: *App, area: Terminal.Region) !void {
     const left, const right = app.split.areas(body);
     try drawFiles(app, left);
     try drawPreview(app, right);
-    footer.print("tab move   enter open   backspace up   / filter   w wrap   esc quit", app.theme.muted);
+    footer.print("tab move   enter open   backspace up   / filter   e edit   w wrap   right click menu   esc quit", app.theme.muted);
+    if (app.menu) |*menu| {
+        var labels: [@typeInfo(Action).@"enum".field_names.len][]const u8 = undefined;
+        for (app.actions, labels[0..app.actions.len]) |action, *label| label.* = action.label(app);
+        return menu.draw(area, app.theme.menu(labels[0..app.actions.len]));
+    }
     if (app.dialog) |*dialog| {
         return dialog.draw(area, app.theme.dialog("Quit", "Close the browser?", &.{ "Quit", "Stay" }));
     }

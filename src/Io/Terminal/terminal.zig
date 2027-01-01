@@ -38,6 +38,7 @@ pub const Span = StyledText.Span;
 pub const Focus = @import("widgets/focus.zig").Focus;
 pub const Tabs = @import("widgets/Tabs.zig");
 pub const Dialog = @import("widgets/Dialog.zig");
+pub const Menu = @import("widgets/Menu.zig");
 pub const Theme = @import("Theme.zig");
 pub const Hits = @import("widgets/hits.zig").Hits;
 pub const ColourScheme = input_parser.ColourScheme;

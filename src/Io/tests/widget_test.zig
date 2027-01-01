@@ -307,6 +307,27 @@ test "a wrapped text view numbers each line of the text one time, far into a lon
     try expectText(&screen, "    bbb\n  5 aaa\n");
 }
 
+test "a menu opens at the click, and chooses with the mouse or the keys" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 6, .columns = 12 });
+    defer screen.deinit(testing.allocator);
+    const items: []const []const u8 = &.{ "Open", "Delete" };
+    var menu: terminal.Menu = .{ .at = .{ .row = 1, .column = 1 } };
+    try menu.draw(screen.area(), .{ .items = items });
+    try expectText(&screen, "\n ╭────────╮\n │ Open   │\n │ Delete │\n ╰────────╯\n\n");
+
+    try testing.expectEqual(.used, menu.handle(press(1, 1)));
+    try testing.expectEqualDeep(terminal.Menu.Result{ .chosen = 1 }, menu.handle(press(3, 4)));
+    try testing.expectEqual(.cancelled, menu.handle(press(5, 11)));
+    try testing.expectEqual(.used, menu.handle(.{ .key = .{ .code = .up } }));
+    try testing.expectEqualDeep(terminal.Menu.Result{ .chosen = 1 }, menu.handle(.{ .key = .{ .code = .enter } }));
+
+    // Near the corner, it opens up and to the left.
+    menu = .{ .at = .{ .row = 5, .column = 11 } };
+    screen.clear();
+    try menu.draw(screen.area(), .{ .items = items });
+    try expectText(&screen, "\n\n  ╭────────╮\n  │ Open   │\n  │ Delete │\n  ╰────────╯\n");
+}
+
 test "fuzz a text view with any text" {
     try testing.fuzz({}, fuzzView, .{});
 }
