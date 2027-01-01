@@ -164,3 +164,20 @@ test "the file operations take a path as a person writes it" {
     try paths.deleteFile("My Folder\\sub dir\\a.txt");
     try testing.expect(!try paths.exists("My Folder/sub dir/a.txt"));
 }
+
+test "stat gives the size and the kind of a path" {
+    var dir = testing.tmpDir(.{});
+    defer dir.cleanup();
+    var environ = try environment(&.{});
+    defer environ.deinit();
+    var paths: Path = .init(testing.io, &environ);
+    paths.dir = dir.dir;
+    try paths.writeFile("notes/a b.txt", "hello");
+
+    const file = try paths.stat("\"notes\\a b.txt\"");
+    try testing.expectEqual(5, file.size);
+    try testing.expectEqual(.file, file.kind);
+    try testing.expectEqual(.directory, (try paths.stat("notes")).kind);
+    try testing.expectError(error.FileNotFound, paths.stat("notes/none"));
+    try testing.expectError(error.InvalidPath, paths.stat(""));
+}

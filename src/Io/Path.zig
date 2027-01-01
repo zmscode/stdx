@@ -441,6 +441,29 @@ pub fn exists(
     return true;
 }
 
+/// Gives the metadata of a file or a folder: its size, kind, permissions and times.
+/// It follows a link, so the result is for the target.
+///
+/// ```zig
+/// const stat = try paths.stat("~/notes/today.txt");
+/// if (stat.size > 1024 * 1024) return error.TooLong;
+/// ```
+///
+/// Returns `std.Io.File.Stat`. Use `exists` when you only need to know that it is there.
+///
+/// Errors: see `ResolveError` and `std.Io.Dir.statFile`, such as
+/// `error.FileNotFound`.
+pub fn stat(
+    /// The handler.
+    paths: Path,
+    /// The path as a person wrote it.
+    text: []const u8,
+) (ResolveError || Io.Dir.StatFileError)!Io.File.Stat {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+
+    return paths.dir.statFile(paths.io, try paths.resolve(&buffer, text), .{});
+}
+
 /// Removes a file. It does not remove a folder.
 ///
 /// ```zig

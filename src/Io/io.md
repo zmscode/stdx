@@ -25,7 +25,8 @@ Writers, paths, file types and terminals that `std.Io` does not have.
 - [`Path`](Path.zig): reads, writes and joins files from a path as a person
   writes it: with spaces, `~`, variables and either separator.
   `appPath` finds the folder of your program on each system, and `findUp` finds
-  the top of a project from a folder inside it.
+  the top of a project from a folder inside it. `stat` gives the size, kind,
+  permissions and times of a file.
 
 ```zig
 const paths: stdx.Io.Path = .init(io, init.environ_map);
