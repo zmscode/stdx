@@ -12,14 +12,25 @@ type and RFC 3339 text.
 
 ## What is in it
 
-- `Date`: a day, from year 0 to year 9999. `init` checks it.
-- `Date.parse`: reads `2024-04-28`, so a flag, a variable or a CSV cell can be a date.
-- `Date.addDays` and `weekday`: the day some days later, and its `Weekday`.
-- `Date.fromEpochDay` and `toEpochDay`: days counted from 1970-01-01.
-- `Time`: a time of day. `init` and `fromDayNanosecond` make it.
-- `writeRfc3339`: writes a `std.Io.Timestamp` as text in UTC. `Precision` selects
-  the number of fraction digits.
-- `timestamp_min` and `timestamp_max`: the range that `writeRfc3339` accepts.
+### Dates
+
+- `Date`: a day, from year 0 to year 9999, which the calendar has.
+- `Date.parse`: reads a day from text, so a flag or a CSV cell can be a date.
+- `Date.addDays`: the day some days later, or earlier.
+- `Date.weekday`: the day of the week.
+- `Weekday`: the seven days, with Monday first.
+- `Date.order`: tells which of two days is first.
+- `Date.fromEpochDay`: the date of a number of days from 1970-01-01.
+- `Date.toEpochDay`: the number of days from 1970-01-01.
+
+### Times and text
+
+- `Time`: a time of day, with nanoseconds and no leap second.
+- `writeRfc3339`: writes a timestamp as RFC 3339 text in UTC.
+- `Precision`: the number of fraction digits of that text.
+- `WriteError`: why that text was not written.
+- `timestamp_min`: the first instant that has text.
+- `timestamp_max`: the last instant that has text.
 
 ## Example
 
