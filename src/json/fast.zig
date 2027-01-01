@@ -52,6 +52,9 @@ pub const Options = struct {
     ignore_unknown_fields: bool = false,
     /// Accepts comments, trailing commas and a byte order mark.
     jsonc: bool = false,
+    /// The bytes of `text`, when the parser can change them. It then writes each
+    /// string with an escape over its own place, and does not allocate it.
+    writable: ?[]u8 = null,
 };
 
 /// Tells if this parser can read a `T`. A type with `jsonParse`, a union and a
@@ -94,7 +97,8 @@ fn supportsFields(comptime T: type, comptime seen: []const type) bool {
 
 /// Reads all of `text` as one value of `T`.
 ///
-/// Returns the value. Its strings point into `text`, or are in `arena`.
+/// Returns the value. Its lists are in `arena`. Each of its strings points into
+/// `text`, or is in `arena`.
 ///
 /// Errors:
 /// - `error.Fallback`: the text is wrong, or has a form that only `std.json` reads.
@@ -104,8 +108,8 @@ pub fn parse(
     comptime T: type,
     /// Holds the lists of the result.
     arena: Allocator,
-    /// The full text. The strings of the result point into it.
-    text: []u8,
+    /// The full text. The function changes it only through `options.writable`.
+    text: []const u8,
     /// What the parser accepts.
     options: Options,
 ) FastError!T {
@@ -122,12 +126,21 @@ pub fn parse(
 
 const Parser = struct {
     arena: Allocator,
-    text: []u8,
+    text: []const u8,
     options: Options,
     /// The next byte to read.
     index: usize = 0,
 
-    fn space(self: *Parser) void {
+    inline fn space(self: *Parser) void {
+        // Most tokens have no space before them.
+        if (self.index < self.text.len) {
+            const byte = self.text[self.index];
+            if (byte > ' ' and byte != '/') return;
+        }
+        self.spaceRun();
+    }
+
+    fn spaceRun(self: *Parser) void {
         // Each turn moves `index` forward.
         while (self.index < self.text.len) : (self.index += 1) {
             switch (self.text[self.index]) {
@@ -152,7 +165,7 @@ const Parser = struct {
 
     /// Takes the comma after an item. Returns `false` when the list or object has
     /// no more items.
-    fn another(self: *Parser, close: u8) bool {
+    inline fn another(self: *Parser, close: u8) bool {
         if (!self.take(',')) return false;
         if (!self.options.jsonc) return true;
         self.space();
@@ -161,7 +174,7 @@ const Parser = struct {
     }
 
     /// Takes `byte` when it is next, after spaces.
-    fn take(self: *Parser, byte: u8) bool {
+    inline fn take(self: *Parser, byte: u8) bool {
         self.space();
         if (self.index >= self.text.len or self.text[self.index] != byte) return false;
         self.index += 1;
@@ -169,13 +182,18 @@ const Parser = struct {
         return true;
     }
 
-    fn expect(self: *Parser, byte: u8) FastError!void {
+    inline fn expect(self: *Parser, byte: u8) FastError!void {
         if (!self.take(byte)) return error.Fallback;
     }
 
-    fn word(self: *Parser, expected: []const u8) bool {
+    /// Takes `expected` when it is next, after spaces.
+    inline fn word(self: *Parser, comptime expected: []const u8) bool {
         self.space();
-        if (!std.mem.startsWith(u8, self.text[self.index..], expected)) return false;
+        if (self.text.len - self.index < expected.len) return false;
+        // One compare of integers, not a call that compares two slices.
+        const Int = @Int(.unsigned, expected.len * 8);
+        const found: Int = @bitCast(self.text[self.index..][0..expected.len].*);
+        if (found != @as(Int, @bitCast(expected[0..expected.len].*))) return false;
         self.index += expected.len;
 
         return true;
@@ -191,7 +209,7 @@ const Parser = struct {
             },
             .int => return self.integer(T),
             .float => return self.float(T),
-            .@"enum" => return std.meta.stringToEnum(T, try self.string()) orelse error.Fallback,
+            .@"enum" => return std.meta.stringToEnum(T, try self.string(true)) orelse error.Fallback,
             .optional => |optional| {
                 if (self.word("null")) return null;
 
@@ -200,9 +218,11 @@ const Parser = struct {
             .array => return self.array(T),
             .pointer => |pointer| {
                 if (pointer.child != u8) return self.slice(pointer.child);
-                const found = try self.string();
+                const found = try self.string(true);
+                // `std.json` copies into a slice that the caller can change.
+                if (pointer.attrs.@"const") return found;
 
-                return found;
+                return self.arena.dupe(u8, found);
             },
             .@"struct" => return self.object(T),
             // lint:allow switch_else: `supports` refuses each other type.
@@ -262,7 +282,7 @@ const Parser = struct {
     }
 
     /// Takes the next byte when it is one of `set`, with no space before it.
-    fn byteIf(self: *Parser, comptime set: []const u8) bool {
+    inline fn byteIf(self: *Parser, comptime set: []const u8) bool {
         if (self.index >= self.text.len) return false;
         inline for (set) |byte| {
             if (self.text[self.index] == byte) {
@@ -287,30 +307,72 @@ const Parser = struct {
         result.digit_count += self.index - start;
     }
 
-    /// Reads a string. It writes the characters of short escapes over them.
-    fn string(self: *Parser) FastError![]u8 {
+    /// Reads a string. One with no escape points into `text`. One with an escape
+    /// is in `arena`, or in `text` when that is writable. When `keep` is
+    /// `false`, it only checks the string, and the result has no meaning.
+    inline fn string(self: *Parser, comptime keep: bool) FastError![]const u8 {
         try self.expect('"');
         const start = self.index;
-        const first = try self.run();
-        if (self.byteIf("\"")) return self.text[start..first];
+        const end = try self.run(scan.plainRun);
+        if (self.byteIf("\"")) return self.text[start..end];
 
-        var end = first;
+        return self.escaped(keep, start);
+    }
+
+    /// Reads the rest of a string that starts at `start`, from its first escape.
+    fn escaped(self: *Parser, comptime keep: bool, start: usize) FastError![]const u8 {
+        // A character is shorter than its escape. Thus, in the text itself, no
+        // write reaches a byte that is not read, and the length of the string in
+        // the text is enough room in `arena`.
+        const room: []u8 = if (!keep)
+            &.{}
+        else if (self.options.writable) |writable|
+            writable[start..]
+        else
+            try self.arena.alloc(u8, self.quoteAt() - start);
+        var length: usize = 0;
+        // The plain bytes that are not in `room` yet start here.
+        var from = start;
         // Each turn reads one escape and the run after it.
         while (self.byteIf("\\")) {
-            end += try self.escape(end);
-            const from = self.index;
-            const to = try self.run();
-            @memmove(self.text[end..][0 .. to - from], self.text[from..to]);
-            end += to - from;
-            if (self.byteIf("\"")) return self.text[start..end];
+            if (keep) length += copy(room[length..], self.text[from .. self.index - 1]);
+            var bytes: [4]u8 = undefined;
+            const byte_len = try self.escape(&bytes);
+            if (keep) length += copy(room[length..], bytes[0..byte_len]);
+            from = self.index;
+            const end = try self.run(scan.plainRunBlocks);
+            if (self.byteIf("\"")) {
+                if (!keep) return "";
+                length += copy(room[length..], self.text[from..end]);
+                // The arena can use the rest of the room again.
+                if (self.options.writable == null) _ = self.arena.resize(room, length);
+
+                return room[0..length];
+            }
         }
 
         return error.Fallback;
     }
 
+    /// Returns the index of the quote that ends the string at `index`, or of the
+    /// byte that makes the string wrong.
+    fn quoteAt(self: *const Parser) usize {
+        var at = scan.plainRun(self.text, self.index).end;
+        // Each turn moves `at` forward, past one escape and the run after it.
+        while (at < self.text.len and self.text[at] == '\\') {
+            at = scan.plainRun(self.text, @min(at + 2, self.text.len)).end;
+        }
+
+        return at;
+    }
+
     /// Reads plain string bytes. Returns the index after them.
-    fn run(self: *Parser) FastError!usize {
-        const found = scan.plainRun(self.text, self.index);
+    inline fn run(
+        self: *Parser,
+        /// `scan.plainRun` or `scan.plainRunBlocks`.
+        comptime find: fn ([]const u8, usize) scan.Run,
+    ) FastError!usize {
+        const found = find(self.text, self.index);
         const bytes = self.text[self.index..found.end];
         if (!found.ascii and !std.unicode.utf8ValidateSlice(bytes)) return error.Fallback;
         self.index = found.end;
@@ -318,14 +380,13 @@ const Parser = struct {
         return found.end;
     }
 
-    /// Reads an escape after its backslash, and writes its character at `out`.
-    /// A character is shorter than its escape, so it does not write over bytes
-    /// that are not read. Returns the number of bytes of the character.
-    fn escape(self: *Parser, out: usize) FastError!usize {
+    /// Reads an escape after its backslash, and writes its character into `out`.
+    /// Returns the number of bytes of the character.
+    fn escape(self: *Parser, out: *[4]u8) FastError!usize {
         if (self.index >= self.text.len) return error.Fallback;
         const byte = self.text[self.index];
         self.index += 1;
-        self.text[out] = switch (byte) {
+        out[0] = switch (byte) {
             '"', '\\', '/' => byte,
             'b' => 8,
             'f' => 12,
@@ -341,7 +402,7 @@ const Parser = struct {
     }
 
     /// Reads the digits of `\u`, and of a second `\u` for a surrogate pair.
-    fn unicodeEscape(self: *Parser, out: usize) FastError!usize {
+    fn unicodeEscape(self: *Parser, out: *[4]u8) FastError!usize {
         var code: u21 = try self.hex();
         if (std.unicode.utf16IsHighSurrogate(@intCast(code))) {
             if (!self.byteIf("\\") or !self.byteIf("u")) return error.Fallback;
@@ -350,7 +411,7 @@ const Parser = struct {
             code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
         }
         // A low surrogate alone has no UTF-8 form, so this refuses it.
-        return std.unicode.utf8Encode(code, self.text[out..]) catch error.Fallback;
+        return std.unicode.utf8Encode(code, out) catch error.Fallback;
     }
 
     /// Reads four hexadecimal digits.
@@ -406,7 +467,7 @@ const Parser = struct {
             // Each turn reads one key and its value.
             while (true) {
                 if (!try self.expectedField(T, &result, &seen, &expected)) {
-                    const key = try self.string();
+                    const key = try self.string(true);
                     try self.expect(':');
                     try self.field(T, &result, &seen, &expected, key);
                 }
@@ -431,8 +492,12 @@ const Parser = struct {
         const info = @typeInfo(T).@"struct";
         inline for (info.field_names, info.field_types, 0..) |name, Field, index| {
             if (expected.* == index and comptime isPlainKey(name)) {
-                if (seen[index] or !self.word("\"" ++ name ++ "\"")) return false;
-                try self.expect(':');
+                if (seen[index]) return false;
+                // The colon is most often next to its key, so one compare takes both.
+                if (!self.word("\"" ++ name ++ "\":")) {
+                    if (!self.word("\"" ++ name ++ "\"")) return false;
+                    try self.expect(':');
+                }
                 @field(result, name) = try self.value(Field);
                 seen[index] = true;
                 expected.* = index + 1;
@@ -500,19 +565,27 @@ const Parser = struct {
     }
 
     fn skipKey(self: *Parser) FastError!void {
-        _ = try self.string();
+        _ = try self.string(false);
         try self.expect(':');
     }
 
     fn skipScalar(self: *Parser) FastError!void {
         self.space();
         if (self.index < self.text.len and self.text[self.index] == '"') {
-            _ = try self.string();
+            _ = try self.string(false);
         } else if (!self.word("true") and !self.word("false") and !self.word("null")) {
             _ = try self.number();
         }
     }
 };
+
+/// Writes `bytes` at the start of `out`. Returns the number of them.
+fn copy(out: []u8, bytes: []const u8) usize {
+    // The two overlap when `out` is in the text.
+    @memmove(out[0..bytes.len], bytes);
+
+    return bytes.len;
+}
 
 /// Tells if a key with this name can be in a text with no escapes.
 fn isPlainKey(name: []const u8) bool {

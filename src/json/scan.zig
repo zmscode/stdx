@@ -14,8 +14,36 @@ pub const Run = struct {
     ascii: bool,
 };
 
-/// Finds where the run of plain string bytes that starts at `start` stops.
+/// A run up to this length is faster to read one byte at a time. Most keys and
+/// many values are this short.
+const short_len = 8;
+
+/// Finds where the run of plain string bytes that starts at `start` stops. Use
+/// it at the start of a string, which is often short.
 pub fn plainRun(
+    /// The text.
+    text: []const u8,
+    /// The first byte of the run. It can be the length of the text.
+    start: usize,
+) Run {
+    var index = start;
+    var high: u8 = 0;
+    const short_end = @min(text.len, start + short_len);
+    // Each turn moves `index` forward.
+    while (index < short_end) : (index += 1) {
+        const byte = text[index];
+        if (byte == '"' or byte == '\\' or byte < 0x20) return .{ .end = index, .ascii = high < 0x80 };
+        high |= byte;
+    }
+    var rest = plainRunBlocks(text, index);
+    rest.ascii = rest.ascii and high < 0x80;
+
+    return rest;
+}
+
+/// Does what `plainRun` does, a block of bytes at a time from the first byte. Use
+/// it for a run that is probably long.
+pub fn plainRunBlocks(
     /// The text.
     text: []const u8,
     /// The first byte of the run. It can be the length of the text.

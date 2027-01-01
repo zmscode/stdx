@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `stdx.json.parse` is faster for small texts: about 1.5 times for 2 million
+  documents of one line each, and for a small config.
 - `docs/style.md` does not permit `while (true)`, and the loops of `stdx` and
   its examples name what ends them.
 - `docs/ideas.md` rejects the `Owned` and `Borrowed` types, and the tables of
@@ -48,6 +50,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.json.parseBorrowed`: `parse` without the copy of the text. Strings of
+  the result point into the text.
 - `stdx.Io.Path.stat`: the size, kind, permissions and times of a path.
 - `stdx.Io.FileType`: the common types of file, with the category, media type
   and extensions of each. It finds a type from a path, an extension or the

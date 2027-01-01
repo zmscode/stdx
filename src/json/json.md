@@ -15,6 +15,8 @@ For JSON that a program writes, use `std.json`. For your own settings, ZON and
 ### Parse
 
 - `parse`: JSON, JSONC or JSON5 text into a value of your type.
+- `parseBorrowed`: the same, without the copy of the text. Strings of the result
+  point into your text. Use it for many small texts.
 - `ParseOptions`: the dialect, unknown keys and the place of an error.
 
 ### Text
@@ -42,6 +44,11 @@ formed and fits the type, and reads many string bytes at a time. For each other
 text it stops, and `std.json` reads the text again. Thus each error and each rare
 form comes from `std`, and the result is the same as the result of `std`.
 
+`parse` gives the fast parser a copy of the text, and the parser writes the
+characters of escapes over them. `parseBorrowed` does not change the text, so it
+allocates each string with an escape in the arena. Both make the same values and
+errors.
+
 For JSONC, `std.json` reads a copy with spaces over each comment and trailing
 comma. Thus a line and column are correct for the original text.
 
@@ -64,19 +71,32 @@ The idea for JSONC comes from `jsonc.zig` of baskingspot/stdx.
 - A text that `std.json` must read is parsed two times. An error is such a case.
 - A union, a tuple, a fixed array of bytes, `std.json.Value` and a type with
   `jsonParse` go to `std.json`, with no gain in speed.
-- The parse makes a copy of the text.
+- `parse` makes a copy of the text. A result of `parseBorrowed` is valid only
+  while the text stays as it is.
+- `std.json` does not limit the depth of a type that contains itself. Limit the
+  size of a text from a source that you do not trust.
+- `parse` does not give the name of a wrong key.
 
 ## Speed
 
 The table compares `parse` with `std.json.parseFromSliceLeaky`, in ReleaseFast
 on an Apple M6. JSONC with no comments has almost the same speed.
 
-| Text          | Times faster |
-| ------------- | ------------ |
-| Small config  | 2.5          |
-| 5000 records  | 2.4          |
-| 5000 numbers  | 3.0          |
-| Long strings  | 10           |
-- `std.json` does not limit the depth of a type that contains itself. Limit the
-  size of a text from a source that you do not trust.
-- `parse` does not give the name of a wrong key.
+| Text                  | Times faster |
+| --------------------- | ------------ |
+| Small config          | 4.2          |
+| 5000 records          | 4.8          |
+| 5000 numbers          | 3.6          |
+| Long strings          | 11           |
+| Long escaped strings  | 2.5          |
+| Short escaped strings | 3.5          |
+
+For 2 million small documents, each parsed alone into a struct of strings and
+numbers, in ReleaseSafe:
+
+| Parser                              | Time   |
+| ----------------------------------- | ------ |
+| `std.json`                          | 469 ms |
+| `parse`                             | 135 ms |
+| `parseBorrowed`                     | 116 ms |
+| A parser written for this one shape | 50 ms  |

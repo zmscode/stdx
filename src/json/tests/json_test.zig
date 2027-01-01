@@ -204,9 +204,17 @@ fn expectAsStd(comptime T: type, text: []const u8, ignore: bool) !void {
         if (dialect == .jsonc) json.blankComments(copy, null) catch continue;
         const expected = std.json.parseFromSliceLeaky(T, a, copy, .{ .ignore_unknown_fields = ignore });
         const found = json.parse(T, a, text, .{ .dialect = dialect, .ignore_unknown_fields = ignore });
+        const options: json.ParseOptions = .{ .dialect = dialect, .ignore_unknown_fields = ignore };
+        const text_copy = try a.dupe(u8, text);
+        const borrowed = json.parseBorrowed(T, a, text_copy, options);
+        try testing.expectEqualStrings(text, text_copy);
         if (expected) |value| {
             try testing.expectEqualDeep(value, try found);
-        } else |err| try testing.expectError(err, found);
+            try testing.expectEqualDeep(value, try borrowed);
+        } else |err| {
+            try testing.expectError(err, found);
+            try testing.expectError(err, borrowed);
+        }
     }
 }
 
@@ -251,6 +259,64 @@ test "parse gives the same result as std for hard texts" {
         "true false",
         "-0",
         "",
+    };
+    for (texts) |text| try expectAsStdForEach(text);
+}
+
+/// Tells if `part` is a part of the bytes of `whole`.
+fn pointsInto(part: []const u8, whole: []const u8) bool {
+    const at = @intFromPtr(part.ptr);
+    return at >= @intFromPtr(whole.ptr) and at + part.len <= @intFromPtr(whole.ptr) + whole.len;
+}
+
+test "parseBorrowed points into the text, except for escapes and mutable strings" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const T = struct { plain: []const u8, escaped: []const u8, mutable: []u8 };
+    const text =
+        \\{"plain":"lamp","escaped":"a\tb\u00e9c","mutable":"desk"}
+    ;
+
+    const found = try json.parseBorrowed(T, a, text, .{});
+    try testing.expect(pointsInto(found.plain, text));
+    try testing.expect(!pointsInto(found.escaped, text));
+    try testing.expect(!pointsInto(found.mutable, text));
+    try testing.expectEqualStrings("a\tb\u{e9}c", found.escaped);
+    try testing.expectEqualStrings("desk", found.mutable);
+}
+
+test "parse gives the same result as std for strings of each length" {
+    // The stop byte moves past the bytes that are read one at a time, and past a block.
+    const stops = [_][]const u8{ "", "\\n", "\\u20ac", "\x01", "\xff", "\u{e9}", "\"" };
+    const filler: [48]u8 = @splat('x');
+    var buffer: [128]u8 = undefined;
+    for (0..48) |length| {
+        for (stops) |stop| {
+            const text = try std.fmt.bufPrint(&buffer, "[\"{s}{s}tail\"]", .{ filler[0..length], stop });
+            try expectAsStd([]const []const u8, text, false);
+        }
+    }
+}
+
+test "parse gives the same result as std for spaces and cut keys" {
+    const texts = [_][]const u8{
+        "{\"x\" :1}",
+        "{\"x\"\n:\t1 , \"y\" : null}",
+        "{\"x\"/* a */:1}",
+        "{/* a */\"x\":/* b */1//c\n}",
+        "{\"x\"1}",
+        "{\"x\"::1}",
+        "{\"x\":",
+        "{\"x\"",
+        "{\"x",
+        "{\"y\":nul",
+        "{\"y\":null",
+        "tru",
+        "[1,\x001]",
+        "{\"unknown\":\"a\\q\"}",
+        "{\"unknown\":\"a\\ud800\"}",
+        "{\"un\\u006bnown\":1,\"\\u0078\":2}",
     };
     for (texts) |text| try expectAsStdForEach(text);
 }

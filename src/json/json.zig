@@ -83,17 +83,63 @@ pub fn parse(
     /// The dialect and the place for errors.
     options: ParseOptions,
 ) ParseError!T {
+    return parseText(T, arena, text, false, options);
+}
+
+/// Does what `parse` does, without the copy of the text. Thus a string of the
+/// result can point into `text`. Use it for many small texts, when the text
+/// stays as long as the result does.
+///
+/// ```zig
+/// const line = "{\"name\": \"lamp\"}";
+/// const item = try stdx.json.parseBorrowed(Item, arena, line, .{});
+/// // item.name points into `line`.
+/// ```
+///
+/// Returns the value. Each of its strings points into `text`, or is in `arena`:
+/// do not change or free `text` while you use the result. A string with an
+/// escape, and a field of type `[]u8`, are in `arena`.
+///
+/// The errors are those of `parse`.
+pub fn parseBorrowed(
+    /// The type of the result, such as a struct or `std.json.Value`.
+    comptime T: type,
+    /// Holds a part of the result. The function does not free it piece by piece,
+    /// so use an arena.
+    arena: Allocator,
+    /// The full text. The function does not change it.
+    text: []const u8,
+    /// The dialect and the place for errors.
+    options: ParseOptions,
+) ParseError!T {
+    return parseText(T, arena, text, true, options);
+}
+
+/// Does the work of `parse` and `parseBorrowed`.
+fn parseText(
+    /// The type of the result.
+    comptime T: type,
+    /// Holds the result, or a part of it.
+    arena: Allocator,
+    /// The full text.
+    text: []const u8,
+    /// `true` when the result can point into `text`.
+    comptime borrow: bool,
+    /// The dialect and the place for errors.
+    options: ParseOptions,
+) ParseError!T {
     // JSON5 has other tokens, so the fast parser reads the JSON that it becomes.
-    const json5_copy: ?[]u8 = switch (options.dialect) {
-        .json, .jsonc => null,
+    const json_text: []const u8 = switch (options.dialect) {
+        .json, .jsonc => text,
         .json5 => try fromJson5(arena, text, options.diagnostic),
     };
     if (comptime fast.supports(T)) {
-        // The fast parser changes the strings with escapes, so it gets its own copy.
-        const input = try arena.dupe(u8, json5_copy orelse text);
-        if (fast.parse(T, arena, input, .{
+        // A copy that the fast parser can change, so it does not allocate strings.
+        const writable: ?[]u8 = if (borrow) null else try arena.dupe(u8, json_text);
+        if (fast.parse(T, arena, writable orelse json_text, .{
             .ignore_unknown_fields = options.ignore_unknown_fields,
             .jsonc = options.dialect == .jsonc,
+            .writable = writable,
         })) |result| {
             return result;
         } else |err| switch (err) {
@@ -102,10 +148,16 @@ pub fn parse(
         }
     }
 
-    const copy = json5_copy orelse try arena.dupe(u8, text);
-    if (options.dialect == .jsonc) try blankComments(copy, options.diagnostic);
+    // The fast parser can have changed its copy, so `std.json` reads the text
+    // again. It has no comments, so it gets spaces over them. Its strings can
+    // point into the text that it reads.
+    const std_text: []const u8 = if (options.dialect == .jsonc) blanked: {
+        const copy = try arena.dupe(u8, json_text);
+        try blankComments(copy, options.diagnostic);
+        break :blanked copy;
+    } else if (borrow) json_text else try arena.dupe(u8, json_text);
 
-    var scanner: std.json.Scanner = .initCompleteInput(arena, copy);
+    var scanner: std.json.Scanner = .initCompleteInput(arena, std_text);
     defer scanner.deinit();
     var place: std.json.Scanner.Diagnostics = .{};
     scanner.enableDiagnostics(&place);
