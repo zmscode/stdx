@@ -67,6 +67,26 @@ test "Bounded keeps its range" {
     try testing.expectFmt("-3", "{f}", .{Level.constant(-3)});
 }
 
+test "Bounded keeps a float in its range and refuses NaN" {
+    const Gain = math.Bounded(f32, 0, 10);
+    try testing.expectEqual(2.5, (try Gain.parse("2.5")).value);
+    try testing.expectEqual(10, (try Gain.init(10)).value);
+    try testing.expectEqual(0, Gain.clamped(-std.math.inf(f32)).value);
+    try testing.expectEqual(10, Gain.clamped(11).value);
+    try testing.expectEqual(0.5, Gain.constant(0.5).value);
+    try testing.expectError(error.OutOfRange, Gain.init(std.math.nan(f32)));
+    try testing.expectError(error.OutOfRange, Gain.init(10.5));
+    try testing.expectError(error.OutOfRange, Gain.parse("-1"));
+    try testing.expectError(error.InvalidCharacter, Gain.parse("nan"));
+    try testing.expectError(error.InvalidCharacter, Gain.parse("inf"));
+    try testing.expectEqualStrings("use a number from 0 to 10", Gain.value_hint);
+    try testing.expectFmt("2.5", "{f}", .{Gain.constant(2.5)});
+
+    // A range can end in infinity.
+    const Positive = math.Bounded(f64, 0, std.math.inf(f64));
+    try testing.expectEqual(std.math.inf(f64), (try Positive.init(std.math.inf(f64))).value);
+}
+
 test "flags reads Limit and Bounded, and says which values are correct" {
     const Args = struct { port: Port = .constant(8080), retries: Retries = .of(3) };
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);

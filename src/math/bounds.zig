@@ -1,9 +1,10 @@
-//! `Limit` and `Bounded`: whole numbers with a rule about how large they can be.
+//! `Limit` and `Bounded`: numbers with a rule about how large they can be.
 //!
 //! `Limit` says "no limit" without a magic number such as 0 or -1. `Bounded`
 //! keeps a number in a range, so a function does not check it again.
 
 const std = @import("std");
+const debug = @import("../debug/debug.zig");
 const fmt = @import("../fmt/fmt.zig");
 
 /// A maximum that can be infinite: a number, or no limit.
@@ -171,7 +172,7 @@ pub fn Limit(
     };
 }
 
-/// An integer from `low` to `high`, both included.
+/// An integer or a float from `low` to `high`, both included. A float is never NaN.
 ///
 /// `std.zon` and `std.json` fill the field with no check. Give such a value to
 /// `init` before you use it.
@@ -182,17 +183,27 @@ pub fn Limit(
 /// // `--port=0` is refused, with the range in the message.
 /// ```
 ///
-/// Returns the type. The build fails if `T` is not an integer type, or if `low`
-/// is larger than `high`.
+/// A float range can end in infinity. `parse` still refuses the text `inf`.
+///
+/// ```zig
+/// const Gain = stdx.math.Bounded(f32, 0, 10);
+/// const gain: Gain = try .parse("2.5");
+/// ```
+///
+/// Returns the type. The build fails if `T` is not an integer or a float type, if
+/// `low` is larger than `high`, or if one of them is NaN.
 pub fn Bounded(
-    /// The integer type of the number.
+    /// The integer or float type of the number.
     comptime T: type,
     /// The smallest value that is permitted.
     comptime low: T,
     /// The largest value that is permitted.
     comptime high: T,
 ) type {
-    comptime std.debug.assert(@typeInfo(T) == .int and low <= high);
+    const is_float = @typeInfo(T) == .float;
+    comptime std.debug.assert(is_float or @typeInfo(T) == .int);
+    // NaN fails each comparison, so this also refuses a NaN limit.
+    comptime std.debug.assert(low <= high);
 
     return struct {
         const Self = @This();
@@ -205,16 +216,20 @@ pub fn Bounded(
         /// The largest value that is permitted.
         pub const value_max: T = high;
         /// The text for a message about a wrong value. `stdx.flags` shows it.
-        pub const value_hint = std.fmt.comptimePrint("use a whole number from {d} to {d}", .{ low, high });
+        pub const value_hint = std.fmt.comptimePrint(
+            "use a {s} from {d} to {d}",
+            .{ if (is_float) "number" else "whole number", low, high },
+        );
 
         /// The errors of `init`.
         pub const InitError = error{
-            /// The number is less than `value_min` or more than `value_max`.
+            /// The number is less than `value_min`, more than `value_max`, or NaN.
             OutOfRange,
         };
 
         /// The errors of `parse`.
-        pub const ParseError = fmt.ParseDecimalError || InitError;
+        pub const ParseError = InitError ||
+            if (is_float) fmt.ParseFloatError else fmt.ParseDecimalError;
 
         /// Makes a value.
         ///
@@ -223,12 +238,13 @@ pub fn Bounded(
         /// ```
         ///
         /// Errors:
-        /// - `error.OutOfRange`: `number` is not in the range.
+        /// - `error.OutOfRange`: `number` is not in the range, or it is NaN.
         pub fn init(
             /// The number to check.
             number: T,
         ) InitError!Self {
-            if (number < low or number > high) return error.OutOfRange;
+            // NaN fails both comparisons.
+            if (!(number >= low and number <= high)) return error.OutOfRange;
 
             return .{ .value = number };
         }
@@ -255,15 +271,20 @@ pub fn Bounded(
         /// const volume: Volume = .clamped(previous + step);
         /// ```
         ///
-        /// Returns the value.
+        /// Returns the value. Stops the program if `number` is NaN, which has no
+        /// nearer end.
         pub fn clamped(
-            /// Each number is permitted.
+            /// Each number but NaN is permitted.
             number: T,
         ) Self {
+            if (is_float) debug.assert(!std.math.isNan(number), "a bounded number is NaN", .{});
+
             return .{ .value = std.math.clamp(number, low, high) };
         }
 
-        /// Reads decimal digits, with `-` for a signed `T`. `stdx.flags` uses it.
+        /// Reads a decimal number. An integer type takes digits, with `-` for a
+        /// signed `T`. A float type takes the text that `stdx.fmt.parseFloat` takes.
+        /// `stdx.flags` uses it.
         ///
         /// ```zig
         /// const port: Port = try .parse("8080");
@@ -277,6 +298,8 @@ pub fn Bounded(
             /// The full text, with no spaces.
             text: []const u8,
         ) ParseError!Self {
+            if (is_float) return init(try fmt.parseFloat(T, text));
+
             return init(try fmt.parseDecimal(T, text));
         }
 

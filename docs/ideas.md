@@ -48,15 +48,6 @@
 
 ### `stdx.math`
 
-- [ ] an EnumSet that allows for the selective inclusion of certain mathematical properties
-    - [ ] allow negative numbers
-    - [ ] allow zero
-    - [ ] allow infinite
-    - [ ] normalised
-    - [ ] allow floats
-    - [ ] allowed rounding
-    - [ ] ...
-- [ ] (?)(*) would an expression calculator / calculation engine be useful
 - [ ] (*) add in 3d capabilities
 
 ### `stdx.Io`
@@ -292,3 +283,9 @@
 - (?) `stdx.math.Currency` / `stdx.math.currency`
     - from: `stdx.math`
     - no project handles money yet
+- an EnumSet that allows for the selective inclusion of certain mathematical properties
+    - from: `stdx.math`, with its parts: negative numbers, zero, infinite, normalised, floats, rounding
+    - `Bounded`, `Probability` and `Limit` cover the values. Rounding belongs to a calculation
+- (?)(*) an expression calculator or calculation engine
+    - from: `stdx.math`
+    - no project needs one

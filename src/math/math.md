@@ -41,7 +41,7 @@ Use it when `std.math` is not enough:
 - `Id`: one ID type for each kind of thing.
 - `Angle` and `Distance`: a value that knows its unit.
 - `Limit`: a maximum that can be `.unlimited`.
-- `Bounded`: a whole number that stays in a range.
+- `Bounded`: a whole number or a float that stays in a range.
 
 ### Graphics
 
