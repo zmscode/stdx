@@ -9,6 +9,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `docs/ideas.md` has an idea for a faster `stdx.zon` parser.
 - `docs/ideas.md` rejects the list of error types for a module and the memory
   policy by reflection.
 - `docs/style.md` has rules for types and pointers: prefer strong types and

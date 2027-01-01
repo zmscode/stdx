@@ -83,6 +83,10 @@
     - [ ] will likely utilise `stdx.math` statistical functionality
     - [ ] ensures scoring and all results are structured properly and consistent
 
+### `stdx.zon`
+
+- [ ] (*) make a parser that is much more efficient and performant, as was done for `stdx.json`
+
 ### custom `stdx` modules
 
 - [ ] (?)(*) `stdx.parsers`
