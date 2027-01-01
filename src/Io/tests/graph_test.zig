@@ -17,29 +17,28 @@ test "sample" {
     try expectGraph(sample, .{},
         \\                   ╔═══════╗
         \\                   ║ main  ║
-        \\                   ╚═══╤═══╝
+        \\                   ╚═══●═══╝
         \\                       │
         \\       ╭───────────────┼──────╮
-        \\       ├╌retry╌╌╌╌╌╌╌╌╌┼╌╌╌╌╌╌┼╌╌╌╌╮
-        \\       ▼               ▼      │    ╎
-        \\╭─────────────╮   ╭─────────╮ │    ╎
-        \\│ parse args  │   │  load   │ │    ╎
-        \\│             │   │ config  │ │    ╎
-        \\╰──────┬──────╯   ╰────┬────╯ │    ╎
+        \\       │               │      │
+        \\       ▼               ▼      │
+        \\╭──────●──────╮   ╭────●────╮ │
+        \\│ parse args  │   │  load   │ │
+        \\│             ●◀╌╌│ config  │╌┼╌╌╌╌╮
+        \\╰──────●──────╯   ╰────●────╯ │    ╎
         \\       │               │      │    ╎
         \\       ╰─────────────┬─╯      │    ╎
         \\                     ▼        │    ╎
-        \\                ╱─────────╲   │    ╎
-        \\                │ valid?  │   │    ╎
-        \\                ╲────┬────╱   │    ╎
+        \\                ╱────●────╲   │    ╎
+        \\                │ valid?  │   │    ╎ retry
+        \\                ╲────●────╱   │    ╎
         \\                     │        │    ╎
         \\               ╭─────┴──────╮ │    ╎
         \\               │ yes        ├─no   ╎
         \\               ▼            ▼      ╎
-        \\            ┌─────┐    ╭─────────╮ ╎
-        \\            │ run │    │ report  │ ╎
-        \\            └──┬──┘    ╰─────────╯ ╎
-        \\               ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+        \\            ┌──●──┐    ╭────●────╮ ╎
+        \\            │ run ●╌╌╌╌│ report  │╌╯
+        \\            └─────┘    ╰─────────╯
         \\
     );
 }
@@ -94,6 +93,89 @@ test "a view selects with keys, drags with the mouse and stays in its limits" {
     try testing.expectEqual(.ignored, view.handle(press(.tab), .{ .nodes = &.{} }, &.{}));
 }
 
+const rich: graph.Graph = .{
+    .nodes = &.{
+        .{ .label = "shell", .title = "in" },
+        .{ .label = "", .title = "rate", .width_min = 10, .height_min = 2 },
+        .{ .label = "sink" },
+    },
+    .edges = &.{
+        .{ .from = 0, .to = 1, .line = .dotted, .animated = true },
+        .{ .from = 1, .to = 2, .path = .straight },
+        .{ .from = 2, .to = 0 },
+    },
+    .groups = &.{.{ .title = "pipe", .members = &.{ 1, 2, 99 } }},
+};
+
+test "titles, groups, handles, loops and straight edges" {
+    try expectGraph(rich, .{ .draw = .{ .grid = true } },
+        \\  ·     · ╭ in ───╮ ·
+        \\          │ shell ●◀─────╮
+        \\          ╰───●───╯      │
+        \\  ·     ·     •     ·    │
+        \\         ╭•┈┈┈╯          │
+        \\╭ pipe ╌╌▼╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮│
+        \\╎ ╭ rate ●──────╮   ·   ╎│
+        \\╎ │             │       ╎│
+        \\╎ │             │       ╎│
+        \\╎ ╰──────●──────╯   ·   ╎│
+        \\╎        ⠐⠒⠤⣀           ╎│
+        \\╎            ⠉⠒⠢⢄⡀      ╎│
+        \\╎ ·     ·     ·  ⠈▼ ·   ╎│
+        \\╎             ╭───●───╮ ╎│
+        \\╎             │ sink  ●─┼╯
+        \\╎ ·     ·     ╰───────╯ ╎
+        \\╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+        \\
+    );
+}
+
+test "the same graph in ASCII, with no handles" {
+    try expectGraph(rich, .{ .draw = .{ .glyphs = .ascii, .handles = false, .tick = 2 } },
+        \\          . in ---.
+        \\          | shell |<-----+
+        \\          '---+---'      |
+        \\              |          |
+        \\         +---*+          |
+        \\. pipe --v--------------.|
+        \\| . rate -------.       ||
+        \\| |             |       ||
+        \\| |             |       ||
+        \\| '------+------'       ||
+        \\|        ....           ||
+        \\|            .....      ||
+        \\|                .v     ||
+        \\|             .-------. ||
+        \\|             | sink  +-++
+        \\|             '-------' |
+        \\'-----------------------'
+        \\
+    );
+}
+
+test "a view makes an edge from a handle, gives the inside of a node and a map" {
+    var screen: terminal.Screen = try .init(gpa, .{ .rows = 20, .columns = 30 });
+    defer screen.deinit(gpa);
+    var places: [2]graph.Place = undefined;
+    try graph.layout(chain, &places, .{});
+    var view: graph.View = .{};
+    view.draw(screen.area(), chain, &places, .{});
+
+    const column: u16 = @intCast(places[0].column + places[0].width / 2 - view.offset.column);
+    const row: u16 = @intCast(places[0].row + places[0].height - 1 - view.offset.row);
+    const to: u16 = @intCast(places[1].row - view.offset.row);
+    try testing.expectEqual(.changed, view.handle(mouse(.press, row, column), chain, &places));
+    try testing.expectEqual(.changed, view.handle(mouse(.drag, to, column), chain, &places));
+    view.draw(screen.area(), chain, &places, .{});
+    try testing.expectEqual(.connected, view.handle(mouse(.release, to, column), chain, &places));
+    try testing.expectEqual([2]u16{ 0, 1 }, view.connection);
+
+    try testing.expectEqual(1, graph.inner(screen.area(), places[0], view.offset).?.rows);
+    try testing.expectEqual(null, graph.inner(screen.area(), .{ .column = 900, .width = 5, .height = 3 }, view.offset));
+    view.drawMap(screen.area().sub(.{}, .{ .rows = 4, .columns = 8 }), &places);
+    view.drawMap(screen.area().sub(.{}, .{ .rows = 0, .columns = 0 }), &places);
+}
+
 test "measure sizes nodes that the program places" {
     var places: [2]graph.Place = .{ .{}, .{ .column = 20, .row = 6 } };
     graph.measure(chain, &places);
@@ -126,15 +208,15 @@ const sample: graph.Graph = .{
 test "sample left to right" {
     try expectGraph(sample, .{ .layout = .{ .direction = .left_right } },
         \\                    ╭─────────────╮
-        \\          ╭─ retry ▶│ parse args  ├─╮
-        \\          │       ╎ ╰─────────────╯ │                        ┌─────────┐
-        \\          │       ╎                 │                ╭─ yes ▶│   run   ├╮
-        \\          │       ╎ ╭─────────────╮ │    ╱─────────╲ │       └─────────┘╎
-        \\╔═══════╗ │       ╎ │    load     │ ├───▶│ valid?  ├─┤                  ╎
-        \\║ main  ╟─┼───────┼▶│   config    ├─╯    ╲─────────╱ │       ╭─────────╮╎
-        \\╚═══════╝ │       ╎ ╰─────────────╯                  ╰── no ▶│ report  │╎
-        \\          ╰───────┼────────────────────────────────────────╯ ╰─────────╯╎
-        \\                  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+        \\          ╭────────▶● parse args  ●─╮
+        \\          │         ╰──────●──────╯ │                        ┌─────────┐
+        \\          │                ▲        │                ╭─ yes ▶●   run   │
+        \\          │         ╭─────────────╮ │    ╱─────────╲ │       └────●────┘
+        \\╔═══════╗ │         │    load     │ ├───▶● valid?  ●─┤            ╎
+        \\║ main  ●─┼────────▶●   config    ●─╯    ╲─────────╱ │       ╭─────────╮
+        \\╚═══════╝ │         ╰─────────────╯                  ╰── no ▶● report  │
+        \\          ╰────────────────┼───────────────────────────────╯ ╰─────────╯
+        \\                           ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ retry ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
         \\
     );
 }

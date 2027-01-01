@@ -84,7 +84,10 @@ pub fn find(
     const exit: Point = .{ .u = source.u + @divFloor(source.w, 2), .v = source.v + source.h };
     const entry: Point = .{ .u = target.u + @divFloor(target.w, 2), .v = target.v - 1 };
     const search: Search = .{ .places = places, .direction = direction };
-    if (entry.v < exit.v) return search.around(source, target, exit, entry);
+    if (entry.v < exit.v) {
+        if (from != to) return search.beside(source, target);
+        return search.around(source, target, exit, entry);
+    }
 
     // Turn near the start, so that the lines from one node share a branch.
     const early = @min(exit.v + 1, entry.v);
@@ -127,14 +130,37 @@ const Search = struct {
         entry: Point,
     ) Route {
         const before = entry.v - 1;
-        const beside = @max(source.u + source.w, target.u + target.w) + 1;
-        const lane_u = search.lane(beside, @min(before, exit.v), @max(before, exit.v));
+        const past = @max(source.u + source.w, target.u + target.w) + 1;
+        const lane_u = search.lane(past, @min(before, exit.v), @max(before, exit.v));
 
         return .of(&.{
             exit,
             .{ .u = lane_u, .v = exit.v },
             .{ .u = lane_u, .v = before },
             .{ .u = entry.u, .v = before },
+            entry,
+        });
+    }
+
+    /// Gives the line to a node that is not further along: from the side of the
+    /// start, along a free lane, into the side of the end.
+    fn beside(
+        /// The nodes.
+        search: Search,
+        /// The start node.
+        source: Box,
+        /// The end node.
+        target: Box,
+    ) Route {
+        const exit: Point = .{ .u = source.u + source.w, .v = source.v + @divFloor(source.h, 2) };
+        const entry: Point = .{ .u = target.u + target.w, .v = target.v + @divFloor(target.h, 2) };
+        const wanted = @max(exit.u, entry.u) + 2;
+        const lane_u = search.lane(wanted, @min(exit.v, entry.v), @max(exit.v, entry.v));
+
+        return .of(&.{
+            exit,
+            .{ .u = lane_u, .v = exit.v },
+            .{ .u = lane_u, .v = entry.v },
             entry,
         });
     }

@@ -26,6 +26,7 @@ pub const measure = layout_module.measure;
 pub const draw = paint.draw;
 pub const bounds = paint.bounds;
 pub const DrawOptions = paint.DrawOptions;
+pub const inner = paint.inner;
 pub const LayoutOptions = layout_module.LayoutOptions;
 pub const LayoutError = layout_module.LayoutError;
 
@@ -52,6 +53,23 @@ pub const Graph = struct {
     nodes: []const Node,
     /// The arrows, at most `edges_max`.
     edges: []const Edge = &.{},
+    /// Frames around nodes that belong together, at most 64.
+    groups: []const Group = &.{},
+};
+
+/// A frame with a title around some nodes, such as the functions of one file.
+/// The layout does not know about it, so give it nodes that are near.
+///
+/// ```zig
+/// const group: stdx.Io.Terminal.graph.Group = .{ .title = "parser", .members = &.{ 1, 2 } };
+/// ```
+pub const Group = struct {
+    /// The text in the top line of the frame.
+    title: []const u8 = "",
+    /// The indices of the nodes inside.
+    members: []const u16,
+    /// How the frame and the title look.
+    style: Style = .{ .foreground = .{ .basic = .blue } },
 };
 
 /// The outline of a node.
@@ -84,6 +102,14 @@ pub const Node = struct {
     style: Style = .{},
     /// How the text looks.
     label_style: Style = .{},
+    /// A short text in the top line of the outline.
+    title: []const u8 = "",
+    /// The colour behind the node.
+    fill: ?terminal_module.Colour = null,
+    /// The fewest cells inside the outline, for content of your own: see `inner`.
+    width_min: u16 = 0,
+    /// The fewest lines inside the outline.
+    height_min: u16 = 0,
 };
 
 /// How the line of an edge looks.
@@ -96,6 +122,20 @@ pub const Line = enum {
     solid,
     /// A broken line, such as for an indirect call.
     dashed,
+    /// A line of dots.
+    dotted,
+};
+
+/// The way of the line of an edge.
+///
+/// ```zig
+/// const edge: stdx.Io.Terminal.graph.Edge = .{ .from = 0, .to = 1, .path = .straight };
+/// ```
+pub const Path = enum {
+    /// Across and down, with round corners.
+    step,
+    /// A straight line of Braille dots.
+    straight,
 };
 
 /// One arrow from a node to a node. It can start and end at the same node.
@@ -112,8 +152,12 @@ pub const Edge = struct {
     label: []const u8 = "",
     /// How the line, the head and the text look.
     style: Style = .{},
-    /// A full or a broken line.
+    /// A full or a broken line. A straight path has dots only.
     line: Line = .solid,
+    /// Steps or a straight line.
+    path: Path = .step,
+    /// Shows dots that move to the head. Change `DrawOptions.tick` to move them.
+    animated: bool = false,
 };
 
 /// The rectangle of a node, in cells of the graph. The cells of the graph have no

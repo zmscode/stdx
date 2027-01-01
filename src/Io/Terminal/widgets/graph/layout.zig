@@ -65,9 +65,11 @@ pub fn measure(
     const count = @min(graph.nodes.len, places.len);
     for (graph.nodes[0..count], places[0..count]) |node, *place| {
         const size = text_module.sizeOf(node.label);
+        const title = @min(text_module.sizeOf(node.title).width, graph_module.label_width_max);
+        const across = @max(size.width, title +| 2, node.width_min);
         // An odd width has a centre cell, so that a line down is straight.
-        place.width = (size.width + 4) | 1;
-        place.height = size.lines + 2;
+        place.width = (@min(across, std.math.maxInt(u16) - 5) + 4) | 1;
+        place.height = @min(@max(size.lines, node.height_min), std.math.maxInt(u16) - 2) + 2;
     }
 }
 

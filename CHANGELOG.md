@@ -23,8 +23,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `TextField` takes a `mask`, `suggestions` and a `message`, and has `wipe`.
 - `Terminal.checks` for typed text, and `CodeField` for a code of fixed length.
 - `Terminal.graph`: flowcharts and call graphs with automatic layout and routed
-  lines. `graph.write` prints one into a report, and `graph.View` selects, pans
-  and drags.
+  lines. `graph.write` prints one into a report, and `graph.View` selects, pans,
+  drags, connects and draws a map. Nodes have titles, colours and room for
+  your own widgets, and edges can be grouped, dotted, animated or straight.
 - `draw.writeLineChart`, `draw.writeColumnChart` and `draw.Dots`: line, scatter
   and column charts, with a canvas of Braille dots and an ASCII form.
 - `Terminal.CodeBlock` with syntax colours for Zig and JSON, and
