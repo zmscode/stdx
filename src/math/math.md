@@ -26,12 +26,19 @@ Use it when `std.math` is not enough:
 
 ### Calculations
 
+- `exactCast`: a cast between number types that gives `null` when the value would change.
 - `mulDiv`, `powMod`, `inverseMod`, `isPrime`: whole numbers without overflow.
 - `select`, `prefixSums`, `Fenwick`, `reduce`: ranks, sums of ranges and indexes.
 - `Fixed` and `CompensatedSum`: exact steps and more precise sums.
 - `bisect`, `newton`, `integrate`, `fft`: numerical methods.
 - `inverseLerp`, `remap`, `smoothstep`: change one range into another.
 - `mortonEncode2` and its family: one index for a point in a grid.
+
+### Checked types
+
+- `Percent` and `Probability`: 25 % and 0.25 cannot be mixed by accident.
+- `Id`: one ID type for each kind of thing.
+- `Angle` and `Distance`: a value that knows its unit.
 
 ### Graphics
 
@@ -64,7 +71,19 @@ const worst = latency.percentile(99).?; // 250, at most 1 part in 32 too high
 const percent = try stdx.math.mulDiv(u64, 3, 100, 4, .down); // 75
 ```
 
+## Casts between signed and unsigned
+
+| You want | Use |
+| --- | --- |
+| The same number, or no result | `stdx.math.exactCast(i64, x)` |
+| The nearest number that fits | `std.math.lossyCast(i64, x)` |
+| The same bits: the largest `u64` becomes `-1` | `@bitCast(x)` |
+
 ## Design
+
+The checked types are plain structs and enums, so they cost nothing at run time.
+Zig has no operator overloading, so arithmetic is a method call. `Angle` holds
+radians and `Distance` holds metres, and the unit is a choice at input and output.
 
 No function allocates, and no type has a lock. Each type has a size that the
 compiler knows, so it can live in a global or on the stack. With many threads,
@@ -84,6 +103,9 @@ an Apple computer with `-O fast`.
 ## Limits
 
 - For `clamp`, `lerp`, `sqrt` and sorting, use `std`.
+- `std.zon` and `std.json` do not check the range of a `Percent` or a `Probability`.
+- `std.zon` cannot read an `Id` from a number.
+- `Geometry` and `Quaternion` do not take an `Angle` or a `Distance`.
 - Matrices have a fixed size. For large matrices, use a linear algebra library,
   such as Accelerate or OpenBLAS. They use cache blocks and threads.
 - `Geometry` has no rotation, and no conversion between two setups.

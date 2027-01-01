@@ -22,6 +22,10 @@ const sample_summary = @import("samples.zig");
 const linear = @import("linear.zig");
 const prime = @import("prime.zig");
 const geometry = @import("geometry.zig");
+const cast = @import("cast.zig");
+const ratio = @import("ratio.zig");
+const id = @import("id.zig");
+const units = @import("units.zig");
 
 pub const Summary = stats.Summary;
 /// The middle, spread and outliers of a list of measurements.
@@ -38,6 +42,17 @@ pub const TopK = stats.TopK;
 pub const HyperLogLog = stats.HyperLogLog;
 pub const CountMin = stats.CountMin;
 pub const LinearFit = stats.LinearFit;
+
+pub const exactCast = cast.exactCast;
+
+pub const Percent = ratio.Percent;
+pub const Probability = ratio.Probability;
+
+pub const Id = id.Id;
+
+pub const Angle = units.Angle;
+pub const Distance = units.Distance;
+pub const ParseUnitError = units.ParseUnitError;
 
 pub const Geometry = geometry.Geometry;
 pub const GeometryOptions = geometry.Options;

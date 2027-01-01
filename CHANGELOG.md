@@ -24,6 +24,11 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.math.exactCast`, which casts between number types and gives `null` when
+  the value would change.
+- `stdx.math.Percent`, `Probability`, `Id`, `Angle` and `Distance`.
+- [docs/maths-rules.md](docs/maths-rules.md), the good and bad points of maths
+  rules in `config.zon`.
 - `stdx.Io.Terminal.Screen` and `Region`, for a full screen program. `render`
   writes only the cells that changed.
 - [docs/ideas-feasibility.md](docs/ideas-feasibility.md), the feasibility, good
