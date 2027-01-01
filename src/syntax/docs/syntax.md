@@ -1,7 +1,7 @@
 # stdx.syntax
 
 The shared parts of readers and writers: a cursor, runs of bytes, escapes, a lexer, a
-parser and the place of an error.
+parser, a tree and the place of an error.
 
 ## When to use it
 
@@ -29,6 +29,11 @@ The module knows no format. It is the first part of a larger plan, in
 - `Parser`: one token of lookahead, a depth and a list of errors, for your own
   grammar functions.
 
+#### Trees
+
+- `Tree`: the nodes of a text, in one array for each field, in the order of the
+  text.
+
 ### Write
 
 - `writeEscaped`: writes a text, with some bytes replaced.
@@ -48,7 +53,10 @@ The module knows no format. It is the first part of a larger plan, in
 
 ## Behaviour
 
-- Only `Lexer.readAll` allocates.
+- Only `Lexer.readAll` and `Tree` allocate.
+- The children of a node follow it. `Tree.children` steps from each child to the
+  next one, over its own children.
+- A `Tree` has one root. `Tree.add` asserts this.
 - A `Lexer` takes the first rule of its mode that matches. The build fails for a
   literal that comes after a shorter literal that is its start.
 - A `Lexer` gives offsets of 32 bits. `Lexer.init` refuses a text of 4 GiB or

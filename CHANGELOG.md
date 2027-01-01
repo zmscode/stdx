@@ -29,6 +29,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.syntax.Lexer` and `Rule`: a lexer from a table of rules, with modes.
 - `stdx.syntax.Parser`: lookahead, nesting limit, errors and recovery.
 - `stdx.grammars.ini`: INI files into a struct, and back.
+- `stdx.syntax.Tree`: the nodes of a text in a `MultiArrayList`.
 
 #### Fixed
 

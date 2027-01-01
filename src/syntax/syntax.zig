@@ -1,5 +1,5 @@
 //! The shared parts of readers and writers: a cursor, runs of bytes, escapes, a
-//! lexer, a parser and the place of an error.
+//! lexer, a parser, a tree and the place of an error.
 //!
 //! The overview of the module is in `docs/syntax.md`, beside this file.
 //!
@@ -16,6 +16,7 @@ const escape = @import("escape.zig");
 const lexer = @import("lexer.zig");
 const parser = @import("parser.zig");
 const scan = @import("scan.zig");
+const tree = @import("tree.zig");
 
 /// A set of byte values, for a test of one byte.
 pub const ByteSet = @import("ByteSet.zig");
@@ -45,5 +46,7 @@ pub const Run = lexer.Run;
 pub const TakeError = scan.TakeError;
 /// Copies bytes from a source to a buffer, up to a byte of a set.
 pub const takeRun = scan.takeRun;
+/// Makes a tree type for the parts of a text.
+pub const Tree = tree.Tree;
 /// Writes a text, with some bytes replaced.
 pub const writeEscaped = escape.writeEscaped;

@@ -516,7 +516,7 @@ A move and a change are in different commits, so that the review is easy.
 
 ### Phase 4: XML
 
-- [ ] 14. Add `Tree`.
+- [x] 14. Add `Tree`.
 - [ ] 15. Add `xml.Reader`.
 - [ ] 16. Add `xml.Writer`.
 - [ ] 17. Add `xml.Document`, with `write`.

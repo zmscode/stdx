@@ -190,3 +190,28 @@ pub fn main() !void {
     }
 }
 ```
+
+## Build a tree
+
+`open` adds a node that gets the next nodes as its children, until `close`.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+const Kind = enum { list, item };
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    var tree: stdx.syntax.Tree(Kind) = .init("[ab]");
+    defer tree.deinit(gpa);
+
+    _ = try tree.open(gpa, .list, 0);
+    _ = try tree.add(gpa, .item, 1, 1);
+    _ = try tree.add(gpa, .item, 2, 1);
+    tree.close(4);
+
+    var children = tree.children(.root);
+    while (children.next()) |child| std.debug.print("{s}\n", .{tree.slice(child)});
+}
+```
