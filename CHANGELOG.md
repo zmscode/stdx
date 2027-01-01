@@ -27,6 +27,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   and drags.
 - `draw.writeLineChart`, `draw.writeColumnChart` and `draw.Dots`: line, scatter
   and column charts, with a canvas of Braille dots and an ASCII form.
+- `Terminal.CodeBlock` with syntax colours for Zig and JSON, and
+  `Terminal.DiffView` with `Terminal.diff`: changed lines and words, side by side
+  or in one column.
 
 #### Changed
 

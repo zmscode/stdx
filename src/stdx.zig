@@ -69,6 +69,8 @@ test {
     _ = @import("Io/tests/path_test.zig");
     _ = @import("Io/tests/files_test.zig");
     _ = @import("Io/tests/prompt_test.zig");
+    _ = @import("Io/tests/highlight_test.zig");
+    _ = @import("Io/tests/diff_test.zig");
     _ = @import("json/tests/json_test.zig");
     _ = @import("log/tests/log_test.zig");
     _ = @import("log/tests/throttle_test.zig");

@@ -58,6 +58,11 @@ pub const Filter = @import("widgets/controls/Filter.zig");
 pub const CodeField = @import("widgets/controls/CodeField.zig");
 pub const checks = @import("widgets/controls/checks.zig");
 pub const graph = @import("widgets/graph/graph.zig");
+pub const DiffView = @import("widgets/text/DiffView.zig");
+pub const diff = @import("widgets/text/diff.zig");
+pub const CodeBlock = @import("widgets/text/CodeBlock.zig");
+pub const highlight = @import("widgets/text/highlight.zig");
+pub const Scroller = @import("widgets/text/Scroller.zig");
 
 const input_parser = @import("input/input_parser.zig");
 const colour_module = @import("../../colour/colour.zig");

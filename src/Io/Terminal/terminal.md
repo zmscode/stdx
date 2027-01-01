@@ -166,6 +166,14 @@ For a question with the arrow keys and no full screen, use
 - [`draw.writeColumnChart`](widgets/charts/column_chart.zig): vertical bars from zero.
 - [`draw.Dots`](widgets/charts/dots.zig): a canvas of Braille dots.
 
+### Code and diffs
+
+- [`CodeBlock`](widgets/text/CodeBlock.zig): source code with colours, line numbers and marked lines.
+- [`highlight`](widgets/text/highlight.zig): the tokens of a line of Zig or JSON.
+- [`DiffView`](widgets/text/DiffView.zig): a diff in one column or side by side.
+- [`diff`](widgets/text/diff.zig): the difference between two texts, or a unified diff read from text.
+- [`Scroller`](widgets/text/Scroller.zig): the position of a view of rows.
+
 ### Colour
 
 - [`setColourMode`](terminal.zig): `.auto`, `.always` or `.never`, for the whole program.
