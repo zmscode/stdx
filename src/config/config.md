@@ -10,16 +10,27 @@ The settings of a program, in a `config.zon` file that a person can edit.
 
 ## What is in it
 
-- [`File`](config.zig) makes the functions for your own settings type:
-  `writeDefault`, `load` and `expectTemplate`.
-- A chunk is a section that `stdx` owns, such as `stdx.log.Settings`,
-  `stdx.flags.Settings`, `stdx.Io.Watcher.Settings` and `Interface`. `File`
-  adds its text to a new file.
-- `Interface` is the `interface` section, with `colour`: `.auto`, `.always` or
-  `.never`. It is at the top of a new file.
-- `override` puts the flags that the user gave on top of the settings.
-- `show` writes the settings in use.
-- `apply` gives each chunk of `stdx` to its module.
+### The file
+
+- [`File`](config.zig): the functions for your own settings type.
+- `File.load`: reads the settings, and gives the defaults with no file.
+- `File.writeDefault`: makes a new file, and does not replace one.
+- `File.expectTemplate`: fails a test when the text and the type do not agree.
+- `TemplateError`: what that test can return.
+
+### The settings in use
+
+- `override`: puts the flags that the user gave on top of the settings.
+- `apply`: gives the log and interface sections to their modules.
+- `show`: writes the settings in use.
+
+### Chunks
+
+A chunk is a section that `stdx` owns. `File` adds its text to a new file. The
+chunks of other modules are `stdx.log.Settings`, `stdx.flags.Settings` and
+`stdx.Io.Watcher.Settings`.
+
+- `Interface`: the interface section, which is at the top of a new file.
 
 ## Example
 
@@ -80,6 +91,12 @@ test {
 }
 ```
 
+## Defaults
+
+- `Interface.colour`: `.auto`. Set `.always` or `.never` in `config.zon`.
+
+The other defaults are those of your settings type and of each chunk.
+
 ## Design
 
 - You write the text of a new file by hand, so that you control its comments.
@@ -97,7 +114,8 @@ test {
 - Each commented setting is on one line. `expectTemplate` cannot read a list
   that is on more than one line.
 - `override` reads the top level and one level of sections.
-- `apply` knows only the chunks of `stdx`.
+- `apply` applies only `stdx.log.Settings` and `Interface`. The program applies
+  each other chunk.
 - A program cannot change the defaults of a chunk. The build stops, because a
   section in the file would give back the default of the chunk.
 - Only a field of the settings type can be a chunk, not a field of a section.

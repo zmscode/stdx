@@ -3,11 +3,12 @@
 //!
 //! ```zig
 //! // The settings of your program, and the text of a new file.
-//! const App = stdx.config.File(struct { port: u16 = 8080 },
-//!     \\\\.{
-//!     \\\\    // .port = 8080,
-//!     \\\\}
-//!     \\\\
+//! const Settings = struct { port: u16 = 8080, log: stdx.log.Settings = .{} };
+//! const App = stdx.config.File(Settings,
+//!     \\.{
+//!     \\    // .port = 8080,
+//!     \\}
+//!     \\
 //! );
 //!
 //! // Defaults first, then the file, if there is one.
@@ -17,8 +18,9 @@
 //! // A flag that the user gave wins over the file.
 //! stdx.config.override(&parsed.value, args);
 //!
-//! // With a `log: stdx.log.Settings` field, this gives the section to `stdx.log`.
+//! // Give the `log` section to `stdx.log`.
 //! try stdx.config.apply(io, .cwd(), parsed.value);
+//! defer stdx.log.closeExport();
 //! ```
 
 const std = @import("std");
@@ -74,6 +76,7 @@ pub fn File(
     comptime T: type,
     /// The text of a new file. It shows each setting with its default, one to a
     /// line, as in `// .port = 8080,`. Leave out the chunks: `File` adds them.
+    /// With a chunk, `.{` and the last `}` must each be on their own line.
     comptime text: []const u8,
 ) type {
     return struct {
@@ -309,15 +312,16 @@ fn expectShown(
     }
 }
 
-/// Gives each chunk of `stdx` to its module: `stdx.log.Settings` and `Interface`.
+/// Gives the `stdx.log.Settings` chunk and the `Interface` chunk to their modules.
 ///
 /// ```zig
 /// try stdx.config.apply(io, .cwd(), parsed.value);
 /// defer stdx.log.closeExport();
 /// ```
 ///
-/// It finds a chunk by its type, not its name. A type with no chunk of `stdx`, or
-/// with two of one type, stops the build. For the effects, see
+/// It finds a chunk by its type, not its name. A type with neither chunk, or with
+/// two of one type, stops the build. It does not apply the other chunks, such as
+/// `stdx.flags.Settings`. For the effects, see
 /// `stdx.log.Settings.apply` and `stdx.Io.Terminal.setColourMode`. An error
 /// changes nothing.
 ///
