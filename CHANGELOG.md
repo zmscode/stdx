@@ -24,6 +24,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- [docs/screen-design.md](docs/screen-design.md), a proposed design for a screen
+  buffer and regions in `stdx.Io.Terminal`.
 - `stdx.os.run`, which runs a program with input, captured output, a time limit
   and a memory limit, and reports its time and peak memory. macOS and Linux only.
 - `stdx.math.SampleSummary` and `percentileOfSorted`: the median, percentiles
