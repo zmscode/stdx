@@ -10,8 +10,8 @@ is a **sketch** of each API.
 It has not been compiled. Each "How it looks" block is a drawing of the target,
 not output from real code. It shows shape without colour.
 
-Built on 2027-01-01: parts 1 to 10, 17 to 19, 21 to 23, 27 and 29. The others
-wait until a command of `toolsx` uses them. The built names can differ from the
+Built on 2027-01-01: parts 1 to 10, 12, 13, 17 to 19, 21 to 23 and 27 to 29.
+The others wait until a command of `toolsx` uses them. The built names can differ from the
 sketches below. `src/Io/Terminal/terminal.md` lists them.
 
 - Prompts are `stdx.Io.select` and `selectMany`, beside `ask`, `confirm` and
@@ -818,7 +818,7 @@ How it looks:
 | command palette                        | part 23 in a dialog                   |
 | calendar, pie chart, big digits        | no use here                           |
 | images, QR codes, 3D, shader effects   | no use here                           |
-| Markdown viewer, code highlighting     | large, and better as its own package  |
+| Markdown viewer                        | large, and better as its own package  |
 
 ## Where the ideas come from
 
