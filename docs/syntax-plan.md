@@ -327,9 +327,9 @@ while (try reader.next()) |event| switch (event) {
 - UTF-8 only.
 - Skip the XML declaration, processing instructions and `<!DOCTYPE>`, with its
   internal subset. Never expand its entities, which prevents expansion attacks.
-- Errors: `UnexpectedEnd`, `InvalidName`, `MismatchedTag`, `DuplicateAttribute`,
-  `UnknownEntity`, `TooDeep`, `TooManyAttributes`, `MultipleRoots` and
-  `InvalidUtf8`.
+- Errors: `UnexpectedEnd`, `InvalidSyntax`, `InvalidName`, `InvalidCharacter`,
+  `MismatchedTag`, `DuplicateAttribute`, `UnknownEntity`, `TooDeep`,
+  `TooManyAttributes`, `MultipleRoots` and `InvalidUtf8`.
 - An element has at most 256 attributes unless the caller sets it.
 
 Limits: no namespace resolution (`xlink:href` is a name), no validation and no
@@ -517,7 +517,7 @@ A move and a change are in different commits, so that the review is easy.
 ### Phase 4: XML
 
 - [x] 14. Add `Tree`.
-- [ ] 15. Add `xml.Reader`.
+- [x] 15. Add `xml.Reader`.
 - [ ] 16. Add `xml.Writer`.
 - [ ] 17. Add `xml.Document`, with `write`.
 

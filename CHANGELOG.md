@@ -30,6 +30,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.syntax.Parser`: lookahead, nesting limit, errors and recovery.
 - `stdx.grammars.ini`: INI files into a struct, and back.
 - `stdx.syntax.Tree`: the nodes of a text in a `MultiArrayList`.
+- `stdx.grammars.xml.Reader` and `decode`: XML, one event at a time.
 
 #### Fixed
 

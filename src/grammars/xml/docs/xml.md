@@ -1,0 +1,62 @@
+# stdx.grammars.xml
+
+XML, as far as SVG and most data files use it.
+
+## When to use it
+
+- You read SVG, a configuration or a data file that is XML.
+- You want the line and the column of a wrong part.
+
+The module is not a full XML processor. Read [Limits](#limits) first.
+
+## What is in it
+
+### Read
+
+- `Reader`: one event at a time, with no allocation.
+- `Element`, `Attributes` and `Attribute`: a start tag and its attributes.
+- `decode` and `decodeAlloc`: the text that a part of the file stands for.
+- `Decoding` and `DecodeError`: where the text is, and why it cannot be decoded.
+
+## Defaults
+
+- `Reader.Options.diagnostic`: `null`, so the caller gets no place of an error.
+- `Reader.Options.attributes_max`: 256 for each element.
+- The largest depth is the length of `Reader.Buffers.open`, which you give.
+
+## Behaviour
+
+- The reader does not allocate. Each name and text that it gives is a part of your
+  input. Keep the input.
+- Text and values are as they are in the file. Decode them when you need the text
+  that they stand for.
+- A tag such as `<a/>` gives `element_start` and then `element_end`.
+- The reader gives the blanks between two tags inside the root as text.
+- It gives comments, also outside the root.
+- It skips the XML declaration, processing instructions and `<!DOCTYPE>`.
+- The first call of `next` checks the UTF-8 and the characters of the whole text.
+- Do not call `next` again after an error.
+- A `\r\n` and a lone `\r` decode to `\n`. In a value of an attribute, each line end
+  and tab decodes to a space.
+- `decodeAlloc` gives your input back when nothing changes. Use an arena.
+- The reader keeps no state outside itself.
+
+## Design
+
+The reader gives events from a slice, and the caller gives the memory for the open
+names. Thus a text that a stranger wrote cannot use more memory than you permit.
+
+It does not expand the entities that a `<!DOCTYPE>` declares. This prevents the
+attacks in which a short file grows to gigabytes.
+
+A diagnostic holds no text of the input.
+
+## Limits
+
+- UTF-8 only.
+- The reader does not resolve namespaces. `xlink:href` is a name like any other.
+- It does not compare a document with a schema or a DTD.
+- It knows the five entities of XML and numbers. A file with its own entities gives
+  `error.UnknownEntity`. Some drawing programs write such files.
+- It accepts each character that is not ASCII in a name. XML refuses some of them.
+- It does not read the inside of a `<!DOCTYPE>`, and accepts some wrong ones.

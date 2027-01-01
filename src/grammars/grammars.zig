@@ -16,3 +16,5 @@ pub const csv = @import("csv/csv.zig");
 pub const env = @import("env/env.zig");
 /// INI files.
 pub const ini = @import("ini/ini.zig");
+/// XML documents.
+pub const xml = @import("xml/xml.zig");
