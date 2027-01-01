@@ -41,6 +41,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.csv`: `Reader` and `Writer` for CSV and other delimited text, with no
+  allocation. `Reader.records` and `Writer.writeRecord` use your own struct.
 - `stdx.colour`: `Rgb` with hex text, OKLab mixing, contrast and the nearest of
   the 256 or 16 terminal colours, plus `BasicColour` and `Oklab`. `Rgb` and
   `BasicColour` of `stdx.Io.Terminal` are now these types.

@@ -4,6 +4,7 @@ const std = @import("std");
 
 pub const colour = @import("colour/colour.zig");
 pub const config = @import("config/config.zig");
+pub const csv = @import("csv/csv.zig");
 pub const debug = @import("debug/debug.zig");
 pub const flags = @import("flags/flags.zig");
 pub const fmt = @import("fmt/fmt.zig");
@@ -26,6 +27,7 @@ test {
 
     _ = @import("colour/tests/colour_test.zig");
     _ = @import("config/tests/config_test.zig");
+    _ = @import("csv/tests/csv_test.zig");
     _ = @import("debug/tests/debug_test.zig");
     _ = @import("flags/tests/flags_test.zig");
     _ = @import("fmt/tests/fmt_test.zig");
