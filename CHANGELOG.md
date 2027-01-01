@@ -41,7 +41,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.Io.Terminal.Screen` and `Region`, for a full screen program. `render`
   writes only the cells that changed.
 - `stdx.Io.Terminal.Session`, which sets up a full screen program and puts the
-  terminal back, and `Input.nextTimeout`. `zig build demo` shows them.
+  terminal back, and `Input.nextTimeout`. `zig build demo` shows them, with the
+  mouse too.
 - `splitRows` and `splitColumns` of `Region`, with `stdx.Io.Terminal.Length`.
 - `stdx.Io.Terminal.ListState` and `TextField`, `draw.writeList` and
   `draw.writeTable`, and `locate`, `centred` and `rect` of `Region`.
