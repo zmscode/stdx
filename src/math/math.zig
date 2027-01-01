@@ -19,6 +19,7 @@ const Complex = std.math.Complex(f64);
 
 const stats = @import("stats.zig");
 const sample_summary = @import("samples.zig");
+const interval = @import("interval.zig");
 const linear = @import("linear.zig");
 const prime = @import("prime.zig");
 const geometry = @import("geometry.zig");
@@ -34,6 +35,14 @@ pub const Summary = stats.Summary;
 pub const SampleSummary = sample_summary.SampleSummary;
 /// The value at a percentile of a sorted list.
 pub const percentileOfSorted = sample_summary.percentileOfSorted;
+/// The 95 % confidence interval of a mean.
+pub const MeanInterval = interval.MeanInterval;
+/// The mean of one set of values against the mean of a base set.
+pub const Comparison = interval.Comparison;
+/// What `Comparison.of` found about two means.
+pub const Verdict = interval.Verdict;
+/// A range of numbers, such as a confidence interval.
+pub const Range = interval.Range;
 pub const Histogram = stats.Histogram;
 pub const MovingAverage = stats.MovingAverage;
 pub const RateCounter = stats.RateCounter;

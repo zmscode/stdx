@@ -53,6 +53,7 @@ test {
     _ = @import("math/tests/bounds_test.zig");
     _ = @import("math/tests/cast_test.zig");
     _ = @import("math/tests/id_test.zig");
+    _ = @import("math/tests/interval_test.zig");
     _ = @import("math/tests/layout_test.zig");
     _ = @import("math/tests/math_test.zig");
     _ = @import("math/tests/ratio_test.zig");

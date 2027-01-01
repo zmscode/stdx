@@ -18,6 +18,8 @@ Use it when `std.math` is not enough:
 - `Summary`: count, smallest, largest, mean and spread.
 - `SampleSummary` and `percentileOfSorted`: the median, percentiles and outliers
   of a list that you have.
+- `MeanInterval`: the 95 % confidence interval of a mean.
+- `Comparison`, `Verdict` and `Range`: two means against each other.
 - `Histogram`: percentiles, such as the p99 of a latency.
 - `MovingAverage` and `RateCounter`: the current level and the current rate.
 - `SlidingExtreme`, `Reservoir`, `TopK`: the last values, a sample, the most frequent.
@@ -104,8 +106,26 @@ prime it took 0.44 µs. Miller-Rabin with 12 fixed bases took 11 µs, and with 7
 bases and Montgomery multiplication it took 1.2 µs. That is one measurement, on
 an Apple computer with `-O fast`.
 
+### Comparisons
+
+`Comparison` uses Welch's t-test. It needs only a `Summary` of each set, so the
+caller does not have to keep the values. It does not assume that the two sets have
+the same spread, which is usual for a program before and after a change. The
+uncertainty of the ratio comes from Fieller's theorem with the same limit. Thus
+the range and the verdict cannot disagree.
+
+Two other methods were rejected. The Mann-Whitney test needs all values, and it
+gives no ratio of means. A bootstrap needs all values, random numbers and memory,
+and two runs can give different answers.
+
 ## Limits
 
+- `MeanInterval` and `Comparison` assume independent values. Times of a benchmark
+  often are not, because the computer changes its speed during a run. Take the two
+  sets in turns to reduce this.
+- Times have a long tail. With few values, the true confidence is below 95 %.
+- A `Comparison` does not correct for many comparisons. In 100 comparisons of
+  equal programs, about 5 show a difference.
 - For `clamp`, `lerp`, `sqrt` and sorting, use `std`.
 - `std.zon` and `std.json` do not check the range of a `Percent` or a `Probability`.
 - `std.zon` cannot read an `Id` from a number.
