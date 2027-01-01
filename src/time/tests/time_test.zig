@@ -89,3 +89,22 @@ test "dates and times as text, and their order" {
     try testing.expectError(error.InvalidTime, Time.fromDayNanosecond(std.time.ns_per_day));
     try testing.expectError(error.InvalidDate, Date.init(10_000, 1, 1));
 }
+
+test "a date from text, and only the form that format writes" {
+    try testing.expectEqual(try Date.init(2024, 2, 29), try Date.parse("2024-02-29"));
+    for ([_][]const u8{ "", "2024-2-29", "2025-02-29", "2024/02/29", "+024-02-29", "2024-02-291" }) |text| {
+        try testing.expectError(error.InvalidDate, Date.parse(text));
+    }
+}
+
+test "addDays and weekday" {
+    const leap: Date = try .init(2024, 2, 28);
+
+    try testing.expectEqual(try Date.init(2024, 3, 1), try leap.addDays(2));
+    try testing.expectEqual(try Date.init(2023, 12, 31), try (try Date.init(2024, 1, 1)).addDays(-1));
+    try testing.expectError(error.DateOutOfRange, leap.addDays(std.math.maxInt(i64)));
+    try testing.expectError(error.DateOutOfRange, (try Date.init(0, 1, 1)).addDays(-1));
+    try testing.expectEqual(.wednesday, leap.weekday());
+    try testing.expectEqual(.thursday, (try Date.init(1970, 1, 1)).weekday());
+    try testing.expectEqual(.wednesday, (try Date.init(1969, 12, 31)).weekday());
+}

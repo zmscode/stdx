@@ -21,6 +21,45 @@ month: u8,
 /// The day of the month. The first day is 1.
 day: u8,
 
+/// A day of the week. Monday is first, as in ISO 8601.
+///
+/// ```zig
+/// const is_weekend = switch (date.weekday()) {
+///     .saturday, .sunday => true,
+///     .monday, .tuesday, .wednesday, .thursday, .friday => false,
+/// };
+/// ```
+pub const Weekday = enum {
+    /// The first day of the week.
+    monday,
+    /// The second day of the week.
+    tuesday,
+    /// The third day of the week.
+    wednesday,
+    /// The fourth day of the week.
+    thursday,
+    /// The fifth day of the week.
+    friday,
+    /// The sixth day of the week.
+    saturday,
+    /// The seventh day of the week.
+    sunday,
+};
+
+/// What `stdx.flags` shows for a wrong value.
+pub const value_hint = "use a date, such as 2027-01-31";
+
+/// Why `parse` refuses a text.
+///
+/// ```zig
+/// const result = stdx.time.Date.parse("31/01/2027");
+/// try std.testing.expectError(error.InvalidDate, result);
+/// ```
+pub const ParseError = error{
+    /// The text is not `YYYY-MM-DD`, or the calendar has no such day.
+    InvalidDate,
+};
+
 /// Why `init` refuses a date.
 ///
 /// ```zig
@@ -59,6 +98,38 @@ pub fn init(
     if (day < 1 or day > day_max) return error.InvalidDate;
 
     return .{ .year = year, .month = month, .day = day };
+}
+
+/// Reads a date in the form `2024-04-28`, which `format` writes. `stdx.flags`,
+/// `stdx.env` and `stdx.csv` use it for a field of this type.
+///
+/// ```zig
+/// const due = try stdx.time.Date.parse("2024-04-28");
+/// std.debug.assert(due.month == 4);
+/// ```
+///
+/// Returns the date. The year has 4 digits, and the month and the day have 2.
+///
+/// Errors:
+/// - `error.InvalidDate`: the text has a different form, or the calendar has no
+///   such day.
+pub fn parse(
+    /// The full text, with no spaces around it.
+    text: []const u8,
+) ParseError!Date {
+    if (text.len != "YYYY-MM-DD".len) return error.InvalidDate;
+    for (text, 0..) |byte, index| {
+        const is_dash = index == 4 or index == 7;
+        const is_correct = if (is_dash) byte == '-' else std.ascii.isDigit(byte);
+        if (!is_correct) return error.InvalidDate;
+    }
+
+    // The loop above proves that each part is only digits, and fits its type.
+    const year = std.fmt.parseInt(u16, text[0..4], 10) catch unreachable;
+    const month = std.fmt.parseInt(u8, text[5..7], 10) catch unreachable;
+    const day = std.fmt.parseInt(u8, text[8..], 10) catch unreachable;
+
+    return init(year, month, day);
 }
 
 /// Why `fromEpochDay` refuses a day number.
@@ -134,6 +205,46 @@ pub fn toEpochDay(
     const era_day = 365 * era_year + @divFloor(era_year, 4) - @divFloor(era_year, 100) + year_day;
 
     return era * 146_097 + era_day - 719_468;
+}
+
+/// Moves a date by some days.
+///
+/// ```zig
+/// // An invoice is due 30 days after its date.
+/// const issued = try stdx.time.Date.init(2024, 4, 28);
+/// const due = try issued.addDays(30);
+/// std.debug.assert(due.month == 5 and due.day == 28);
+/// ```
+///
+/// Returns the new date.
+///
+/// Errors:
+/// - `error.DateOutOfRange`: the new day is before year 0 or after year 9999.
+pub fn addDays(
+    /// The date to start from.
+    date: Date,
+    /// The number of days. A negative number goes back.
+    days: i64,
+) FromEpochDayError!Date {
+    const epoch_day = std.math.add(i64, date.toEpochDay(), days) catch return error.DateOutOfRange;
+
+    return fromEpochDay(epoch_day);
+}
+
+/// Finds the day of the week of a date.
+///
+/// ```zig
+/// const date = try stdx.time.Date.init(2024, 2, 29);
+/// std.debug.assert(date.weekday() == .thursday);
+/// ```
+///
+/// Returns the day of the week.
+pub fn weekday(
+    /// The date.
+    date: Date,
+) Weekday {
+    // 1970-01-01 was a Thursday, 3 days after a Monday.
+    return @fromBackingInt(@intCast(@mod(date.toEpochDay() + 3, 7)));
 }
 
 /// Compares two dates.

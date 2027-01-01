@@ -13,6 +13,8 @@ type and RFC 3339 text.
 ## What is in it
 
 - `Date`: a day, from year 0 to year 9999. `init` checks it.
+- `Date.parse`: reads `2024-04-28`, so a flag, a variable or a CSV cell can be a date.
+- `Date.addDays` and `weekday`: the day some days later, and its `Weekday`.
 - `Date.fromEpochDay` and `toEpochDay`: days counted from 1970-01-01.
 - `Time`: a time of day. `init` and `fromDayNanosecond` make it.
 - `writeRfc3339`: writes a `std.Io.Timestamp` as text in UTC. `Precision` selects
@@ -24,7 +26,7 @@ type and RFC 3339 text.
 ```zig
 // An invoice is due 30 days after its date. Show both days.
 const issued = try stdx.time.Date.init(2024, 4, 28);
-const due = try stdx.time.Date.fromEpochDay(issued.toEpochDay() + 30);
+const due = try issued.addDays(30);
 var buffer: [64]u8 = undefined;
 const line = try std.fmt.bufPrint(&buffer, "{f} due {f}", .{ issued, due });
 std.debug.assert(std.mem.eql(u8, line, "2024-04-28 due 2024-05-28"));
@@ -45,5 +47,5 @@ The tests check each day from year 0 to year 9999.
 
 - Years are 0 to 9999. A time outside them is an error.
 - There are no time zones and no leap seconds.
-- It does not read RFC 3339 text.
+- `Date.parse` reads a date only. The module does not read an RFC 3339 time.
 - To parse a duration such as `1h30m`, use `stdx.fmt.parseDuration`.

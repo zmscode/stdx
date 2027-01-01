@@ -14,6 +14,7 @@ const rfc3339 = @import("rfc3339.zig");
 
 pub const Date = @import("Date.zig");
 pub const Time = @import("Time.zig");
+pub const Weekday = Date.Weekday;
 
 pub const Precision = rfc3339.Precision;
 pub const WriteError = rfc3339.WriteError;

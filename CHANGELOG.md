@@ -9,6 +9,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.time.Date.parse` reads `YYYY-MM-DD`, so `stdx.flags`, `stdx.env` and
+  `stdx.csv` read a date field.
+- `stdx.time.Date.addDays` and `weekday`, with `stdx.time.Weekday`.
 - `stdx.fmt.parseIpAddress` reads an IPv4 or IPv6 address, with or without a
   port. `parseValue` uses it, so `stdx.flags`, `stdx.env` and `stdx.csv` read a
   `std.Io.net.IpAddress` field.
