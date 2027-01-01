@@ -95,11 +95,6 @@
 
 ### `stdx.heap`
 
-- [ ] (?)(*) add an improved arena allocator that helps enforce lifetimes
-    - [ ] (*) possibility to interact with `toolsx memory`
-- [ ] (?) investigate implementations of the following:
-    - [ ] `Pool(T)` controlled object allocation and reuse
-
 ### `stdx.http` (maybe `stdx.net` ?)
 
 - [ ] (?)(*) possibly add concrete types for the following:
@@ -119,12 +114,6 @@
     - [ ] ...
 
 ### `stdx.shell`
-
-- [ ] (?) further support for fish interactivity / functionality
-- [ ] posix/bash/fish:
-    - [ ] styles
-    - [ ] classify
-- [ ] [baskingspot/stdx/shell](https://github.com/baskingspot/stdx/blob/main/src/shell.zig)
 
 ### `stdx.json`
 
@@ -249,6 +238,18 @@
     - from: `stdx.math`
     - the result is `stdx.math.BigInt`, over `std.math.big.int`
     - done: 2027-01-01 11:37 +1100, commit `661f127f`
+- [x] (?)(*) add an improved arena allocator that helps enforce lifetimes
+    - from: `stdx.heap`
+    - the result is `stdx.heap.ScopeArenaAllocator`, which checks when the program runs
+    - done: 2027-01-01 10:47 +1100, commit `141da346`
+- [x] (?) further support for fish interactivity / functionality
+    - from: `stdx.shell`
+    - fish completions from a `stdx.flags` type, `writeUnset`, `writeList` and the escapes of `split`
+    - done: 2027-01-01 11:27 +1100, commit `ed132309`
+- [x] [baskingspot/stdx/shell](https://github.com/baskingspot/stdx/blob/main/src/shell.zig)
+    - from: `stdx.shell`
+    - `quote`, `word` and `expand`. No SIMD, `$$` or `$-`
+    - done: 2027-01-01 11:27 +1100, commit `ed132309`
 
 ## rejected
 
@@ -277,3 +278,15 @@
 - (*) further complex number capabilities
     - from: `stdx.math`
     - `std.math.Complex` and `std.math.complex` have the usual operations
+- `toolsx memory`, and an arena that works with it
+    - from: `stdx.heap`
+    - `toolsx` rejected the tool
+- (?) `Pool(T)` controlled object allocation and reuse
+    - from: `stdx.heap`
+    - `std.heap.MemoryPool` does this. `stdx.mem.SlotMap` and `stdx.heap.SizeClassPool` are also there
+- `styles`
+    - from: `stdx.shell`, "posix/bash/fish"
+    - the rules for each shell are already inside `stdx.shell.quote`
+- `classify`
+    - from: `stdx.shell`, "posix/bash/fish"
+    - it is the inside of `quote`, not a function that a program needs
