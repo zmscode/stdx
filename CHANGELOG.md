@@ -9,6 +9,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `docs/stdx_documentation.md`, the requirements of the documentation.
 - `stdx.syntax`, the shared parts of a parser: `Cursor`, `ByteSet`, `Diagnostic`
   and `Place`. It is step 1 of `docs/syntax-plan.md`.
 
