@@ -24,10 +24,19 @@ pub const Entry = entries_module.Entry;
 pub const SyntaxError = entries_module.SyntaxError;
 
 /// Where an error is. It never holds a value, so you can log it.
+///
+/// ```zig
+/// var diagnostic: stdx.env.Diagnostic = .{};
+/// _ = stdx.env.read(Settings, init.environ_map, &diagnostic) catch |err| {
+///     std.log.err("{t}: {s}", .{ err, diagnostic.name });
+///     return err;
+/// };
+/// ```
 pub const Diagnostic = struct {
     /// The line of the `.env` file, or 0 when the error is not in the file.
     line: usize = 0,
-    /// The name of the variable, or empty for a syntax error.
+    /// The name of the variable, or empty for a syntax error. The name is in
+    /// static memory, so it stays valid.
     name: []const u8 = "",
 };
 
@@ -43,6 +52,11 @@ pub const ReadError = error{
 pub const LoadError = ReadError || SyntaxError || Io.Dir.ReadFileAllocError;
 
 /// The options of `load`.
+///
+/// ```zig
+/// // Read `.env.local`, and accept a file of 4 KiB at most.
+/// const options: stdx.env.LoadOptions = .{ .file = ".env.local", .size_max = 4096 };
+/// ```
 pub const LoadOptions = struct {
     /// The `.env` file, or `null` to read the environment only. A file that does
     /// not exist is not an error, because a server often has none.
@@ -62,7 +76,9 @@ pub const LoadOptions = struct {
 /// Each field takes the variable with its name in capital letters: `database_url`
 /// takes `DATABASE_URL`. The types are those of `stdx.fmt.parseValue`, and an
 /// optional of these. A variable that is not set gives the default of the field,
-/// or `null`. So does an empty variable, unless the field is text.
+/// or `null`. An empty variable does the same, unless the field type is
+/// `[]const u8`. Then the value is the empty text. If a field has no default and
+/// is not optional, the function reads the empty text as its value.
 ///
 /// ```zig
 /// var diagnostic: stdx.env.Diagnostic = .{};
@@ -183,7 +199,14 @@ pub fn read(
 }
 
 /// Gives the value of one field from the text of its variable.
-fn readField(comptime Field: type, found: ?[]const u8, default: ?Field) ReadError!Field {
+fn readField(
+    /// The type of the field.
+    comptime Field: type,
+    /// The text of the variable, or `null` when it is not set.
+    found: ?[]const u8,
+    /// The default of the field, or `null` when it has none.
+    default: ?Field,
+) ReadError!Field {
     const Value, const optional = switch (@typeInfo(Field)) {
         .optional => |wrapped| .{ wrapped.child, true },
         // lint:allow switch_else: each other type is not optional.
@@ -200,14 +223,24 @@ fn readField(comptime Field: type, found: ?[]const u8, default: ?Field) ReadErro
 }
 
 /// Gives the name of the variable of a field: the same in capital letters.
-fn variableName(comptime field: []const u8) [field.len]u8 {
+fn variableName(
+    /// The name of the struct field.
+    comptime field: []const u8,
+) [field.len]u8 {
     var name: [field.len]u8 = undefined;
     _ = std.ascii.upperString(&name, field);
     return name;
 }
 
 /// Records the name and gives the error.
-fn fail(diagnostic: ?*Diagnostic, comptime name: []const u8, err: ReadError) ReadError {
+fn fail(
+    /// Gets the name, when it is not `null`.
+    diagnostic: ?*Diagnostic,
+    /// The name of the variable.
+    comptime name: []const u8,
+    /// The error to give back.
+    err: ReadError,
+) ReadError {
     // The name is in static memory, so it stays valid.
     const static = struct {
         const text = name[0..name.len].*;
@@ -217,7 +250,14 @@ fn fail(diagnostic: ?*Diagnostic, comptime name: []const u8, err: ReadError) Rea
 }
 
 /// Gives the last line that sets `name`, or 0.
-fn lineOf(gpa: Allocator, text: []const u8, name: []const u8) usize {
+fn lineOf(
+    /// Holds a value while the function reads it.
+    gpa: Allocator,
+    /// The text of the `.env` file.
+    text: []const u8,
+    /// The name of the variable.
+    name: []const u8,
+) usize {
     var entries: Entries = .init(text);
     defer entries.deinit(gpa);
     var line: usize = 0;

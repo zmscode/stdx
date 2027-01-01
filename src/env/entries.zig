@@ -17,8 +17,14 @@ pub const SyntaxError = Allocator.Error || error{
 };
 
 /// One variable of a `.env` text.
+///
+/// ```zig
+/// while (try entries.next(gpa)) |entry| {
+///     std.log.info("line {d}: {s}", .{ entry.line, entry.name });
+/// }
+/// ```
 pub const Entry = struct {
-    /// The name.
+    /// The name. It is a part of the text of the file.
     name: []const u8,
     /// The value, without quotes and escapes. It is valid until the next call of
     /// `Entries.next`.
@@ -116,7 +122,15 @@ pub const Entries = struct {
     }
 
     /// Reads the value that starts at `after`, and moves to the next line.
-    fn readValue(entries: *Entries, gpa: Allocator, after: []const u8) SyntaxError![]const u8 {
+    fn readValue(
+        /// The iterator.
+        entries: *Entries,
+        /// Holds a value with quotes.
+        gpa: Allocator,
+        /// The rest of the line after `=`, with no space at its start. It is a
+        /// part of `text`.
+        after: []const u8,
+    ) SyntaxError![]const u8 {
         if (after.len == 0 or (after[0] != '"' and after[0] != '\'')) {
             entries.skipLine();
             return plainValue(after);
@@ -132,7 +146,14 @@ pub const Entries = struct {
     }
 
     /// Reads to the closing quote into `value`.
-    fn readQuoted(entries: *Entries, gpa: Allocator, quote: u8) SyntaxError!void {
+    fn readQuoted(
+        /// The iterator. Its `index` is after the opening quote.
+        entries: *Entries,
+        /// Holds the value.
+        gpa: Allocator,
+        /// The quote that ends the value: `"` or `'`.
+        quote: u8,
+    ) SyntaxError!void {
         entries.value.clearRetainingCapacity();
         while (entries.index < entries.text.len) {
             var byte = entries.text[entries.index];
@@ -149,7 +170,10 @@ pub const Entries = struct {
 
     /// Reads the byte after a `\` in double quotes. An escape that is not known
     /// keeps its `\`.
-    fn readEscape(entries: *Entries) error{UnterminatedQuote}!u8 {
+    fn readEscape(
+        /// The iterator. Its `index` is after the `\`.
+        entries: *Entries,
+    ) error{UnterminatedQuote}!u8 {
         if (entries.index == entries.text.len) return error.UnterminatedQuote;
         const byte = entries.text[entries.index];
         switch (byte) {
@@ -167,14 +191,20 @@ pub const Entries = struct {
     }
 
     /// Gives the rest of the line at `index`, without its end.
-    fn peekLine(entries: *const Entries) []const u8 {
+    fn peekLine(
+        /// The iterator.
+        entries: *const Entries,
+    ) []const u8 {
         const rest = entries.text[entries.index..];
         const end = std.mem.findScalar(u8, rest, '\n') orelse rest.len;
         return std.mem.trimEnd(u8, rest[0..end], "\r");
     }
 
     /// Moves past the next line end.
-    fn skipLine(entries: *Entries) void {
+    fn skipLine(
+        /// The iterator.
+        entries: *Entries,
+    ) void {
         const end = std.mem.findScalarPos(u8, entries.text, entries.index, '\n') orelse {
             entries.index = entries.text.len;
             return;
@@ -185,8 +215,12 @@ pub const Entries = struct {
 };
 
 /// Cuts a comment and the space before it from a value with no quotes. A `#`
-/// with no space before it is part of the value.
-fn plainValue(line: []const u8) []const u8 {
+/// with no space before it is part of the value. A `#` that is the first byte
+/// starts a comment, so the value is empty.
+fn plainValue(
+    /// The value and the rest of its line.
+    line: []const u8,
+) []const u8 {
     var end = line.len;
     for (line, 0..) |byte, index| {
         if (byte != '#') continue;
@@ -199,7 +233,10 @@ fn plainValue(line: []const u8) []const u8 {
 }
 
 /// Tells if a shell accepts `name` as the name of a variable.
-fn isName(name: []const u8) bool {
+fn isName(
+    /// The text to test.
+    name: []const u8,
+) bool {
     if (name.len == 0 or std.ascii.isDigit(name[0])) return false;
     for (name) |byte| {
         if (!std.ascii.isAlphanumeric(byte) and byte != '_') return false;

@@ -43,8 +43,15 @@ KEY="line one
 line two\tand a tab"
 ```
 
-Double quotes read `\n`, `\r`, `\t`, `\"`, `\\` and `\$`. Single quotes keep each
-byte.
+Double quotes read `\n`, `\r`, `\t`, `\"`, `\\` and `\$`. A different escape keeps
+its `\`. Single quotes read no escapes. In both, `\r\n` becomes `\n`.
+
+## Defaults
+
+- `LoadOptions.file`: `null`, so `load` reads the environment only.
+- `LoadOptions.dir`: `null`, which is the current directory.
+- `LoadOptions.size_max`: 65,536 bytes. Set it to accept a larger file.
+- `LoadOptions.diagnostic`: `null`, so the caller gets no place of an error.
 
 ## Design
 
@@ -58,4 +65,6 @@ often secrets.
 
 - `$NAME` in a value stays as it is. `stdx.shell.expand` can change it.
 - There is no standard for `.env` files. Other tools can read a line differently.
-- A name in a struct field must be the variable name in small letters.
+- A struct field cannot take a variable that has small letters in its name.
+- A `#` at the start of a value with no quotes starts a comment. Thus
+  `COLOUR=#ff8800` gives an empty value. Write `COLOUR="#ff8800"`.
