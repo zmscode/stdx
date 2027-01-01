@@ -60,3 +60,26 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("port {d}\n", .{settings.port});
 }
 ```
+
+## Write a `.env` file
+
+`write` puts quotes around a value that needs them. A `null` field gives no line.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+pub fn main(init: std.process.Init) !void {
+    var buffer: [1024]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    const out = &stdout.interface;
+
+    try stdx.grammars.env.write(out, .{
+        .database_url = "db://local",
+        .port = @as(u16, 8080),
+        .owner = "Ada Lovelace",
+        .token = @as(?[]const u8, null),
+    });
+    try out.flush();
+}
+```

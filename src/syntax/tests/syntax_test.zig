@@ -244,3 +244,8 @@ fn fuzzCursor(_: void, smith: *testing.Smith) !void {
     const lines = std.mem.countScalar(u8, text, '\n') + 1;
     try testing.expectEqual(lines, cursor.place().line);
 }
+
+test "ByteSet joins many sets at comptime" {
+    const word = comptime ByteSet.init("_-").join(.range('a', 'z')).join(.range('A', 'Z')).join(.range('0', '9'));
+    try std.testing.expect(word.has('q') and word.has('7') and !word.has(' '));
+}

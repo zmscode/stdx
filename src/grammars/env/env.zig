@@ -1,4 +1,5 @@
-//! Settings from environment variables and `.env` files, into a struct.
+//! Settings from environment variables and `.env` files, into a struct, and a
+//! struct into a `.env` file.
 //!
 //! The overview of the module is in `docs/env.md`, beside this file.
 //!
@@ -16,6 +17,7 @@ const Environ = std.process.Environ;
 const fmt = @import("../../fmt/fmt.zig");
 const syntax = @import("../../syntax/syntax.zig");
 const entries_module = @import("entries.zig");
+const value_text = @import("../value.zig");
 
 /// The lines of a `.env` text, one variable at a time.
 pub const Entries = entries_module.Entries;
@@ -34,6 +36,19 @@ pub const ReadError = error{
 
 /// The errors of `load`.
 pub const LoadError = ReadError || SyntaxError || Io.Dir.ReadFileAllocError;
+
+/// The errors of `write`.
+pub const WriteError = Io.Writer.Error || error{
+    /// The text of a number or of a value with `format` is longer than
+    /// `value_len_max`.
+    ValueTooLong,
+    /// A float that is not finite, or an enum value with no name.
+    InvalidValue,
+};
+
+/// The longest text of one value that `write` formats, in bytes. Text fields have
+/// no limit.
+pub const value_len_max = value_text.len_max;
 
 /// The options of `load`.
 ///
@@ -180,6 +195,103 @@ pub fn read(
         };
     }
     return result;
+}
+
+/// Writes a struct as a `.env` text, one line for each field, in the order of
+/// their declaration. `parse` and `read` can read it.
+///
+/// A field can be text, a `bool`, a number, an enum, a type with `format`,
+/// `std.Io.Duration`, `stdx.mem.ByteSize`, or an optional of these. A `null` field
+/// gives no line, so `read` gives the default of the field. The empty text of an
+/// optional reads back as `null`.
+///
+/// A value with a space or another byte that a shell treats as special gets quotes.
+///
+/// ```zig
+/// try stdx.grammars.env.write(out, .{ .port = 8080, .name = "Ada Lovelace" });
+/// // PORT=8080
+/// // NAME='Ada Lovelace'
+/// ```
+///
+/// Errors:
+/// - `error.ValueTooLong` and `error.InvalidValue`: a value has no text that
+///   `read` accepts. Then `out` gets nothing.
+/// - `error.WriteFailed`: `out` refused.
+pub fn write(
+    /// Gets the text. The function does not flush it.
+    out: *Io.Writer,
+    /// A struct. The name of a field in capital letters must be a name that a
+    /// shell accepts, or the build fails.
+    settings: anytype,
+) WriteError!void {
+    const names = comptime std.meta.fieldNames(@TypeOf(settings));
+    var buffer: [value_len_max]u8 = undefined;
+    // Checks each value first, so that a wrong one leaves `out` as it was.
+    inline for (names) |field| _ = try value_text.format(&buffer, @field(settings, field));
+    inline for (names) |field| try writeLine(out, field, @field(settings, field));
+}
+
+/// Writes the line of one field, or nothing for `null`.
+fn writeLine(
+    /// Gets the line.
+    out: *Io.Writer,
+    /// The name of the struct field.
+    comptime field: []const u8,
+    /// The value of the field.
+    value: anytype,
+) WriteError!void {
+    const name = comptime variableName(field);
+    if (comptime entries_module.badByte(&name) != null) {
+        @compileError("env: a variable cannot have the name " ++ field);
+    }
+    switch (@typeInfo(@TypeOf(value))) {
+        .null => return,
+        .optional => if (value == null) return,
+        // lint:allow switch_else: each other type has a value.
+        else => {},
+    }
+
+    var buffer: [value_len_max]u8 = undefined;
+    const text = try value_text.format(&buffer, value);
+    try out.writeAll(&name);
+    try out.writeByte('=');
+    try writeValue(out, text);
+    try out.writeByte('\n');
+}
+
+/// Writes a value, with the quotes that it needs.
+fn writeValue(
+    /// Gets the value.
+    out: *Io.Writer,
+    /// The text, which can hold any bytes.
+    text: []const u8,
+) Io.Writer.Error!void {
+    // The bytes that the reader and a shell both take as they are.
+    const plain = comptime syntax.ByteSet.init("_-.,/:@%+=")
+        .join(.range('a', 'z'))
+        .join(.range('A', 'Z'))
+        .join(.range('0', '9'));
+    for (text) |byte| {
+        if (!plain.has(byte)) break;
+    } else return out.writeAll(text);
+
+    // Single quotes keep each byte as it is, but cannot hold these.
+    if (std.mem.findAny(u8, text, "'\r\n") == null) {
+        try out.writeByte('\'');
+        try out.writeAll(text);
+        return out.writeByte('\'');
+    }
+
+    try out.writeByte('"');
+    try syntax.writeEscaped(out, text, &.{
+        .{ .byte = '"', .text = "\\\"" },
+        .{ .byte = '\\', .text = "\\\\" },
+        .{ .byte = '$', .text = "\\$" },
+        .{ .byte = '\n', .text = "\\n" },
+        .{ .byte = '\r', .text = "\\r" },
+        .{ .byte = '\t', .text = "\\t" },
+    });
+    try out.writeByte('"');
 }
 
 /// Gives the value of one field from the text of its variable.

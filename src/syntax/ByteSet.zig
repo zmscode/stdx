@@ -36,6 +36,8 @@ pub fn range(
     /// The largest byte of the set.
     last: u8,
 ) ByteSet {
+    // A chain of sets at `comptime` passes the default limit of the compiler.
+    @setEvalBranchQuota(10_000);
     var set: ByteSet = .{ .table = @splat(false) };
     for (&set.table, 0..) |*member, byte| member.* = byte >= first and byte <= last;
 
@@ -56,6 +58,7 @@ pub fn join(
     /// The other set.
     other: ByteSet,
 ) ByteSet {
+    @setEvalBranchQuota(10_000);
     var joined = set;
     for (&joined.table, other.table) |*member, also| member.* = member.* or also;
 

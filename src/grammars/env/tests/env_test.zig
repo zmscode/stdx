@@ -1,5 +1,6 @@
 const std = @import("std");
 const env = @import("../env.zig");
+const stdx_mem = @import("../../../mem/mem.zig");
 const syntax = @import("../../../syntax/syntax.zig");
 const Map = std.process.Environ.Map;
 const testing = std.testing;
@@ -149,4 +150,146 @@ test "read takes an IP address" {
 
     const settings = try env.read(struct { bind: std.Io.net.IpAddress }, &map, null);
     try testing.expectEqual(80, settings.bind.getPort());
+}
+
+const Level = enum(u8) { low, high, _ };
+const Written = struct {
+    name: []const u8,
+    port: u16,
+    ratio: f64,
+    on: bool,
+    level: Level,
+    wait: std.Io.Duration,
+    limit: stdx_mem.ByteSize,
+    bind: std.Io.net.IpAddress,
+    note: ?[]const u8 = null,
+};
+
+/// Writes settings, reads them back, and expects the same.
+fn expectRoundTrip(settings: Written) !void {
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    try env.write(&out.writer, settings);
+
+    var map: Map = .init(testing.allocator);
+    defer map.deinit();
+    try env.parse(testing.allocator, out.written(), &map, null);
+    const found = try env.read(Written, &map, null);
+
+    try testing.expectEqualStrings(settings.name, found.name);
+    try testing.expectEqual(settings.port, found.port);
+    try testing.expectEqual(settings.ratio, found.ratio);
+    try testing.expectEqual(settings.on, found.on);
+    try testing.expectEqual(settings.level, found.level);
+    try testing.expectEqual(settings.wait, found.wait);
+    try testing.expectEqual(settings.limit, found.limit);
+    try testing.expectEqual(settings.bind.getPort(), found.bind.getPort());
+    // The empty text of an optional reads back as `null`.
+    const note = settings.note orelse "";
+    try testing.expectEqualStrings(note, found.note orelse "");
+    try testing.expectEqual(note.len == 0, found.note == null);
+}
+
+const sample: Written = .{
+    .name = "",
+    .port = 0,
+    .ratio = 0,
+    .on = false,
+    .level = .low,
+    .wait = .zero,
+    .limit = .{ .bytes = 0 },
+    .bind = .{ .ip4 = .loopback(80) },
+};
+
+test "write gives quotes only to a value that needs them" {
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    try env.write(&out.writer, .{
+        .url = "db://u:p@host:5/x",
+        .empty = "",
+        .name = "Ada Lovelace",
+        .money = "$5 #1",
+        .quote = "it's \"$x\"\n\t\\",
+        .gone = @as(?u8, null),
+        .none = null,
+        .count = 3,
+    });
+    try testing.expectEqualStrings(
+        \\URL=db://u:p@host:5/x
+        \\EMPTY=
+        \\NAME='Ada Lovelace'
+        \\MONEY='$5 #1'
+        \\QUOTE="it's \"\$x\"\n\t\\"
+        \\COUNT=3
+        \\
+    , out.written());
+
+    out.clearRetainingCapacity();
+    try env.write(&out.writer, .{ .wait = std.Io.Duration.fromSeconds(90), .none = std.Io.Duration.zero });
+    try testing.expectEqualStrings("WAIT=90s\nNONE=0ns\n", out.written());
+}
+
+test "write and read give the same settings" {
+    try expectRoundTrip(sample);
+    try expectRoundTrip(.{
+        .name = " #'\"\\\r\n\t$`\x00\xEF\xBB\xBF ",
+        .port = 65535,
+        .ratio = -1.5e-300,
+        .on = true,
+        .level = .high,
+        .wait = .{ .nanoseconds = -90_061_000_000_007 },
+        .limit = .{ .bytes = std.math.maxInt(u64) },
+        .bind = .{ .ip4 = .loopback(65535) },
+        .note = "a",
+    });
+
+    var prng: std.Random.DefaultPrng = .init(0x5eed);
+    const random = prng.random();
+    const alphabet = "a \t#'\"\\$=\r\n\xEF\xBB\xBF";
+    var buffer: [24]u8 = undefined;
+    for (0..5_000) |_| {
+        const text = buffer[0..random.uintLessThan(usize, buffer.len + 1)];
+        for (text) |*byte| byte.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        var settings = sample;
+        settings.name = text;
+        settings.note = text;
+        settings.port = random.int(u16);
+        settings.wait = .{ .nanoseconds = random.int(i64) };
+        settings.limit = .{ .bytes = random.int(u64) >> random.int(u6) };
+        const ratio: f64 = @bitCast(random.int(u64));
+        settings.ratio = if (std.math.isFinite(ratio)) ratio else 1;
+        try expectRoundTrip(settings);
+    }
+}
+
+test "write refuses a value that read does not accept, and writes nothing" {
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    const Row = struct { first: u8 = 1, ratio: f32 = 0, level: Level = .low };
+
+    for ([_]Row{
+        .{ .ratio = std.math.nan(f32) },
+        .{ .ratio = -std.math.inf(f32) },
+        .{ .level = @fromBackingInt(7) },
+    }) |row| {
+        try testing.expectError(error.InvalidValue, env.write(&out.writer, row));
+    }
+    const Wide = struct {
+        pub fn format(_: @This(), writer: *std.Io.Writer) std.Io.Writer.Error!void {
+            try writer.splatByteAll('x', env.value_len_max + 1);
+        }
+    };
+    try testing.expectError(error.ValueTooLong, env.write(&out.writer, .{ .a = 1, .wide = Wide{} }));
+    try testing.expectEqualStrings("", out.written());
+}
+
+test "fuzz: write and parse give the same text" {
+    try testing.fuzz({}, fuzzWrite, .{});
+}
+
+fn fuzzWrite(_: void, smith: *testing.Smith) !void {
+    var buffer: [64]u8 = undefined;
+    var settings = sample;
+    settings.name = buffer[0..smith.slice(&buffer)];
+    try expectRoundTrip(settings);
 }

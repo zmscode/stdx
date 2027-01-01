@@ -297,8 +297,12 @@ fn plainValue(
 /// Finds the first byte that stops a shell from the use of `name` as the name of
 /// a variable.
 ///
+/// ```zig
+/// const at = badByte("A B"); // 1
+/// ```
+///
 /// Returns its index, or `null` when the name is good. An empty name is not.
-fn badByte(
+pub fn badByte(
     /// The text to test.
     name: []const u8,
 ) ?usize {
