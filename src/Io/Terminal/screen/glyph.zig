@@ -31,6 +31,10 @@ pub fn textWidth(
 
 /// One character of a text, as it goes on the screen. It can be more than one
 /// code point, such as a letter with a mark or a joined emoji.
+///
+/// ```zig
+/// const glyph = next("e\u{301}!"); // 3 bytes of text, 1 cell
+/// ```
 pub const Glyph = struct {
     /// What to write.
     bytes: []const u8,
@@ -40,6 +44,7 @@ pub const Glyph = struct {
     width: u2,
 };
 
+/// The zero width joiner, which makes one emoji of two.
 const joiner = 0x200d;
 
 /// Reads the first character of `text`, with all code points that join it.
@@ -48,7 +53,8 @@ const joiner = 0x200d;
 /// const glyph = next("🇦🇺!"); // the flag, 2 cells
 /// ```
 ///
-/// Returns the character. A control character becomes a space.
+/// Returns the character. A control character becomes a space, and a byte that is
+/// not UTF-8 becomes `U+FFFD`. An empty `text` stops the program in a safe build.
 pub fn next(
     /// UTF-8 text, which is not empty.
     text: []const u8,
@@ -75,7 +81,7 @@ pub fn next(
 }
 
 /// Cuts a character to `max` bytes, between two code points and not after a
-/// joiner. A family that is too long then shows as its first person.
+/// joiner. A family that is too long then shows as its first persons.
 ///
 /// ```zig
 /// const short = fit(glyph.bytes, 14);
@@ -101,9 +107,20 @@ pub fn fit(
     return bytes[0..end];
 }
 
-const Point = struct { code: u21, len: usize };
+/// One code point of a text.
+const Point = struct {
+    /// The code point.
+    code: u21,
+    /// The number of bytes of its UTF-8.
+    len: usize,
+};
 
-fn decode(text: []const u8) ?Point {
+/// Reads the code point at the start of `text`, which is not empty. Gives `null`
+/// when the bytes there are not UTF-8.
+fn decode(
+    /// UTF-8, which is not empty.
+    text: []const u8,
+) ?Point {
     const len = std.unicode.utf8ByteSequenceLength(text[0]) catch return null;
     if (len > text.len) return null;
     const code = std.unicode.utf8Decode(text[0..len]) catch return null;
@@ -111,15 +128,28 @@ fn decode(text: []const u8) ?Point {
     return .{ .code = code, .len = len };
 }
 
-fn isControl(code: u21) bool {
+/// Tells if `code` is a control character of ASCII or Latin-1.
+fn isControl(
+    /// The code point.
+    code: u21,
+) bool {
     return code < 0x20 or (code >= 0x7f and code < 0xa0);
 }
 
 /// Gives the width of a character after `code` joins it, or `null` when `code`
 /// starts the next character. These are the common rules of Unicode grapheme
 /// clusters, not all of them.
-fn joined(first: u21, last: u21, code: u21, width: u2) ?u2 {
-    // A space or a control character takes no marks of its own.
+fn joined(
+    /// The first code point of the character.
+    first: u21,
+    /// The code point that joined last.
+    last: u21,
+    /// The code point that comes next.
+    code: u21,
+    /// The width of the character until now, in cells.
+    width: u2,
+) ?u2 {
+    // A character of no width, such as a lone mark, takes no more code points.
     if (width == 0) return null;
     // The emoji after a joiner.
     if (last == joiner and width == 2) return 2;
@@ -138,23 +168,38 @@ fn joined(first: u21, last: u21, code: u21, width: u2) ?u2 {
     }
 }
 
-fn isRegional(code: u21) bool {
+/// Tells if `code` is a regional indicator, a letter of a flag.
+fn isRegional(
+    /// The code point.
+    code: u21,
+) bool {
     return code >= 0x1f1e6 and code <= 0x1f1ff;
 }
 
-fn hasEmojiForm(code: u21) bool {
+/// Tells if a variation selector can change the width of `code`: the signs for
+/// copyright and registered, and all code points from U+203C.
+fn hasEmojiForm(
+    /// The code point.
+    code: u21,
+) bool {
     return code == 0xa9 or code == 0xae or code >= 0x203c;
 }
 
 /// Gives the number of cells of a code point that is not a control character.
-fn codeWidth(code: u21) u2 {
+fn codeWidth(
+    /// The code point.
+    code: u21,
+) u2 {
     if (isMark(code)) return 0;
 
     return if (isWide(code)) 2 else 1;
 }
 
 /// Combining marks, joiners and variation selectors.
-fn isMark(code: u21) bool {
+fn isMark(
+    /// The code point.
+    code: u21,
+) bool {
     return switch (code) {
         0x0300...0x036f, 0x0483...0x0489, 0x0591...0x05bd, 0x0610...0x061a => true,
         0x064b...0x065f, 0x0900...0x0902, 0x093c, 0x0941...0x0948, 0x094d => true,
@@ -167,7 +212,10 @@ fn isMark(code: u21) bool {
 }
 
 /// East Asian wide and full width characters, and emoji.
-fn isWide(code: u21) bool {
+fn isWide(
+    /// The code point.
+    code: u21,
+) bool {
     return switch (code) {
         0x1100...0x115f, 0x2e80...0x303e, 0x3041...0x33ff, 0x3400...0x4dbf => true,
         0x4e00...0x9fff, 0xa000...0xa4cf, 0xac00...0xd7a3, 0xf900...0xfaff => true,
@@ -181,7 +229,10 @@ fn isWide(code: u21) bool {
 }
 
 /// The symbols that show as emoji with no selector.
-fn isWideSymbol(code: u21) bool {
+fn isWideSymbol(
+    /// The code point.
+    code: u21,
+) bool {
     return switch (code) {
         0x231a...0x231b, 0x23e9...0x23ec, 0x23f0, 0x23f3, 0x25fd...0x25fe => true,
         0x2614...0x2615, 0x2648...0x2653, 0x267f, 0x2693, 0x26a1, 0x26aa...0x26ab => true,

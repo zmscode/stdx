@@ -8,6 +8,7 @@
 
 const std = @import("std");
 
+/// The type of this file: the links and their numbers.
 const LinkTable = @This();
 
 /// The most links.
@@ -58,13 +59,14 @@ pub fn intern(
     return table.count;
 }
 
-/// Gives the text of a link.
+/// Gives the text of a link. The text stays valid until `reset`.
 ///
 /// ```zig
 /// try out.writeAll(table.get(cell.link));
 /// ```
 ///
-/// Returns the text.
+/// Returns the text. An `id` of 0 stops the program in a safe build. Do not give
+/// a number that `intern` did not return.
 pub fn get(
     /// The table.
     table: *const LinkTable,
@@ -74,7 +76,7 @@ pub fn get(
     return table.bytes[table.starts[id - 1]..table.starts[id]];
 }
 
-/// Removes all links.
+/// Removes all links. The numbers start again from 1.
 ///
 /// ```zig
 /// table.reset();

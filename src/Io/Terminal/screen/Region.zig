@@ -1,4 +1,5 @@
-//! A rectangle of a `Screen`.
+//! A rectangle of a `Screen`. A cell is one place of the grid of a terminal: one
+//! line high and one character wide. A wide character takes two cells.
 //!
 //! ```zig
 //! const area = screen.area();
@@ -19,11 +20,12 @@ const Cell = cell_module.Cell;
 const Style = terminal_module.Style;
 const Position = terminal_module.Position;
 const Size = terminal_module.Size;
+/// The type of this file: a rectangle of a screen.
 const Region = @This();
 
 /// A rectangle in cells: `x` is the column and `y` is the row.
 pub const Rect = geometry.Geometry(i32, .{}).Rect;
-/// A cell for the tests of `Rect`.
+/// A point in cells, for the tests of `Rect`.
 pub const Point = geometry.Geometry(i32, .{}).Point;
 
 /// The screen that holds the cells.
@@ -53,7 +55,9 @@ pub fn rect(
 /// Finds a cell of the screen in the region, such as the cell of a mouse click.
 ///
 /// ```zig
-/// if (list.locate(mouse.position)) |cell| state.selectRow(cell.row, count);
+/// if (list.locate(mouse.position)) |cell| {
+///     if (state.at(cell.row, count)) |index| state.select(index, count);
+/// }
 /// ```
 ///
 /// Returns the cell from the corner of the region, or `null` when it is outside.
@@ -243,7 +247,9 @@ pub fn print(
 /// _ = area.printAt(.{ .row = 2, .column = end }, name, .{});
 /// ```
 ///
-/// Returns the column after the last character that it wrote.
+/// Returns the column after the last character that it wrote. It is
+/// `position.column` when it wrote nothing. A wide character at the last column
+/// shows as a space, and the result is then `columns` + 1.
 pub fn printAt(
     /// The region.
     region: Region,
@@ -293,7 +299,9 @@ pub fn printAt(
 /// const header, const body = area.splitRows(.{ .{ .fixed = 1 }, .fill });
 /// ```
 ///
-/// Returns the parts, in order. See `Length` for the lengths.
+/// Returns the parts, in order. `lengths` is a list with one
+/// `stdx.math.Length` for each part, such as `.{ .{ .fixed = 1 }, .fill }`. When
+/// the parts do not fit, the last ones become smaller first.
 pub fn splitRows(
     /// The region.
     region: Region,
@@ -318,7 +326,9 @@ pub fn splitRows(
 /// const files, const detail = area.splitColumns(.{ .{ .percent = 30 }, .fill });
 /// ```
 ///
-/// Returns the parts, in order. See `Length` for the lengths.
+/// Returns the parts, in order. `lengths` is a list with one
+/// `stdx.math.Length` for each part, such as `.{ .{ .percent = 30 }, .fill }`.
+/// When the parts do not fit, the last ones become smaller first.
 pub fn splitColumns(
     /// The region.
     region: Region,
@@ -338,7 +348,10 @@ pub fn splitColumns(
 }
 
 /// Makes a `Length` from each item of a list.
-fn toLengths(lengths: anytype) [lengths.len]layout_module.Length {
+fn toLengths(
+    /// The list, as for `splitRows`.
+    lengths: anytype,
+) [lengths.len]layout_module.Length {
     var list: [lengths.len]layout_module.Length = undefined;
     inline for (lengths, &list) |value, *length| length.* = .from(value);
 
@@ -347,7 +360,10 @@ fn toLengths(lengths: anytype) [lengths.len]layout_module.Length {
 
 /// Gives the cells of the first line that are on the screen. An old region can be
 /// larger than a screen that is smaller now.
-fn line(region: Region) []Cell {
+fn line(
+    /// The region.
+    region: Region,
+) []Cell {
     const size = region.screen.size;
     if (region.rows == 0 or region.position.row >= size.rows) return &.{};
     const start = @min(region.position.column, size.columns);
@@ -358,7 +374,18 @@ fn line(region: Region) []Cell {
 }
 
 /// Writes a character of 1 or 2 cells at a column of the first line.
-fn put(region: Region, column: u16, bytes: []const u8, width: u2, style: Style) void {
+fn put(
+    /// The region.
+    region: Region,
+    /// The column of the first cell.
+    column: u16,
+    /// One character.
+    bytes: []const u8,
+    /// The number of its cells: 1 or 2.
+    width: u2,
+    /// How it looks.
+    style: Style,
+) void {
     if (column >= region.columns) return;
     // A wide character with no room for its second cell becomes a space.
     if (width == 2 and column + 1 >= region.line().len) {
@@ -370,16 +397,34 @@ fn put(region: Region, column: u16, bytes: []const u8, width: u2, style: Style) 
     if (width == 2) region.store(column + 1, region.makeCell("", 0, style));
 }
 
-/// Puts one cell, and removes the other half of a wide character that it breaks.
 /// Makes a cell, with the number of its link.
-fn makeCell(region: Region, text: []const u8, width: u4, style: Style) Cell {
+fn makeCell(
+    /// The region, whose screen holds the links.
+    region: Region,
+    /// At most `cell_module.text_len_max` bytes of UTF-8.
+    text: []const u8,
+    /// The number of cells.
+    width: u4,
+    /// How it looks. Its link goes into the table of the screen.
+    style: Style,
+) Cell {
     var made: Cell = .init(text, width, style);
     if (style.link.len > 0) made.link = region.screen.links.intern(style.link);
 
     return made;
 }
 
-fn store(region: Region, column: u16, cell: Cell) void {
+/// Puts one cell at a column of the first line, and removes the other half of a
+/// wide character that it breaks. It does nothing for a column that is off the
+/// screen.
+fn store(
+    /// The region.
+    region: Region,
+    /// The column, from the left of the region.
+    column: u16,
+    /// The new cell.
+    cell: Cell,
+) void {
     const cells = region.line();
     if (column >= cells.len) return;
     const size = region.screen.size;
@@ -395,15 +440,26 @@ fn store(region: Region, column: u16, cell: Cell) void {
     all[index] = cell;
 }
 
-/// Makes a cell a space, and keeps its style.
-fn blank(cell: *Cell) void {
+/// Makes a cell a space, and keeps its colours, attributes and link.
+fn blank(
+    /// A cell of the screen.
+    cell: *Cell,
+) void {
     cell.text = @splat(0);
     cell.text[0] = ' ';
     cell.shape = .{ .len = 1, .width = 1 };
 }
 
-/// Adds a combining mark to the character before `column`.
-fn join(region: Region, column: u16, bytes: []const u8) void {
+/// Adds a combining mark to the character before `column`. The mark is lost when
+/// there is no character before it, or when the cell has no room for it.
+fn join(
+    /// The region.
+    region: Region,
+    /// The column after the character that gets the mark.
+    column: u16,
+    /// The UTF-8 of the mark.
+    bytes: []const u8,
+) void {
     const cells = region.line();
     var before: usize = @min(column, cells.len);
     if (before == 0) return;

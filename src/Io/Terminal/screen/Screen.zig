@@ -1,4 +1,6 @@
-//! A screen in memory. It writes only the cells that changed to the terminal.
+//! A screen in memory. It writes only the cells that changed to the terminal. A
+//! cell is one place of the grid of a terminal: one line high and one character
+//! wide.
 //!
 //! ```zig
 //! var screen: stdx.Io.Terminal.Screen = try .init(gpa, size);
@@ -22,6 +24,7 @@ const Pointer = @import("../escape/pointer.zig").Pointer;
 
 const Size = terminal_module.Size;
 const Position = terminal_module.Position;
+/// The type of this file: a screen in memory.
 const Screen = @This();
 
 /// The most cells of a screen.
@@ -187,7 +190,7 @@ pub fn invalidate(
 }
 
 /// Writes the cells that changed since the last call, and flushes the writer. It
-/// writes nothing when nothing changed.
+/// writes and flushes nothing when nothing changed.
 ///
 /// Give the writer a buffer of 64 KiB or more, so that a frame needs few system
 /// calls. The terminal must be a real one: a `no_color` mode gets the codes for

@@ -1,4 +1,5 @@
-//! One cell of a `Screen`.
+//! One cell of a `Screen`. A cell is one place of the grid of a terminal: one
+//! line high and one character wide. A wide character takes two cells.
 
 const std = @import("std");
 const terminal_module = @import("../terminal.zig");
@@ -10,6 +11,10 @@ const Colour = terminal_module.Colour;
 pub const text_len_max = 14;
 
 /// The parts of a style that are on or off.
+///
+/// ```zig
+/// const attributes: Attributes = .{ .bold = true };
+/// ```
 pub const Attributes = packed struct(u8) {
     /// Heavy letters.
     bold: bool = false,
@@ -21,11 +26,16 @@ pub const Attributes = packed struct(u8) {
     underline: bool = false,
     /// A line through the text.
     strikethrough: bool = false,
-    /// The shape of the underline, from `UnderlineStyle`. 0 without one.
+    /// The shape of the underline, as the number of an `UnderlineStyle`. It is 0
+    /// for `.single` and when there is no underline.
     underline_style: u3 = 0,
 };
 
 /// The number of cells of a character, and the length of its text.
+///
+/// ```zig
+/// const shape: Shape = .{ .len = 3, .width = 2 };
+/// ```
 pub const Shape = packed struct(u8) {
     /// The number of bytes of the text.
     len: u4,
@@ -35,6 +45,11 @@ pub const Shape = packed struct(u8) {
 
 /// A character with its style, in 32 bytes. Bytes of `text` that it does not use
 /// are 0, so that two equal cells have equal bits.
+///
+/// ```zig
+/// const cell: Cell = .init("世", 2, .{ .bold = true });
+/// try out.writeAll(cell.bytes()); // "世"
+/// ```
 pub const Cell = extern struct {
     /// UTF-8 of one character, with its combining marks.
     text: [text_len_max]u8,
@@ -62,11 +77,12 @@ pub const Cell = extern struct {
     /// const cell: Cell = .init("a", 1, .{ .bold = true });
     /// ```
     ///
-    /// Returns the cell.
+    /// Returns the cell. Its link is 0: `Region` sets the link. A `text` of more
+    /// than `text_len_max` bytes stops the program in a safe build.
     pub fn init(
         /// At most `text_len_max` bytes of UTF-8.
         text: []const u8,
-        /// The number of cells.
+        /// The number of cells: 1, 2 for a wide character, or 0 for its second cell.
         width: u4,
         /// How it looks.
         style: Style,

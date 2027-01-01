@@ -10,12 +10,17 @@ const Span = @import("StyledText.zig").Span;
 const Style = terminal_module.Style;
 
 /// How to write a line.
+///
+/// ```zig
+/// const options: LineOptions = .{ .style = .{}, .spans = &.{}, .mark = null, .tab_width = 4, .skip = 0 };
+/// ```
 pub const LineOptions = struct {
     /// The style of text with no span.
     style: Style,
-    /// The styled parts of the whole text, in order.
+    /// The styled parts of the whole text, in order. They do not overlap.
     spans: []const Span,
-    /// Goes over all other styles.
+    /// Goes over all other styles, such as for a line that stands out. `null` for
+    /// none.
     mark: ?Style,
     /// The cells between two tab stops. 0 shows a tab as one space.
     tab_width: u8,
@@ -23,17 +28,21 @@ pub const LineOptions = struct {
     skip: usize,
 };
 
-/// Writes `line`, a slice of `text`, into the first row of `row`.
+/// Writes `line`, a slice of `text`, into the first row of `row`. It does not
+/// change the cells of a tab, and it does not clear the cells after the line.
 ///
 /// ```zig
 /// drawText(row, text, text[start..end], options);
 /// ```
+///
+/// A `line` that is not part of `text` is a bug in the caller. The result is then
+/// wrong, or the program stops.
 pub fn drawText(
     /// Where to write.
     row: Region,
     /// All of the text, which the spans count in.
     text: []const u8,
-    /// The line.
+    /// The line, without a new line. It is a slice of `text`.
     line: []const u8,
     /// The styles and the scroll.
     options: LineOptions,
@@ -65,8 +74,13 @@ pub fn drawText(
     }
 }
 
-/// The first span that ends after `at`.
-fn firstSpan(spans: []const Span, at: usize) usize {
+/// Gives the index of the first span that ends after `at`, or the number of spans.
+fn firstSpan(
+    /// Spans in order, which do not overlap.
+    spans: []const Span,
+    /// A byte of the text.
+    at: usize,
+) usize {
     var low: usize = 0;
     var high = spans.len;
     while (low < high) {
@@ -77,8 +91,14 @@ fn firstSpan(spans: []const Span, at: usize) usize {
     return low;
 }
 
-/// Puts `top` over `base`: its colours where it has them, and all attributes.
-fn over(base: Style, top: Style) Style {
+/// Puts `top` over `base`. The result has the colours and the link of `top` where
+/// `top` has them, and the attributes of both.
+fn over(
+    /// The style below.
+    base: Style,
+    /// The style above.
+    top: Style,
+) Style {
     var style = base;
     if (top.foreground != .default) style.foreground = top.foreground;
     if (top.background != .default) style.background = top.background;
@@ -94,12 +114,23 @@ fn over(base: Style, top: Style) Style {
     return style;
 }
 
-/// Writes `part`, which starts `column` cells from the start of the line, without
-/// the cells that `skip` hides. Returns the column after it.
-fn write(row: Region, column: usize, skip: usize, part: []const u8, style: Style) usize {
+/// Writes `part` without the cells that `skip` hides. Returns the column after
+/// `part`, from the start of the line.
+fn write(
+    /// The line of cells to write into.
+    row: Region,
+    /// The cell of the start of `part`, from the start of the line.
+    column: usize,
+    /// The cells at the left that are out of sight.
+    skip: usize,
+    /// UTF-8 with no tab and no new line.
+    part: []const u8,
+    /// How it looks.
+    style: Style,
+) usize {
     var rest = part;
     var at = column;
-    // A wide character that is half out of sight leaves a blank cell.
+    // A wide character that is half out of sight is not written.
     while (at < skip and rest.len > 0) {
         const glyph = glyph_module.next(rest);
         at += glyph.width;

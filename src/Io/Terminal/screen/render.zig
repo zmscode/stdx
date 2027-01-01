@@ -16,28 +16,41 @@ const ColourDepth = terminal_module.ColourDepth;
 const frame_start = "\x1b[?2026h\x1b[?25l\x1b[0m";
 /// Ends synchronized output.
 const frame_end = "\x1b[?2026l";
+/// Closes a link, with OSC 8 and no URI.
 const link_end = "\x1b]8;;\x1b\\";
 /// The attributes that are on or off. The others are the shape of the underline.
 const flag_bits: u8 = 0x1f;
 
 /// What the terminal has now, as far as this frame knows.
 const Pen = struct {
+    /// Gets the codes.
     out: *Io.Writer,
+    /// `false` writes no colours.
     colours: bool,
+    /// The colours that the terminal can show.
     depth: ColourDepth,
     /// The cell of the cursor, or `null` when it is not certain.
     cursor: ?Position = null,
+    /// The attributes that are on.
     attributes: Attributes = .{},
+    /// The colour of the text, from `packColour`.
     foreground: u32 = 0,
+    /// The colour behind the text, from `packColour`.
     background: u32 = 0,
+    /// The colour of the underline, from `packColour`.
     underline_colour: u32 = 0,
     /// The link that is open.
     link: u16 = 0,
+    /// `false` writes plain underlines only.
     styled_underlines: bool,
     /// `true` after the start of the frame is written.
     started: bool = false,
 
-    fn start(pen: *Pen) Io.Writer.Error!void {
+    /// Writes the start of the frame, once.
+    fn start(
+        /// The state of the terminal.
+        pen: *Pen,
+    ) Io.Writer.Error!void {
         if (pen.started) return;
         pen.started = true;
         try pen.out.writeAll(frame_start);
@@ -74,7 +87,14 @@ pub fn render(
 }
 
 /// Writes each changed cell, and records it as shown.
-fn writeCells(screen: *Screen, pen: *Pen, all: bool) Io.Writer.Error!void {
+fn writeCells(
+    /// The screen.
+    screen: *Screen,
+    /// The state of the terminal.
+    pen: *Pen,
+    /// `true` writes each cell, changed or not.
+    all: bool,
+) Io.Writer.Error!void {
     const columns = screen.size.columns;
     for (0..screen.size.rows) |row| {
         const next = screen.cells[row * columns ..][0..columns];
@@ -92,7 +112,14 @@ fn writeCells(screen: *Screen, pen: *Pen, all: bool) Io.Writer.Error!void {
 }
 
 /// Opens the link of the next cell, or closes the one before.
-fn writeLink(screen: *const Screen, pen: *Pen, link: u16) Io.Writer.Error!void {
+fn writeLink(
+    /// The screen, which holds the links.
+    screen: *const Screen,
+    /// The state of the terminal.
+    pen: *Pen,
+    /// The number of the link, or 0 for none.
+    link: u16,
+) Io.Writer.Error!void {
     if (link == pen.link) return;
     pen.link = link;
     try pen.start();
@@ -108,7 +135,16 @@ fn writeLink(screen: *const Screen, pen: *Pen, link: u16) Io.Writer.Error!void {
 }
 
 /// Writes one cell at its place.
-fn writeCell(pen: *Pen, cell: *const Cell, position: Position, columns: u16) Io.Writer.Error!void {
+fn writeCell(
+    /// The state of the terminal.
+    pen: *Pen,
+    /// The cell.
+    cell: *const Cell,
+    /// Its place on the screen.
+    position: Position,
+    /// The width of the screen.
+    columns: u16,
+) Io.Writer.Error!void {
     try pen.start();
     if (pen.cursor == null or !std.meta.eql(pen.cursor.?, position)) try writeMove(pen.out, position);
     try writeStyle(pen, cell);
@@ -124,7 +160,10 @@ fn writeCell(pen: *Pen, cell: *const Cell, position: Position, columns: u16) Io.
 }
 
 /// Tells if each terminal gives `bytes` the same width: ASCII, boxes and blocks.
-fn hasCertainWidth(bytes: []const u8) bool {
+fn hasCertainWidth(
+    /// The UTF-8 of one cell.
+    bytes: []const u8,
+) bool {
     if (bytes.len == 1) return true;
 
     // U+2500 to U+259F in UTF-8.
@@ -133,7 +172,14 @@ fn hasCertainWidth(bytes: []const u8) bool {
 }
 
 /// Hides or shows the cursor, and ends the frame.
-fn finish(screen: *Screen, pen: *Pen, all: bool) Io.Writer.Error!void {
+fn finish(
+    /// The screen.
+    screen: *Screen,
+    /// The state of the terminal.
+    pen: *Pen,
+    /// `true` when the frame writes all cells.
+    all: bool,
+) Io.Writer.Error!void {
     const cursor = screen.cursor;
     const moved = all or !std.meta.eql(cursor, screen.shown_cursor);
     // After another program wrote, only a special shape needs to come again.
@@ -157,15 +203,29 @@ fn finish(screen: *Screen, pen: *Pen, all: bool) Io.Writer.Error!void {
 /// A short escape code that is made in memory and written at once. It is much
 /// faster than `std.fmt`.
 const Code = struct {
+    /// The code. It has room for the longest style.
     bytes: [96]u8 = undefined,
+    /// The number of bytes of the code.
     len: usize = 0,
 
-    fn add(code: *Code, text: []const u8) void {
+    /// Adds `text` to the code. Text with no room stops the program in a safe build.
+    fn add(
+        /// The code.
+        code: *Code,
+        /// The bytes to add.
+        text: []const u8,
+    ) void {
         @memcpy(code.bytes[code.len..][0..text.len], text);
         code.len += text.len;
     }
 
-    fn addNumber(code: *Code, number: u32) void {
+    /// Adds `number` in decimal.
+    fn addNumber(
+        /// The code.
+        code: *Code,
+        /// The number.
+        number: u32,
+    ) void {
         var digits: [10]u8 = undefined;
         var start: usize = digits.len;
         var rest = number;
@@ -181,7 +241,12 @@ const Code = struct {
 };
 
 /// Writes the code that puts the cursor at a cell. The code counts from 1.
-fn writeMove(out: *Io.Writer, position: Position) Io.Writer.Error!void {
+fn writeMove(
+    /// Gets the code.
+    out: *Io.Writer,
+    /// The cell. The first row and column are 0.
+    position: Position,
+) Io.Writer.Error!void {
     var code: Code = .{};
     code.add("\x1b[");
     code.addNumber(@as(u32, position.row) + 1);
@@ -192,7 +257,12 @@ fn writeMove(out: *Io.Writer, position: Position) Io.Writer.Error!void {
 }
 
 /// Writes the parts of the style of `cell` that the terminal does not have.
-fn writeStyle(pen: *Pen, cell: *const Cell) Io.Writer.Error!void {
+fn writeStyle(
+    /// The state of the terminal.
+    pen: *Pen,
+    /// The cell whose style comes next.
+    cell: *const Cell,
+) Io.Writer.Error!void {
     const foreground = if (pen.colours) shownColour(pen.depth, cell.foreground) else 0;
     const background = if (pen.colours) shownColour(pen.depth, cell.background) else 0;
     var attributes = cell.attributes;
@@ -231,9 +301,14 @@ fn writeStyle(pen: *Pen, cell: *const Cell) Io.Writer.Error!void {
     try pen.out.writeAll(code.bytes[0..code.len]);
 }
 
-/// Gives the colour of a cell as the terminal can show it. Both are from
-/// `packColour`.
-fn shownColour(depth: ColourDepth, bits: u32) u32 {
+/// Gives the colour of a cell as the terminal can show it. The result is also in
+/// the form of `packColour`.
+fn shownColour(
+    /// The colours that the terminal can show.
+    depth: ColourDepth,
+    /// The colour, from `packColour`.
+    bits: u32,
+) u32 {
     const kind = bits >> 24;
     // The default and the basic colours are on each terminal.
     if (depth == .full or kind < 2) return bits;
@@ -245,8 +320,14 @@ fn shownColour(depth: ColourDepth, bits: u32) u32 {
     return cell_module.packColour(depth.reduce(colour));
 }
 
-/// Adds the numbers of the attributes in `bits`.
-fn addAttributes(code: *Code, bits: u8) void {
+/// Adds the numbers of the attributes in `bits`: bold, dim, italic, underline and
+/// strikethrough.
+fn addAttributes(
+    /// The code.
+    code: *Code,
+    /// The flags of an `Attributes`.
+    bits: u8,
+) void {
     for ([_][]const u8{ "1;", "2;", "3;", "4;", "9;" }, 0..) |number, bit| {
         if (bits & @as(u8, 1) << @intCast(bit) != 0) code.add(number);
     }
@@ -254,7 +335,14 @@ fn addAttributes(code: *Code, bits: u8) void {
 
 /// Adds the attributes that `new` has and `was` does not, and the shape of the
 /// underline.
-fn addUnderline(code: *Code, was: Attributes, new: Attributes) void {
+fn addUnderline(
+    /// The code.
+    code: *Code,
+    /// The attributes that the terminal has.
+    was: Attributes,
+    /// The attributes that it must have.
+    new: Attributes,
+) void {
     const old_bits: u8 = @bitCast(was);
     const new_bits: u8 = @bitCast(new);
     addAttributes(code, new_bits & flag_bits & ~old_bits);
@@ -267,7 +355,12 @@ fn addUnderline(code: *Code, was: Attributes, new: Attributes) void {
 }
 
 /// Adds the colour of the underline, from `packColour`.
-fn addUnderlineColour(code: *Code, colour: u32) void {
+fn addUnderlineColour(
+    /// The code.
+    code: *Code,
+    /// The colour, from `packColour`.
+    colour: u32,
+) void {
     const value = colour & 0xff_ffff;
     switch (colour >> 24) {
         0 => code.add("59"),
@@ -290,7 +383,14 @@ fn addUnderlineColour(code: *Code, colour: u32) void {
 
 /// Adds the numbers of one colour, from `packColour`. `base` is 30 for the
 /// foreground and 40 for the background.
-fn addColour(code: *Code, colour: u32, base: u8) void {
+fn addColour(
+    /// The code.
+    code: *Code,
+    /// The colour, from `packColour`.
+    colour: u32,
+    /// 30 for the foreground, and 40 for the background.
+    base: u8,
+) void {
     const value = colour & 0xff_ffff;
     switch (colour >> 24) {
         0 => code.addNumber(base + 9),

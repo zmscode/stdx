@@ -13,11 +13,17 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const terminal_module = @import("../terminal.zig");
 
+/// The type of this file: text with styles.
 const StyledText = @This();
 const Style = terminal_module.Style;
 const Colour = terminal_module.Colour;
 
 /// A style for a part of a text.
+///
+/// ```zig
+/// // The first 5 bytes are bold.
+/// const span: Span = .{ .start = 0, .end = 5, .style = .{ .bold = true } };
+/// ```
 pub const Span = struct {
     /// The first byte.
     start: usize,
@@ -31,7 +37,20 @@ pub const Span = struct {
 const parameters_max = 32;
 
 /// The part of an escape code that `appendAnsi` is in.
-const State = enum { text, escape, control, string, string_escape, charset };
+const State = enum {
+    /// Plain text.
+    text,
+    /// After the Escape byte.
+    escape,
+    /// In a code that starts with `ESC [`.
+    control,
+    /// In a code with a string, such as `ESC ]`.
+    string,
+    /// After an Escape byte in a string.
+    string_escape,
+    /// After `ESC (`, which selects a set of characters.
+    charset,
+};
 
 /// The text, with no escape codes.
 bytes: std.ArrayList(u8) = .empty,
@@ -39,8 +58,11 @@ bytes: std.ArrayList(u8) = .empty,
 spans: std.ArrayList(Span) = .empty,
 /// The style that the codes of `appendAnsi` set last.
 style: Style = .{},
+/// The part of an escape code that `appendAnsi` is in.
 state: State = .text,
+/// The numbers of the code that `appendAnsi` reads.
 parameters: [parameters_max]u8 = undefined,
+/// The bytes in `parameters`. `parameters_max` + 1 for a code that is too long.
 parameters_len: usize = 0,
 /// `true` while letters stand for the lines of a box or a tree.
 line_drawing: bool = false,
@@ -98,7 +120,8 @@ pub fn text(
 /// ```
 ///
 /// Errors:
-/// - `error.OutOfMemory`: the allocator had no memory.
+/// - `error.OutOfMemory`: the allocator had no memory. The text can then hold
+///   `part` with no style.
 pub fn append(
     /// The styled text.
     styled: *StyledText,
@@ -123,15 +146,21 @@ pub fn append(
     try styled.spans.append(gpa, .{ .start = start, .end = start + part.len, .style = style });
 }
 
-/// Adds the output of a program: its colour codes become styles, and its other
-/// codes are removed. A part can end in the middle of a code.
+/// Adds the output of a program. Its style codes become styles. It removes most
+/// other codes, and each control byte below a space but new line and tab. A part
+/// can end in the middle of a code. It also changes the line-drawing letters of
+/// `ESC ( 0` to box characters.
+///
+/// A code with a byte between `ESC` and its last byte, such as `ESC ) B`, leaves
+/// that last byte in the text. `ESC ( B` is the exception.
 ///
 /// ```zig
 /// try log.appendAnsi(gpa, bytes);
 /// ```
 ///
 /// Errors:
-/// - `error.OutOfMemory`: the allocator had no memory.
+/// - `error.OutOfMemory`: the allocator had no memory. The text then holds the
+///   start of `part`.
 pub fn appendAnsi(
     /// The styled text.
     styled: *StyledText,
@@ -150,7 +179,9 @@ pub fn appendAnsi(
     if (start < part.len) try styled.append(gpa, part[start..], styled.style);
 }
 
-/// Removes the first `count` bytes, such as the old lines of a long log.
+/// Removes the first `count` bytes, such as the old lines of a long log. It keeps
+/// the style of the text that stays, and the memory. A `count` above the length
+/// of the text stops the program in a safe build.
 ///
 /// ```zig
 /// log.removeStart(log.text().len / 2);
@@ -171,13 +202,26 @@ pub fn removeStart(
     styled.spans.shrinkRetainingCapacity(kept);
 }
 
-/// A byte of text, and not a control or the start of a code.
-fn isPlain(byte: u8) bool {
+/// Tells if `byte` is text: a byte from a space up, a new line or a tab.
+fn isPlain(
+    /// The byte.
+    byte: u8,
+) bool {
     return byte >= ' ' or byte == '\n' or byte == '\t';
 }
 
 /// Reads one byte that `appendAnsi` cannot copy as it is.
-fn take(styled: *StyledText, gpa: Allocator, byte: u8) Allocator.Error!void {
+///
+/// Errors:
+/// - `error.OutOfMemory`: the allocator had no memory.
+fn take(
+    /// The styled text.
+    styled: *StyledText,
+    /// Owns the text.
+    gpa: Allocator,
+    /// The byte.
+    byte: u8,
+) Allocator.Error!void {
     switch (styled.state) {
         .text => {
             if (byte == 0x1b) styled.state = .escape;
@@ -205,7 +249,13 @@ fn take(styled: *StyledText, gpa: Allocator, byte: u8) Allocator.Error!void {
     if (styled.state == .escape) styled.parameters_len = 0;
 }
 
-fn takeControl(styled: *StyledText, byte: u8) void {
+/// Reads one byte of an `ESC [` code, and applies the code at its last byte.
+fn takeControl(
+    /// The styled text, in the `control` state.
+    styled: *StyledText,
+    /// The byte.
+    byte: u8,
+) void {
     if (byte >= '@' and byte <= '~') {
         const is_whole = styled.parameters_len <= parameters_max;
         if (byte == 'm' and is_whole) applyStyle(&styled.style, styled.parameters[0..styled.parameters_len]);
@@ -217,8 +267,12 @@ fn takeControl(styled: *StyledText, byte: u8) void {
     styled.parameters_len = @min(styled.parameters_len + 1, parameters_max + 1);
 }
 
-/// The character that a letter stands for in the line drawing set.
-fn lineDrawing(byte: u8) ?[]const u8 {
+/// Gives the character that `byte` stands for in the line-drawing set, or `null`
+/// when the set does not change it.
+fn lineDrawing(
+    /// The letter.
+    byte: u8,
+) ?[]const u8 {
     const letters = "jklmnqtuvwx";
     const lines = [letters.len][]const u8{ "┘", "┐", "┌", "└", "┼", "─", "├", "┤", "┴", "┬", "│" };
     const index = std.mem.findScalar(u8, letters, byte) orelse return null;
@@ -227,7 +281,12 @@ fn lineDrawing(byte: u8) ?[]const u8 {
 }
 
 /// Changes `style` as the numbers of an `ESC [ … m` code tell.
-fn applyStyle(style: *Style, parameters: []const u8) void {
+fn applyStyle(
+    /// The style to change.
+    style: *Style,
+    /// The text between `ESC [` and `m`.
+    parameters: []const u8,
+) void {
     var numbers = std.mem.splitScalar(u8, parameters, ';');
     while (numbers.next()) |part| {
         // A `:` joins the parts of one code, such as `4:3` for a curly underline.
@@ -265,13 +324,24 @@ fn applyStyle(style: *Style, parameters: []const u8) void {
     }
 }
 
-fn setUnderline(style: *Style, shape: terminal_module.UnderlineStyle) void {
+/// Turns on the underline with a shape.
+fn setUnderline(
+    /// The style to change.
+    style: *Style,
+    /// The shape of the line.
+    shape: terminal_module.UnderlineStyle,
+) void {
     style.underline = true;
     style.underline_style = shape;
 }
 
 /// Applies one code with `:` between its parts.
-fn applyGroup(style: *Style, group: []const u8) void {
+fn applyGroup(
+    /// The style to change.
+    style: *Style,
+    /// The code, such as `4:3`.
+    group: []const u8,
+) void {
     var numbers = std.mem.splitScalar(u8, group, ':');
     const head = nextNumber(&numbers) orelse return;
     switch (head) {
@@ -292,12 +362,22 @@ fn applyGroup(style: *Style, group: []const u8) void {
     }
 }
 
-fn basic(number: u8, is_bright: bool) Colour {
+/// Gives one of the 16 basic colours.
+fn basic(
+    /// The number of the colour, from 0 to 7.
+    number: u8,
+    /// `true` for the bright colour.
+    is_bright: bool,
+) Colour {
     return .{ .basic = @fromBackingInt(if (is_bright) number + 8 else number) };
 }
 
-/// Reads `5;n` or `2;r;g;b`, which follow 38 and 48.
-fn extended(numbers: *std.mem.SplitIterator(u8, .scalar)) ?Colour {
+/// Reads `5;n` or `2;r;g;b`, which follow 38, 48 and 58. Gives `null` for another
+/// kind, or for a number that is absent or above 255.
+fn extended(
+    /// The numbers after 38, 48 or 58. It takes those that it reads.
+    numbers: *std.mem.SplitIterator(u8, .scalar),
+) ?Colour {
     const kind = nextNumber(numbers) orelse return null;
     if (kind == 5) return .{ .indexed = nextNumber(numbers) orelse return null };
     if (kind != 2) return null;
@@ -308,7 +388,12 @@ fn extended(numbers: *std.mem.SplitIterator(u8, .scalar)) ?Colour {
     return .{ .rgb = .{ .r = r, .g = g, .b = b } };
 }
 
-fn nextNumber(numbers: *std.mem.SplitIterator(u8, .scalar)) ?u8 {
+/// Gives the next number of `numbers`, or `null` when there is none or it is above
+/// 255. It skips one empty part.
+fn nextNumber(
+    /// The parts of a code. It takes those that it reads.
+    numbers: *std.mem.SplitIterator(u8, .scalar),
+) ?u8 {
     // The colon form of a colour has an empty part for the colour space.
     var part = numbers.next() orelse return null;
     if (part.len == 0) part = numbers.next() orelse return null;

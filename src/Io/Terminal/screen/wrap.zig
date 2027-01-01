@@ -6,6 +6,7 @@ const glyph_module = @import("glyph.zig");
 /// Gives one line at a time. It allocates no memory.
 ///
 /// ```zig
+/// // Cut at the spaces, into lines of at most 7 cells.
 /// var lines: Lines = .{ .text = "one two three", .width = 7 };
 /// while (lines.next()) |line| try print(line); // "one two", "three"
 /// ```
@@ -17,10 +18,16 @@ pub const Lines = struct {
     /// The cells between two tab stops. 0 makes a tab one space.
     tab_width: usize = 0,
 
-    /// Gives the next line.
+    /// Gives the next line. A word that is wider than a line is cut. A character
+    /// that is wider than a line gets a line of its own.
     ///
-    /// Returns the line without the space or the new line at its end, or `null`
-    /// after the last one.
+    /// ```zig
+    /// while (lines.next()) |line| area.row(row).print(line, .{});
+    /// ```
+    ///
+    /// Returns the line, or `null` after the last one or when `width` is 0. The line
+    /// does not have the new line, or the space or tab where it was cut. It is a
+    /// slice of `text`.
     pub fn next(
         /// The lines.
         lines: *Lines,
@@ -57,7 +64,14 @@ pub const Lines = struct {
     }
 
     /// Gives the text before `end`, and starts the next line at `start`.
-    fn take(lines: *Lines, end: usize, start: usize) []const u8 {
+    fn take(
+        /// The lines.
+        lines: *Lines,
+        /// The byte after the line, in `text`.
+        end: usize,
+        /// The first byte of the next line, in `text`.
+        start: usize,
+    ) []const u8 {
         const line = std.mem.trimEnd(u8, lines.text[0..end], "\r");
         lines.text = lines.text[start..];
 
