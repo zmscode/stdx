@@ -18,6 +18,17 @@ Colours: hex text, mixing, contrast and the nearest terminal colour.
 - `BasicColour`: the 16 colours of each colour terminal.
 - `Oklab`: a colour space in which equal distances look equal.
 
+### Text, mixing and contrast
+
+- `Rgb.parse` and `Rgba.parse`: read a colour that starts with `#`.
+- `Rgb.format` and `Rgba.format`: write a colour as `#` text, with `{f}`.
+- `Rgb.ParseError`: the text is not a colour.
+- `Rgb.mix`: the colour between two colours.
+- `Rgb.luminance`: how light a colour looks.
+- `Rgb.contrast`: how well a person can read one colour on another.
+- `Rgba.over`: the colour that a person sees on a background.
+- `Oklab.fromRgb` and `Oklab.toRgb`: change between sRGB and OKLab.
+
 ### Terminal colours
 
 - `Rgb.toIndexed`: the nearest of the 256 colours.
@@ -25,21 +36,24 @@ Colours: hex text, mixing, contrast and the nearest terminal colour.
 - `Rgb.fromIndexed`: the parts of one of the 256 colours.
 - `BasicColour.rgb`: the parts of one of the 16 colours.
 
-## Example
-
-```zig
-const Theme = struct { text: stdx.colour.Rgb, background: stdx.colour.Rgb };
-
-// Refuse a theme that a person cannot read.
-fn check(theme: Theme) error{LowContrast}!void {
-    if (theme.text.contrast(theme.background) < 4.5) return error.LowContrast;
-}
-```
-
 ## Defaults
 
 - `Rgba.a`: 255, which covers all. Set the field, or give alpha digits to
   `Rgba.parse`.
+
+## Configuration
+
+This module reads no `config.zon` key and has no build option. The caller gives
+each setting in the code.
+
+## Behaviour
+
+- Memory: the module does not allocate. Each colour is a value.
+- Threads: the module has no global state.
+- Preconditions: `Rgb.mix` asserts that `amount` is from 0 to 1.
+- Range: `Oklab.toRgb` limits each part to 0 to 255.
+- Cost: `toBasic` compares the colour with all 16 colours in OKLab. For many
+  cells of one colour, keep the result.
 
 ## Design
 

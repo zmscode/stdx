@@ -1,4 +1,4 @@
-//! Measures `stdx.zon.parse` against `std.zon`, for the speed table of `zon.md`.
+//! Measures `stdx.zon.parse` against `std.zon`, for `src/zon/benchmark.md`.
 //!
 //! ```bash
 //! zig build zon-speed -Doptimize=ReleaseFast

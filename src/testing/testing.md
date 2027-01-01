@@ -28,40 +28,59 @@ Test helpers that `std.testing` does not have.
 - `GuardAllocator`: stops the program at a use of freed memory.
 - `corpus`: adds the length that `Smith` reads from each corpus entry.
 
-## Example
-
-A test checks a run-length encoder on random inputs.
-
-```zig
-fn roundTrip(_: void, gen: *stdx.testing.Gen) !void {
-    // A list of up to 32 bytes. A shorter list is easier to read after a failure.
-    var buffer: [32]u8 = undefined;
-    const text = gen.slice(u8, &buffer);
-
-    var packed_buffer: [64]u8 = undefined;
-    var out: [32]u8 = undefined;
-    // `encode` and `decode` are the code under test.
-    const result = decode(encode(text, &packed_buffer), &out);
-
-    try std.testing.expectEqualSlices(u8, text, result);
-}
-
-test "round trip" {
-    try stdx.testing.check({}, roundTrip, .{});
-}
-```
-
 ## Defaults
 
 - Number of random runs: 1000 runs. Set `CheckOptions.runs`.
 - Seed of the first run: `std.testing.random_seed`. Set it with `--seed`.
+- Steps of a `Gen.more` loop: 31 on average. A caller cannot change it.
 - Edits that make an input shorter: 5000 tries. The value is `shrink_tries_max` in
   `check.zig`, and a caller cannot change it.
 - Limit of a snapshot file: 16 MiB. A file of this size is too large. A caller
   cannot change it.
-- Snapshot update: off. Give `-Dsnapshot_update` to the build.
+- Snapshot update: off. Set the build option `-Dsnapshot_update`.
 - Allocations of one `GuardAllocator`: 10,000. Set
   `Options.allocation_count_max`.
+
+## Configuration
+
+- The build option `-Dsnapshot_update`: a boolean, off by default. With it on,
+  `expectFile` writes the file, makes its directories and passes.
+
+## Behaviour
+
+### Memory and ownership
+
+- `check` and `expectFile` use `std.testing.allocator`.
+- `GuardAllocator` gets its list of allocations from
+  `std.heap.page_allocator`, and its blocks from `mmap`.
+- The slice of `Gen.slice` points into the buffer of the caller.
+- `corpus` makes its entries at compile time. Do not free them.
+
+### Threads
+
+Threads can share a `GuardAllocator`. A `Gen` is for one run of one test body.
+
+### Platforms
+
+`GuardAllocator` needs macOS or Linux. It does not compile for Windows.
+
+### Panics
+
+- `GuardAllocator` stops the program at a use of freed memory. This is its
+  purpose.
+- It panics when it cannot block freed memory.
+- `GuardAllocator.init` needs an `allocation_count_max` above 0.
+- `Gen.index` needs a length above 0.
+- `Gen.intRangeAtMost` needs `at_least` not above `at_most`.
+
+A safe build stops when one of the last three is false.
+
+### Cost
+
+- `check` runs the body for each random input, then once for the fuzz test.
+- Each allocation of `GuardAllocator` is a system call, and uses at least two
+  pages of addresses.
+- `expectFile` blocks while it reads or writes the file.
 
 ## Design
 

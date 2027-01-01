@@ -1,0 +1,8 @@
+// The keys of stdx.config in config.zon, with their defaults.
+// The program selects the name of the section. `interface` is usual.
+.{
+    .interface = .{
+        // Colour in the output: .auto, .always or .never.
+        .colour = .auto,
+    },
+}

@@ -36,36 +36,6 @@ You log with `std.log` as usual.
 - `Settings`: the log section of the config file.
 - `Throttle`: one line in each interval, with a count of the others.
 
-## Example
-
-```zig
-// In the root file of the program, this line goes outside each function:
-// pub const std_options: std.Options = .{ .log_level = .debug, .logFn = stdx.log.logFn };
-
-// Keep a copy of the log, and show only what matters.
-try stdx.log.exportTo(io, .cwd(), "server.log");
-defer stdx.log.closeExport();
-const before = stdx.log.getLevel();
-defer stdx.log.setLevel(before);
-stdx.log.setLevel(.info);
-
-// The line on stderr is like: 14:54:26Z warning(net): slow peer=a
-std.log.scoped(.net).warn("slow peer={s}", .{"a"});
-
-// A failure that repeats gets one line each second.
-var throttle: stdx.log.Throttle = .default;
-if (throttle.admit(.now(io, .awake))) |held_back| {
-    std.log.warn("accept failed, {d} more held back", .{held_back});
-}
-```
-
-To select a file format, build with `-Dlog_export=txt` or `-Dlog_export=zon`. The
-default is `none`. A project that depends on `stdx` passes the option on:
-
-```zig
-const stdx = b.dependency("stdx", .{ .target = target, .optimize = optimize, .log_export = log_export });
-```
-
 ## Defaults
 
 - `level`: `std.log.default_level`. Change it with `setLevel`.
@@ -76,6 +46,50 @@ const stdx = b.dependency("stdx", .{ .target = target, .optimize = optimize, .lo
 - `Settings.path`: `null`, which sends the records to stdout. Set it in `config.zon`.
 - `Throttle.default`: one line each 1 second. Make another with `Throttle.init`.
 
+## Configuration
+
+The program selects the name of the section. [`config.zon`](config.zon) shows the
+keys. `Settings.apply`, or `stdx.config.apply`, puts them to use.
+
+- `level`: `.err`, `.warn`, `.info` or `.debug`. Default `.info`. It hides the
+  records that matter less.
+- `path`: a text or `null`. Default `null`. A path sends the records to that file,
+  and `null` sends them to stdout.
+
+The build option `-Dlog_export` is `none`, `txt` or `zon`. Default `none`. It
+selects the format of the log file. A project that depends on `stdx` passes it
+on:
+
+```zig
+const stdx = b.dependency("stdx", .{ .target = target, .optimize = optimize, .log_export = log_export });
+```
+
+To use the backend, set it in the root file of the program. Without
+`.log_level = .debug`, `std` drops records before `logFn` sees them.
+
+```zig
+pub const std_options: std.Options = .{ .log_level = .debug, .logFn = stdx.log.logFn };
+```
+
+## Behaviour
+
+- `logFn` allocates no memory. It uses a buffer of 4,096 bytes on the stack.
+- The message is ready before the lock on stderr. Thus a `format` method can log,
+  and its line comes first.
+- `logFn` holds the lock on stderr while it writes, and blocks until the write
+  ends.
+- The level, the stream and `dropped` are atomic, so all threads can use them.
+- `Throttle` is not safe for use from more than one thread.
+- `exportTo` takes an exclusive lock on the file. It blocks while another process
+  has it.
+- A cancel request does not stop a write to stdout or to the file.
+- `logFn` reports no error. A failed write to the file adds 1 to `dropped`.
+- After `closeExport`, a stream of `.file` sends the records to stdout.
+- The tests passed with all three `log_export` values on macOS (arm64). A program
+  that depends on `stdx` wrote to the terminal and both formats. Eight threads
+  wrote 1600 whole lines. It compiled for x86_64 Linux and Windows, but did not
+  run there.
+
 ## Design
 
 Levels, scopes and the filter at compile time are those of `std.log`. The colour
@@ -84,13 +98,6 @@ follows the same detection as the default, with `NO_COLOR` and `CLICOLOR_FORCE`.
 The format of the file is a build option, so a program has the code of one format
 only. A `.txt` file has the same lines with the date, for `tail` or a report. A
 `.zon` file is one list that `std.zon` reads back. It is a `stdx.zon.ListFile`.
-
-The message is ready before the lock on stderr. Thus a `format` method can log, and
-its line comes first.
-
-The tests passed with all three `log_export` values on macOS (arm64). A program
-that depends on `stdx` wrote to the terminal and both formats. Eight threads wrote
-1600 whole lines. It compiled for x86_64 Linux and Windows, but did not run there.
 
 ## Limits
 

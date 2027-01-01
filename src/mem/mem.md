@@ -35,39 +35,48 @@ Operations on slices and bytes that `std.mem` does not have.
 
 - `ByteSize`: a number of bytes that prints with a unit.
 
-## Example
-
-A build tool keeps its running jobs, then reports the end of a failed log.
-
-```zig
-const Job = struct { name: []const u8 };
-const Jobs = stdx.mem.SlotMap(Job);
-
-// The caller gives the memory, so the map never allocates.
-var slots: [8]Jobs.Slot = undefined;
-var jobs: Jobs = .init(&slots);
-const compile = try jobs.add(.{ .name = "compile" });
-
-// The job ends. An old handle finds nothing after this.
-_ = jobs.remove(compile);
-std.debug.assert(jobs.get(compile) == null);
-
-// Show only the last two lines of its output.
-const output = "build main.zig\nlink\nerror: no main\n";
-const end = stdx.mem.tailLines(output, 2);
-std.debug.assert(std.mem.eql(u8, end, "link\nerror: no main\n"));
-
-// A size prints with the largest unit that loses no byte.
-const limit: stdx.mem.ByteSize = .kib(64);
-std.debug.print("{f}\n", .{limit}); // 64KiB
-```
-
 ## Defaults
 
 - `copy`, `move` and `set`: from 128 KiB, on aarch64 with NEON, they ask the CPU
   not to keep the written bytes in the cache. A `move` that copies from the end
   does not. `set` does this only for a value whose bytes are all equal. You
   cannot change the limit.
+
+## Behaviour
+
+### Memory and ownership
+
+- No function of this module allocates.
+- `head`, `tail`, `headLines`, `tailLines` and `lines` return views of the
+  input. The input must stay valid while you use them.
+- `SlotMap` keeps its values in slots that the caller gives. A value does not
+  move. A pointer from `get` stays valid until that value is removed.
+- `remove` returns the value. The caller then owns what the value refers to.
+
+### Threads
+
+The functions keep no state. `SlotMap` and `LineIterator` have no lock.
+
+### Platforms
+
+`copy`, `move` and `set` work on each platform. The store that does not use the
+cache exists only on aarch64 with NEON. At compile time, they use `@memcpy`,
+`@memmove` and `@memset`.
+
+### Panics
+
+These are preconditions. A safe build stops when one is false. In other builds,
+the result is undefined.
+
+- `dest` of `copy` and `move` is at least as long as `source`.
+- The two ranges of `copy` do not overlap.
+- The number of slots of a `SlotMap` is at most 2^32 - 1.
+
+### Cost
+
+- `tailLines` reads from the end of the text. Its time depends on the result.
+- `headLines` reads only the lines that it returns.
+- `add`, `get` and `remove` of `SlotMap` take constant time.
 
 ## Design
 

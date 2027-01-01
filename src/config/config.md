@@ -32,70 +32,38 @@ chunks of other modules are `stdx.log.Settings`, `stdx.flags.Settings` and
 
 - `Interface`: the interface section, which is at the top of a new file.
 
-## Example
-
-```zig
-const Settings = struct {
-    // The colour of the output.
-    interface: stdx.config.Interface = .{},
-    port: u16 = 8080,
-    // The section of `stdx.log`: `level` and `path`.
-    log: stdx.log.Settings = .{},
-};
-
-const App = stdx.config.File(Settings,
-    \\.{
-    \\    // The port to listen on.
-    \\    // .port = 8080,
-    \\}
-    \\
-);
-
-const Args = struct {
-    // Optional, so that a flag changes a setting only when the user gives it.
-    port: ?u16 = null,
-    // `--log-level` changes `log.level`.
-    log_level: ?std.log.Level = null,
-    // `--colour` changes `interface.colour`.
-    colour: ?stdx.Io.Terminal.ColourMode = null,
-    // Makes a new file.
-    init: bool = false,
-    // Shows the settings in use.
-    show: bool = false,
-};
-
-pub fn main(init: std.process.Init) !void {
-    const args = stdx.flags.parse(Args, init, .{});
-    if (args.init) return App.writeDefault(init.io, .cwd(), "config.zon");
-
-    // 1. The defaults, then the file.
-    var parsed = try App.load(init.gpa, init.io, .cwd(), "config.zon", .{});
-    defer parsed.deinit();
-
-    // 2. Then the flags.
-    stdx.config.override(&parsed.value, args);
-    try stdx.config.apply(init.io, .cwd(), parsed.value);
-    defer stdx.log.closeExport();
-
-    if (args.show) {
-        var buffer: [1024]u8 = undefined;
-        var stdout = std.Io.File.stdout().writerStreaming(init.io, &buffer);
-        try stdx.config.show(&stdout.interface, parsed.value);
-        try stdout.interface.flush();
-    }
-}
-
-// Fails when the text and the type do not agree.
-test {
-    try App.expectTemplate(std.testing.allocator);
-}
-```
-
 ## Defaults
 
 - `Interface.colour`: `.auto`. Set `.always` or `.never` in `config.zon`.
+- `ReadOptions.size_max`: 16 MiB. A file of this size or larger fails to load.
+  Give another value in the last argument of `load`.
+- `ReadOptions.ignore_unknown_fields`: `false`, so a wrong key is an error.
 
 The other defaults are those of your settings type and of each chunk.
+
+## Configuration
+
+The program selects the name of each section. [`config.zon`](config.zon) shows
+the keys of this module.
+
+- `interface.colour`: `.auto`, `.always` or `.never`. Default `.auto`. It sets if
+  the output has colour.
+
+Other modules own the other chunks: [`stdx.log`](../log/log.md),
+[`stdx.flags`](../flags/flags.md) and `stdx.Io.Watcher`. There is no build
+option.
+
+## Behaviour
+
+- `load` allocates the result with `gpa`. The caller frees it with `deinit`.
+- `load` and `writeDefault` block while they use the file.
+- `writeDefault` does not replace a file.
+- `override` does not copy strings. The flags must live as long as the settings.
+- `apply` changes the log level, the log stream and the colour of the whole
+  program. `io` must live as long as the log export.
+- When `apply` fails, it changes nothing.
+- A settings type that does not fit a function stops the build. An example is two
+  chunks of one type.
 
 ## Design
 

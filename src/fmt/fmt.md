@@ -22,6 +22,7 @@ Use it for text from outside the program:
 ### Other values
 
 - `parseBool`: one of a fixed list of spellings.
+- `ParseBoolOptions`: permits any mix of capital and small letters.
 - `parseColour`: a colour that starts with `#`.
 - `parseIpAddress`: an IPv4 or IPv6 address, with or without a port.
 
@@ -29,38 +30,37 @@ Use it for text from outside the program:
 
 - `parseValue`: selects the parser from a type.
 
-## Example
+### Errors
 
-A program reads the settings of a server from a list of names and texts.
-
-```zig
-const settings = [_][2][]const u8{
-    .{ "port", "8080" },
-    .{ "timeout", "1m30s" },
-    .{ "limit", "1.5GiB" },
-};
-
-var port: u16 = 80;
-var timeout: std.Io.Duration = .fromSeconds(30);
-var limit: stdx.mem.ByteSize = .{ .bytes = 0 };
-
-for (settings) |setting| {
-    const name, const text = setting;
-    // `parseValue` selects the parser from the type of the setting.
-    if (std.mem.eql(u8, name, "port")) port = try stdx.fmt.parseValue(u16, text);
-    if (std.mem.eql(u8, name, "timeout")) timeout = try stdx.fmt.parseValue(std.Io.Duration, text);
-    if (std.mem.eql(u8, name, "limit")) limit = try stdx.fmt.parseValue(stdx.mem.ByteSize, text);
-}
-
-std.debug.assert(port == 8080 and timeout.nanoseconds == 90 * std.time.ns_per_s);
-std.debug.assert(limit.bytes == 3 << 29);
-```
+- `ParseDecimalError`: the errors of `parseDecimal`.
+- `ParseFloatError`: the errors of `parseFloat`.
+- `ParseByteSizeError`: the errors of `parseByteSize`.
+- `ParseDurationError`: the errors of `parseDuration`.
+- `ParseBoolError`: the errors of `parseBool`.
+- `ParseColourError`: the errors of `parseColour`.
+- `ParseIpAddressError`: the errors of `parseIpAddress`.
 
 ## Defaults
 
 - `ParseBoolOptions.ignore_case` is `false`. Set it to `true` in the options of `parseBool`.
 - `parseValue` reads a `bool` with the default options. To change this, call `parseBool`.
 - `parseIpAddress` gives port 0 when the text has no port.
+
+## Configuration
+
+This module reads no `config.zon` key and has no build option. The caller gives
+each setting in the code.
+
+## Behaviour
+
+- Memory: the module does not allocate. Text from `parseValue` points into your
+  input.
+- Threads: the module has no global state.
+- Zero: `parseDuration` and `parseByteSize` accept `0` with no unit.
+- Fractions: `parseDuration` and `parseByteSize` drop the part of a fraction that
+  is less than one nanosecond or one byte.
+- Build errors: a type that a parser cannot read stops the build, not the program.
+- Cost: each parser reads the text a small, fixed number of times.
 
 ## Design
 

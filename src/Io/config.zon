@@ -1,0 +1,16 @@
+// The section that `stdx.Io` reads from `config.zon`. The values are the defaults.
+.{
+    // How `stdx.Io.Watcher` watches. The program selects the paths.
+    .watch = .{
+        // The time between two looks at the files, in milliseconds. A value
+        // below 10 becomes 10.
+        .interval_ms = 250,
+        // Whether to watch the folders in a folder, to all depths.
+        .recursive = true,
+        // Names to leave out. Your list takes the place of this one.
+        .skip = .{ ".git", ".jj", ".zig-cache", "zig-out", "node_modules" },
+        // The most files and folders of one watched folder. More give
+        // `error.TooManyEntries`.
+        .entries_max = 10000,
+    },
+}

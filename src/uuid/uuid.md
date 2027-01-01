@@ -27,6 +27,9 @@ The type is `stdx.Uuid`.
 - `toText`: writes the text form, in either case.
 - `jsonStringify`: lets the JSON writer of std write an ID as a string.
 - `jsonParse`: lets the JSON reader of std read an ID from a string.
+- `format`: writes the lowercase text for `{f}` in a format string.
+- `text_len`: the 36 characters of the text form.
+- `isHyphenIndex`: tells where the text has a hyphen.
 - `ParseError`: why a text was refused.
 
 ### Read and compare
@@ -38,20 +41,26 @@ The type is `stdx.Uuid`.
 - `fromInt`: the ID of a number.
 - `order`: compares two IDs for a sort.
 - `eql`: tells if two IDs are the same.
+- `Version`: the version number, with `v4` and `v7` named.
+- `Layout`: the fields of the 128 bits.
+- `byte_len`: the 16 bytes of an ID.
+- `rfc_variant`: the variant bits of RFC 9562.
 
-## Example
+## Defaults
 
-```zig
-// An API receives an order ID as text. It must be a version 7 ID.
-const text = "017f22e2-79b0-7cc3-98c4-dc0c0c07398f";
-const id = try stdx.Uuid.parse(text);
-if (id.version() != .v7) return error.WrongVersion;
-// The ID holds the creation time, in milliseconds.
-std.debug.assert(id.unixMs().? == 1_645_557_742_000);
-// A new order gets an ID that sorts after this one.
-const next = try stdx.Uuid.generateV7(io);
-std.debug.assert(id.order(next) == .lt);
-```
+- `generateV4`, `generateV7`: the random bytes come from `io.random`. Give your
+  own bytes to `v4` or `v7` to change the source.
+- `format` and `jsonStringify`: lowercase digits. Use `toText` for uppercase.
+
+## Behaviour
+
+- Allocation: no function of the type allocates. `jsonParse` gives the allocator
+  to `std.json`, which can use it for the string.
+- Threads: a `Uuid` is a value of 16 bytes. No function has shared state.
+- Errors and panics: `generateV7` returns `error.ClockOutOfRange` for a clock
+  before 1970 or after the year 2554. It does not panic for such a clock.
+- Blocking: `generateV4` and `generateV7` ask `io` for random bytes. `generateV7`
+  also reads the clock.
 
 ## Design
 

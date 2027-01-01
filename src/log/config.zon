@@ -1,0 +1,11 @@
+// The keys of stdx.log in config.zon, with their defaults.
+// The program selects the name of the section. `log` is usual.
+.{
+    .log = .{
+        // The least important level to log: .err, .warn, .info or .debug.
+        .level = .info,
+        // The file that gets the records. null sends them to stdout.
+        // A path needs a build with -Dlog_export=txt or zon.
+        .path = null,
+    },
+}

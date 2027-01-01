@@ -1,4 +1,4 @@
-//! Measures `stdx.json` against `std.json`, for the speed table of `json.md`.
+//! Measures `stdx.json` against `std.json`, for `src/json/benchmark.md`.
 //!
 //! ```bash
 //! zig build json-speed -Doptimize=ReleaseFast

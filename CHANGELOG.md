@@ -11,6 +11,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 - `docs/stdx_documentation.md`, the requirements of the documentation.
 - `zig build test` compiles and runs the code blocks of each `examples.md`.
+- Each module has an overview with the same headings, and examples. Most modules
+  have diagrams in `visual.md`. `json` and `zon` have `benchmark.md`, and the
+  modules that read `config.zon` have an example of it, which a test checks.
 - `stdx.syntax`, the shared parts of a parser: `Cursor`, `ByteSet`, `Diagnostic`
   and `Place`. It is step 1 of `docs/syntax-plan.md`.
 

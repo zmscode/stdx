@@ -22,7 +22,9 @@ Use it when `std.math` is not enough:
 - `Comparison`, `Verdict` and `Range`: two means against each other.
 - `Histogram`: percentiles, such as the p99 of a latency.
 - `MovingAverage` and `RateCounter`: the current level and the current rate.
-- `SlidingExtreme`, `Reservoir`, `TopK`: the last values, a sample, the most frequent.
+- `SlidingExtreme` and `Extreme`: the smallest or largest of the last values.
+- `Reservoir`: a random sample of a stream.
+- `TopK`: the most frequent items of a stream.
 - `HyperLogLog` and `CountMin`: approximate counts in a small memory.
 - `LinearFit`: the line through a set of points.
 
@@ -31,9 +33,11 @@ Use it when `std.math` is not enough:
 - `BigInt`: a whole number of any size, which you change in place.
 - `exactCast`: a cast between number types that gives `null` when the value would change.
 - `mulDiv`, `powMod`, `inverseMod`, `isPrime`: whole numbers without overflow.
+- `Rounding` and `DivisionError`: how `mulDiv` rounds, and why it fails.
 - `select`, `prefixSums`, `Fenwick`, `reduce`: ranks, sums of ranges and indexes.
 - `Fixed` and `CompensatedSum`: exact steps and more precise sums.
-- `bisect`, `newton`, `integrate`, `fft`: numerical methods.
+- `bisect`, `newton`, `integrate`, `integrateSamples`, `fft`, `inverseFft`:
+  numerical methods.
 - `inverseLerp`, `remap`, `smoothstep`: change one range into another.
 - `mortonEncode2` and its family: one index for a point in a grid.
 
@@ -42,53 +46,96 @@ Use it when `std.math` is not enough:
 - `Percent` and `Probability`: 25 % and 0.25 cannot be mixed by accident.
 - `Id`: one ID type for each kind of thing.
 - `Angle` and `Distance`: a value that knows its unit.
+- `ParseUnitError`: why the text of an angle or a distance is not valid.
 - `Limit`: a maximum that can be unlimited.
 - `Bounded`: a whole number or a float that stays in a range.
 
 ### Graphics
 
 - `Matrix`, `Quaternion`, `dot`, `cross`, `length`, `normalise`: vectors and turns.
-- `Geometry`: points, sizes and rectangles, which also split into rows and columns.
+- `Geometry` and `GeometryOptions`: points, sizes and rectangles, which also
+  split into rows and columns.
 - `split` and `Length`: divide one length into parts.
-
-## Example
-
-A server records how long each request takes, then reports on them.
-
-```zig
-// A histogram uses a fixed memory, however many values it gets.
-var latency: stdx.math.Histogram(5) = .{};
-var summary: stdx.math.Summary = .{};
-
-// Times in milliseconds. One request is much slower than the others.
-for ([_]u64{ 12, 11, 13, 12, 250 }) |time| {
-    latency.add(time);
-    summary.add(@floatFromInt(time));
-}
-
-// The mean hides the slow request in a number that no request had.
-const mean = summary.mean; // 59.6
-
-// The median shows the usual case, and p99 shows the worst one.
-const usual = latency.percentile(50).?; // 12
-const worst = latency.percentile(99).?; // 250, at most 1 part in 32 too high
-
-// Progress in percent: 3 of 4 reports are ready.
-const percent = try stdx.math.mulDiv(u64, 3, 100, 4, .down); // 75
-```
 
 ## Defaults
 
-- `GeometryOptions.y_direction` is `.down`, as on a screen.
-- `GeometryOptions.edges` is `.half_open`.
-- `GeometryOptions.negative_size` is `.assert`.
-- `GeometryOptions.tolerance` is 0, in the unit of the coordinates.
-- `BigInt.text_len_max` is 10,000 bytes. You cannot change it.
-- `bisect` stops after at most 2,100 halvings. You cannot change this limit.
-- `newton` stops after at most 100 steps. You cannot change this limit.
-- `MeanInterval` and `Comparison` use 95 %. You cannot change it.
+| Name | Value | How to change it |
+| --- | --- | --- |
+| `GeometryOptions.y_direction` | `.down`, as on a screen | The second argument of `Geometry` |
+| `GeometryOptions.edges` | `.half_open` | The second argument of `Geometry` |
+| `GeometryOptions.negative_size` | `.assert` | The second argument of `Geometry` |
+| `GeometryOptions.tolerance` | 0, in the unit of the coordinates | The second argument of `Geometry` |
+| `BigInt.text_len_max` | 10,000 bytes of text for `parse` | You cannot change it |
+| Halvings of `bisect` | At most 2,100 | You cannot change it |
+| Steps of `newton` | At most 100 | You cannot change it |
+| Confidence of `MeanInterval` and `Comparison` | 95 % | You cannot change it |
+| Outlier limit of `SampleSummary` | 1.5 times the distance between the quartiles | You cannot change it |
 
-Set the options of `GeometryOptions` in the call of `Geometry`.
+## Configuration
+
+The module reads no `config.zon` file and has no build option.
+
+You can use some of its types as fields of your own `config.zon`:
+
+- `Limit`: write `.unlimited` or `.{ .finite = 5 }`.
+- `Bounded`, `Percent` and `Probability`: write `.{ .value = 25 }`. `std.zon` does
+  not check the range. For a `Bounded`, give the value to `init` before you use
+  it.
+- `Id`: `std.zon` cannot read it. Keep a plain integer and use `from`.
+
+## Behaviour
+
+### Allocation and ownership
+
+Only `BigInt` allocates. Call `deinit` on each one. The allocator must live as
+long as the number. The caller frees the text of `BigInt.toString`.
+
+`Fenwick` keeps its sums in a buffer of the caller. `prefixSums` writes into a
+slice of the caller. `TopK.sorted` and `Reservoir.items` give slices into the
+value itself.
+
+`select`, `SampleSummary.of`, `fft` and `inverseFft` change the order or the
+content of your slice.
+
+### Threads
+
+No type has a lock, and the module has no global variables. Use one value from
+one thread at a time, or add your own lock.
+
+### Platforms
+
+The module is plain Zig and calls no operating system. It takes no time from a
+clock: you give the time to `RateCounter`.
+
+### Panics and preconditions
+
+A wrong argument that is a bug in your program stops it with a message. For
+example:
+
+- `Summary.add` with a value that is not finite.
+- `prefixSums` with a slice of the wrong length.
+- `Fenwick` with an index or a range past the end.
+- `powMod` with a modulus of 0, and `inverseMod` with a modulus below 2.
+- `inverseLerp` with equal ends.
+- `integrate` with a number of parts that is odd or 0.
+- `Geometry` with a negative size, when `negative_size` is `.assert`.
+
+`split`, `percentileOfSorted` and `Length.from` use `std.debug.assert`. Only a
+safe build checks their arguments.
+
+Wrong input that can occur in a correct program gives an error or `null`, such as
+`error.DivisionByZero` from `mulDiv`.
+
+### Cost
+
+- `select` is linear in the usual case.
+- `Fenwick` takes logarithmic time for a change and for a sum.
+- `TopK.add` is linear in its capacity.
+- A `Histogram` has a fixed size. With 5 precision bits it has 1,920 buckets of
+  8 bytes. `percentile` walks the buckets.
+- `HyperLogLog` uses 1 byte for each of its 2^precision registers.
+- A large `BigInt` needs more memory and time. `pow` with a large exponent needs
+  much of both.
 
 ## Design
 

@@ -23,33 +23,24 @@ Reads the commits of a git or jj repository, and copies the files of one commit.
 - `Kind`: git or jj.
 - `Error`: why a function could not do its work.
 
-## Example
-
-```zig
-var arena: std.heap.ArenaAllocator = .init(gpa);
-defer arena.deinit();
-const a = arena.allocator();
-
-// A folder `.jj` makes it a jj repository, also beside `.git`.
-const repository = try stdx.vcs.Repository.open(a, io, ".");
-
-// Show the newest commits in your own list.
-const commits = try repository.log(a, io, 20);
-
-// Put the files of the parent commit in a folder, for example to build them.
-const revision = switch (repository.kind) {
-    .git => "HEAD~1",
-    .jj => "@-",
-};
-const old = try repository.resolve(a, io, revision);
-try repository.copyFiles(a, io, old.id, ".zig-cache/old");
-```
-
 ## Defaults
 
-- Output that the module keeps from `git` and `jj`: at most 16 MiB from each stream. More gives
-  `error.StreamTooLong`. You cannot change it.
-- Time: no limit.
+- Output that the module keeps from `git` and `jj`: at most 16 MiB from each
+  stream. More gives `error.StreamTooLong`. You cannot change it.
+- Time: no limit. You cannot change it.
+
+## Behaviour
+
+- `open`, `log` and `resolve` take an arena. It keeps all text of the result.
+- `copyFiles` takes an arena too. It streams the archive, so a large repository
+  does not need a large memory.
+- The module needs `git` in `PATH`. A jj repository needs `jj` too.
+- It runs on macOS and Linux only, because it uses `stdx.os.run`.
+- In a jj repository, `log` and `resolve` make jj take a snapshot of the working
+  copy. `open` does not.
+- `copyFiles` makes a temporary folder beside the destination, and deletes it.
+  A failed copy can leave a part of the files.
+- Each call starts one program or more, so do not call it in a loop without need.
 
 ## Design
 

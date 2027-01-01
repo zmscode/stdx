@@ -22,23 +22,13 @@ Assertions with a message, checked in every build mode.
 - `panic`: stops the program with a message. It is the panic of the Zig library.
 - `fatal`: logs a message and exits with status 1. Use it when there is no bug.
 
-## Example
+## Behaviour
 
-A queue has a fixed number of slots. It checks its size and each index.
-
-```zig
-const capacity = 8;
-// The size is known when the program is built, so a bad size stops the build.
-stdx.debug.assertComptime(capacity > 0, "a queue needs slots", .{});
-
-// The index comes from the caller, so a bad index is a wrong input.
-const index: usize = 3;
-stdx.debug.guard(index < capacity, @src());
-
-// The count comes from this code, so a bad count is a bug.
-const used_count: usize = index + 1;
-stdx.debug.assert(used_count <= capacity, "{d} of {d} slots", .{ used_count, capacity });
-```
+- The checks keep no state and do not allocate.
+- Each check stops the program in all build modes. At compile time, a false
+  fact stops the build.
+- `args` is evaluated also when the fact is true.
+- `fatal` does not write a stack trace.
 
 ## Design
 

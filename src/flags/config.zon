@@ -1,0 +1,11 @@
+// The keys of stdx.flags in config.zon, with their defaults.
+// The program selects the name of the section. Here it is `command_line`.
+.{
+    .command_line = .{
+        // What a wrong command or flag name does:
+        // .hint stops, .ask asks, .run uses the closest name.
+        .closest = .hint,
+        // Whether -vx means -v -x, for flags without a value.
+        .group_short = false,
+    },
+}

@@ -16,7 +16,7 @@
 //! while (pane.status() == null) {
 //!     try pane.update();
 //!     const area = try session.frame();
-//!     try pane.draw(area, .{});
+//!     pane.draw(area, .{});
 //!     try session.render();
 //!     const event = try session.next(null) orelse continue;
 //!     _ = try pane.handle(area, event);

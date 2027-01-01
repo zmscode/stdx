@@ -84,43 +84,18 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 - Use it for settings and variables. Use `std.StringHashMapUnmanaged` for a
   cache or for other types of value.
 
-## Example
+## Configuration
 
-```zig
-// Each request can use 1 MiB.
-var budget: stdx.heap.CountingAllocator = .initLimit(gpa, 1024 * 1024);
-try handleRequest(budget.allocator());
-std.log.info("peak: {d} bytes", .{budget.peakSize()});
+- The build option `-Dtrace`: a boolean, off by default. With it on,
+  `stdx.trace` records events. `StatsAllocator` then sends its total live
+  bytes to `Options.trace_counter`. With it off, the counter takes no space and
+  no code.
 
-// Which lines allocate the most? Eight frames show who called a container.
-var stats: stdx.heap.StatsAllocator = .init(gpa, std.heap.page_allocator, io, .{
-    .stack_depth = 8,
-});
-defer stats.deinit();
-try handleRequest(stats.allocator());
-try stats.writeReport(writer, .{ .sites_max = 10 });
-
-// Settings as text. A number is read when you need it.
-var dict: stdx.heap.Dict = .init(gpa);
-defer dict.deinit();
-try dict.put("port", "8080");
-const port = try dict.getAs(u16, "port") orelse 80;
-```
-
-## Memory over time
-
-Give the allocator a trace counter, and build with `-Dtrace=true`:
-
-```zig
-var stats: stdx.heap.StatsAllocator = .init(gpa, std.heap.page_allocator, io, .{
-    .trace_counter = .named("index bytes"),
-});
-```
-
-Each change of the total live bytes of the allocator is then a value of the
-counter, which [Perfetto](https://ui.perfetto.dev/) shows as a graph. Perfetto
-adds `value` to the name, so this one is `index bytes value`. Start the trace with
-`stdx.trace.start` and write it with `stdx.trace.writeFile`.
+To see memory over time, give `StatsAllocator.Options.trace_counter` a counter,
+such as `.named("index bytes")`. Start the trace with `stdx.trace.start` and
+write it with `stdx.trace.writeFile`.
+[Perfetto](https://ui.perfetto.dev/) shows the counter as a graph. It adds
+`value` to the name.
 
 - Give each `StatsAllocator` its own name. Two with one name write to one graph,
   which then jumps between their totals.
@@ -128,26 +103,56 @@ adds `value` to the name, so this one is `index bytes value`. Start the trace wi
   and its free are two events, so 32 768 pairs on one thread fill its ring, and
   its older spans are lost. `stdx.trace.overwrittenCount` tells how many events
   were lost. A larger `events_per_thread` in `stdx.trace.Options` keeps more.
-- With tracing off, the counter takes no space and no code.
 
-## Defaults
+## Behaviour
 
-- `BumpArenaAllocator.Options.chunk_size_min`: 65 536 bytes, the first chunk.
-  Change it with `initOptions`.
-- `BumpArenaAllocator.Options.chunk_size_max`: 4 194 304 bytes, the limit of the
-  growth. Change it with `initOptions`.
-- The limit of a `CountingAllocator`: `std.math.maxInt(usize)` bytes, with
-  `init`. Set a limit with `initLimit`.
-- `StatsAllocator.Options.stack_depth`: 1 frame. Change it in the options of `init`.
-- `StatsAllocator.Options.trace_counter`: `null`, no counter.
-- `StatsAllocator.ReportOptions.sites_max`: 20 sites. Change it in the options of
-  `writeReport`.
-- `StatsAllocator.stack_depth_max`: 16 frames, a fixed limit.
-- `ScopeArenaAllocator.scope_depth_max`: 15 open scopes, a fixed limit.
-- `ScopeArenaAllocator.poison_byte`: `0xAA`, a fixed byte.
-- The alignment of each `SizeClassPool` block: 16 bytes, fixed.
-- The booleans of `Dict.getAs`: the exact spellings of `stdx.fmt.parseBool`.
-  You cannot change this.
+### Memory and ownership
+
+- The wrappers `StartupAllocator`, `CountingAllocator` and `StatsAllocator` get
+  all memory of the program from their child allocator.
+- `StatsAllocator` puts its tables in `table_gpa`. `deinit` frees the tables,
+  and not the blocks that are still live.
+- `sortedSites` returns a copy. The caller frees it.
+- `SizeClassPool` and `ScopeArenaAllocator` use the buffer of the caller only.
+  They never allocate.
+- `BumpArenaAllocator` gets chunks from its child. A `free` does nothing.
+- `Dict` copies each key and value. `deinit` frees everything.
+- A `resize` of the arenas changes the last allocation in place. Their `remap`
+  never moves memory.
+
+### Threads
+
+- `CountingAllocator` uses atomic values. It is as safe as its child.
+- `StatsAllocator` takes a lock for each call, also around the call to the child.
+- `StartupAllocator` is as safe as its child. Its `state` has no lock.
+- The other types are for one thread at a time.
+
+### Panics
+
+A failed precondition uses `std.debug.assert`. It stops a safe build. In
+ReleaseFast and ReleaseSmall, the result is undefined. These are the
+preconditions:
+
+- `lock` needs the state `open`, and `unlock` needs the state `locked`.
+- A `free` of a `StartupAllocator` must not happen in the state `locked`.
+- `StatsAllocator.Options.stack_depth` is from 1 to `stack_depth_max`.
+- `BumpArenaAllocator.Options.chunk_size_min` is above 0 and not above
+  `chunk_size_max`.
+- The size of `SizeClassPool.create` is above 0.
+- The block of `SizeClassPool.destroy` is from this pool, and a block is live.
+- At most `scope_depth_max` scopes are open. Scopes end in the opposite order
+  of their start.
+
+A list of classes that is empty, has a 0 or does not increase stops the build.
+
+### Errors and cost
+
+- A refused request gives `error.OutOfMemory`.
+- `StatsAllocator` keeps a table entry for each live block. A `stack_depth`
+  above 1 reads the stack at each allocation.
+- `writeReport` reads the debug info of the program, which takes time and
+  memory.
+- `Dict.remove` takes time that grows with the number of keys.
 
 ## Design
 

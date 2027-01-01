@@ -32,32 +32,6 @@ For JSON that a program writes, use `std.json`. For your own settings, ZON and
 - `SyntaxError`: the error of `blankComments`.
 - `Json5Error`: the errors of `fromJson5`.
 
-## Example
-
-```zig
-const Settings = struct { port: u16 = 8080, name: []const u8 };
-
-var diagnostic: stdx.json.Diagnostic = .{};
-const settings = try stdx.json.parse(Settings, arena,
-    \\{
-    \\  "name": "lamp", // A comment and a trailing comma are permitted.
-    \\}
-, .{ .diagnostic = &diagnostic });
-```
-
-For many small texts, such as a file with one value on each line, use one arena
-and empty it for each text. It then has its memory after the first texts, and
-`parseBorrowed` allocates only for lists and for strings with escapes.
-
-```zig
-var lines = std.mem.tokenizeScalar(u8, log, '\n');
-while (lines.next()) |line| {
-    _ = scratch.reset(.retain_capacity);
-    const event = try stdx.json.parseBorrowed(Event, scratch.allocator(), line, .{});
-    // `event` is valid until the next turn.
-}
-```
-
 ## Defaults
 
 | Name | Value | How to change it |
@@ -65,6 +39,25 @@ while (lines.next()) |line| {
 | `ParseOptions.dialect` | `.jsonc` | Set `.dialect`. |
 | `ParseOptions.ignore_unknown_fields` | `false` | Set it to `true`. |
 | `ParseOptions.diagnostic` | `null`, no place | Give a pointer to a `Diagnostic`. |
+
+## Configuration
+
+This module reads no `config.zon` key and has no build option. The caller gives
+each setting in the code.
+
+## Behaviour
+
+- Memory: each result is in the arena that you give. Free it with the arena. A
+  parse also puts its copies of the text there, also when it fails.
+- Ownership: strings of `parse` live as long as the arena. Strings of
+  `parseBorrowed` can point into your text.
+- Text: `parse` and `parseBorrowed` do not change your text. `blankComments`
+  changes it in place. On an error, some comments can already be spaces.
+- Errors: a failed parse writes the `Diagnostic` that you give. Line and column
+  start at 1.
+- Threads: the module has no global state. Give each thread its own arena.
+- Files: the module reads no files. You give it the text.
+- Cost: most texts need one pass. `std.json` reads the others a second time.
 
 ## Design
 
@@ -112,38 +105,3 @@ The idea for JSONC comes from `jsonc.zig` of baskingspot/stdx.
 - The parsers do not limit the depth of a type that contains itself. Limit the
   size of a text from a source that you do not trust.
 - `parse` does not give the name of a wrong key.
-
-## Speed
-
-Run the measurement with:
-
-```bash
-zig build json-speed -Doptimize=ReleaseFast
-```
-
-The list compares `parse` with `std.json.parseFromSliceLeaky`, on an Apple M6.
-The texts are in [`examples/json_speed.zig`](../../examples/json_speed.zig). JSONC
-with no comments has almost the same speed.
-
-- Small config: 4.5 times faster.
-- Indented config: 2.9 times faster.
-- 5000 records: 5.5 times faster.
-- Indented records: 3.1 times faster.
-- 5000 numbers: 3.8 times faster.
-- Exponent numbers: 3.5 times faster.
-- Long strings: 11 times faster.
-- Long escaped strings: 2.2 times faster.
-- Short escaped strings: 2.4 times faster.
-- 5000 shapes, with unions, tuples, byte arrays and vectors: 4.3 times faster.
-- 5000 records as `std.json.Value`: 2.5 times faster.
-
-For 2 million documents of one line each, parsed alone into a struct of strings
-and numbers, in ReleaseSafe:
-
-- `std.json`: 474 ms.
-- `parse`: 128 ms.
-- `parseBorrowed`: 107 ms.
-- A parser written for this one shape: 54 ms.
-
-The last parser reads only one order of keys, with no spaces and no escapes. It is
-not in the repository.

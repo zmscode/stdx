@@ -14,38 +14,48 @@ CSV and other delimited text: read and write rows, or a struct for each row.
 
 - `Reader`: gives one row at a time, as a slice of fields.
 - `Reader.records`: gives each row as your own struct.
+- `Records`: the type that `Reader.records` returns.
+- `Reader.Buffers` and `Reader.Options`: your memory and the delimiter.
+- `Reader.Error` and `RecordError`: why a row or a record was refused.
 
 ### Write
 
 - `Writer.writeRow`: one row from a slice of fields.
 - `Writer.writeHeader`: the names of the fields of a struct as the first row.
 - `Writer.writeRecord`: one row from a struct.
-
-## Example
-
-```zig
-const Sale = struct { item: []const u8, count: u32, note: ?[]const u8 = null };
-
-var record: [4096]u8 = undefined;
-var fields: [16][]const u8 = undefined;
-var reader: stdx.csv.Reader = .init(input, .{ .record = &record, .fields = &fields }, .{});
-
-var sales = try reader.records(Sale);
-const writer: stdx.csv.Writer = .{ .out = out };
-try writer.writeHeader(Sale);
-// Keep the large sales.
-while (try sales.next()) |sale| {
-    if (sale.count > 100) try writer.writeRecord(sale);
-}
-```
+- `Writer.LineEnd`: `\n` or `\r\n` after each row.
+- `Writer.RecordError`: the errors of `writeRecord`.
 
 ## Defaults
 
 - `Reader.Options.delimiter`: `,`. Set it in `Reader.init`.
 - `Writer.delimiter`: `,`. Set the field.
 - `Writer.line_end`: `.lf`, which is `\n`. Set `.crlf` for `\r\n`.
-- `Writer.value_len_max`: 512 bytes for the text of one value. You cannot change
-  it.
+- `Writer.value_len_max`: 512 bytes for the text of one value that `writeRecord`
+  formats, such as a number. Text fields have no limit. You cannot change it.
+
+## Configuration
+
+This module reads no `config.zon` key and has no build option. The caller gives
+each setting in the code.
+
+## Behaviour
+
+- Memory: the module does not allocate. The two buffers of the reader set the
+  size of a row and the number of its fields.
+- Lifetime: a row, and the text in a record, are valid until the next call of
+  `next`. Copy what you keep.
+- Errors: `Reader.line` is the line of the row. For `error.InvalidValue`,
+  `Records.column` is the name of the column. After `error.InvalidValue` or
+  `error.WrongFieldCount`, the next call reads the next row.
+- Input: the reader skips empty lines and a byte order mark at the start. It
+  ignores columns that the struct does not have.
+- Output: the writer does not flush. Flush your `std.Io.Writer`.
+- Preconditions: `Reader.init` asserts that the delimiter is not `"`, `\r` or
+  `\n`. `writeRow` asserts that it has at least one field. The writer does not
+  check its delimiter.
+- Threads: do not share one reader or writer between threads without your own
+  lock.
 
 ## Design
 

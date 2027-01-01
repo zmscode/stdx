@@ -38,20 +38,22 @@ Writes and reads the words of a shell command, for sh, bash, zsh and fish.
 - `Dialect`: the rules of `.posix`, `.bash` or `.fish`.
 - `Dialect.fromPath`: the dialect of the shell of the user.
 
-## Example
+## Defaults
 
-```zig
-const path = init.environ_map.get("SHELL") orelse "/bin/sh";
-const dialect = stdx.shell.Dialect.fromPath(path) orelse .posix;
+The module has no default value. Give the dialect in each call.
+`Dialect.fromPath` returns `null` for a shell that it does not know.
 
-var words = try stdx.shell.split(gpa, dialect, "convert 'my photo.png' out.jpg");
-defer words.deinit(gpa);
-var result = try stdx.os.run(gpa, io, words.items, .{});
-defer result.deinit(gpa);
+## Behaviour
 
-// Show the command again, safe to paste.
-try stdx.shell.writeCommand(dialect, out, words.items);
-```
+- Only `split` allocates. Free its `Words` with `deinit`.
+- The other functions write to your writer. A failed write gives
+  `error.WriteFailed`.
+- `Word` keeps a pointer to your bytes. Keep them until the word is printed.
+- `writeExport`, `writeList` and `writeUnset` check the name first, so a name
+  cannot run as code.
+- The module keeps no state, so threads can use it at the same time.
+- The code does not depend on the platform.
+- Each function reads its text one time, from the start to the end.
 
 ## Design
 

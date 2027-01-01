@@ -1,5 +1,5 @@
 //! Lines, boxes, progress bars, gradients, sparklines and spinners made of text.
-//! Also lists, tables and scrollbars.
+//! Also lists, tables and scrollbars. See widgets.md.
 //!
 //! Most functions that write take a target: a `std.Io.Terminal`, from the position
 //! of the cursor, or a `Region` of a `Screen`, from its top left cell.

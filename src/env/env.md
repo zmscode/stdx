@@ -14,23 +14,35 @@ Settings from environment variables and `.env` files, into a struct.
 - `load`: a struct from the environment and a `.env` file.
 - `read`: a struct from a map of variables, with no file.
 
-### The file
+#### The file
 
 - `parse`: the variables of a `.env` text into a map.
 - `Entries`: one variable at a time, with its line.
 
-## Example
+## Defaults
 
-```zig
-const Settings = struct { database_url: []const u8, port: u16 = 8080, debug: bool = false };
+- `LoadOptions.file`: `null`, so `load` reads the environment only.
+- `LoadOptions.dir`: `null`, which is the current directory.
+- `LoadOptions.size_max`: 65,536 bytes. Set it to accept a larger file.
+- `LoadOptions.diagnostic`: `null`, so the caller gets no place of an error.
 
-var diagnostic: stdx.env.Diagnostic = .{};
-// The environment wins over the file.
-const settings = try stdx.env.load(Settings, arena, io, init.environ_map, .{
-    .file = ".env",
-    .diagnostic = &diagnostic,
-});
-```
+## Behaviour
+
+- `load` takes an arena. The text of the result is in the arena or in
+  `environ`.
+- `read` copies no text. Its result points into the map.
+- `parse` copies each name and value into the map.
+- The value of an `Entry` is valid until the next call of `next`.
+- A variable of the environment wins over the file.
+- The environment of the process does not change.
+- A file that does not exist is not an error.
+- `T` must be a struct. Other types do not compile.
+- The module keeps no state. The code does not depend on the platform.
+
+### The format of a `.env` file
+
+- `parse`: the variables of a `.env` text into a map.
+- `Entries`: one variable at a time, with its line.
 
 ## The file
 
@@ -45,13 +57,6 @@ line two\tand a tab"
 
 Double quotes read `\n`, `\r`, `\t`, `\"`, `\\` and `\$`. A different escape keeps
 its `\`. Single quotes read no escapes. In both, `\r\n` becomes `\n`.
-
-## Defaults
-
-- `LoadOptions.file`: `null`, so `load` reads the environment only.
-- `LoadOptions.dir`: `null`, which is the current directory.
-- `LoadOptions.size_max`: 65,536 bytes. Set it to accept a larger file.
-- `LoadOptions.diagnostic`: `null`, so the caller gets no place of an error.
 
 ## Design
 

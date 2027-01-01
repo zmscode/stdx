@@ -15,6 +15,7 @@ type and RFC 3339 text.
 ### Dates
 
 - `Date`: a day, from year 0 to year 9999, which the calendar has.
+- `Date.init`: a day from a year, a month and a day, which it checks.
 - `Date.parse`: reads a day from text, so a flag or a CSV cell can be a date.
 - `Date.addDays`: the day some days later, or earlier.
 - `Date.weekday`: the day of the week.
@@ -26,22 +27,27 @@ type and RFC 3339 text.
 ### Times and text
 
 - `Time`: a time of day, with nanoseconds and no leap second.
+- `Time.init`: a time from its parts, which it checks.
+- `Time.fromDayNanosecond`: the time of nanoseconds after midnight.
 - `writeRfc3339`: writes a timestamp as RFC 3339 text in UTC.
 - `Precision`: the number of fraction digits of that text.
 - `WriteError`: why that text was not written.
 - `timestamp_min`: the first instant that has text.
 - `timestamp_max`: the last instant that has text.
 
-## Example
+## Defaults
 
-```zig
-// An invoice is due 30 days after its date. Show both days.
-const issued = try stdx.time.Date.init(2024, 4, 28);
-const due = try issued.addDays(30);
-var buffer: [64]u8 = undefined;
-const line = try std.fmt.bufPrint(&buffer, "{f} due {f}", .{ issued, due });
-std.debug.assert(std.mem.eql(u8, line, "2024-04-28 due 2024-05-28"));
-```
+- `year_max`: 9999. `Date` holds no later year. You cannot change it.
+- `writeRfc3339` has no default precision. You give it in each call.
+
+## Behaviour
+
+- Allocation: none. The values are plain structs, and text goes to your writer.
+- Threads: no function has shared state.
+- Errors: `init` and `parse` check the values. A `Date` or `Time` that you make
+  from its fields has no check.
+- Text: `writeRfc3339` writes UTC with a `Z`. It cuts the digits below the
+  precision, and does not round. It does not flush.
 
 ## Design
 

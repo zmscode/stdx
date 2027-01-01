@@ -50,7 +50,8 @@ pub const ParseIpAddressError = std.Io.net.IpAddress.ParseLiteralError;
 
 /// The errors of `parseByteSize`.
 pub const ParseByteSizeError = error{
-    /// The text is not a byte size. A number with no unit is also this error.
+    /// The text is not a byte size. A number with no unit, other than 0, is
+    /// also this error.
     InvalidCharacter,
     /// The number of bytes does not fit in a `u64`.
     Overflow,
@@ -66,7 +67,8 @@ pub const ParseFloatError = error{
 
 /// The errors of `parseDuration`.
 pub const ParseDurationError = error{
-    /// The text is not a duration. A number with no unit is also this error.
+    /// The text is not a duration. A number with no unit, other than 0, is
+    /// also this error.
     InvalidCharacter,
     /// The duration is too large for `std.Io.Duration`.
     Overflow,

@@ -3,6 +3,8 @@ const zon = @import("../../zon/zon.zig");
 const config = @import("../config.zig");
 const log = @import("../../log/log.zig");
 const terminal = @import("../../Io/Terminal/terminal.zig");
+const flags_module = @import("../../flags/flags.zig");
+const Watcher = @import("../../Io/Watcher.zig");
 
 const testing = std.testing;
 
@@ -176,4 +178,39 @@ test "show writes text that reads back as the same settings" {
     const parsed = try zon.parse(Settings, testing.allocator, out.written(), .{});
     defer parsed.deinit();
     try testing.expectEqualDeep(settings, parsed.value);
+}
+
+/// Fails when `source` has a wrong key, lacks a key or gives a value that is not
+/// the default of `T`. Each field of `T` is one section.
+fn expectConfigFile(comptime T: type, source: []const u8) !void {
+    const parsed = try zon.parse(T, testing.allocator, source, .{});
+    defer parsed.deinit();
+    try testing.expectEqualDeep(T{}, parsed.value);
+
+    var document: zon.Document = try .init(testing.allocator, source);
+    defer document.deinit();
+    inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |section, Section| {
+        inline for (@typeInfo(Section).@"struct".field_names) |key| {
+            try testing.expect(document.has(section ++ "." ++ key));
+        }
+    }
+}
+
+test "each config.zon of a module agrees with its Settings type" {
+    try expectConfigFile(
+        struct { interface: config.Interface = .{} },
+        @embedFile("../config.zon"),
+    );
+    try expectConfigFile(
+        struct { log: log.Settings = .{} },
+        @embedFile("../../log/config.zon"),
+    );
+    try expectConfigFile(
+        struct { command_line: flags_module.Settings = .{} },
+        @embedFile("../../flags/config.zon"),
+    );
+    try expectConfigFile(
+        struct { watch: Watcher.Settings = .{} },
+        @embedFile("../../Io/config.zon"),
+    );
 }

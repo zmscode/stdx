@@ -63,7 +63,7 @@ fn sumIntegers(
     values: []const T,
 ) T {
     const info = @typeInfo(T).int;
-    // One value of the vectors, twice as wide as `T` or more.
+    // One value of the vectors, wider than `T`, so that the sum has room.
     const Wide = @Int(info.signedness, if (info.bits <= 64) @max(32, 2 * info.bits) else info.bits + 64);
     // Holds the sum of each slice that fits in memory.
     const Total = @Int(info.signedness, info.bits + @bitSizeOf(usize));

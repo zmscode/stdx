@@ -69,29 +69,6 @@ text for a wrong value. `format` gives the default in `--help`.
 A list in `positional` must be last, and it takes all the arguments that remain.
 After `--`, each argument is positional.
 
-## Example
-
-A server reads its port from the command line.
-
-```zig
-const std = @import("std");
-const stdx = @import("stdx");
-
-pub fn main(init: std.process.Init) !void {
-    // The type is the whole description: two flags and their defaults.
-    const args = stdx.flags.parse(struct {
-        port: u16 = 8080,
-        verbose: bool = false,
-    }, init, .{});
-
-    // The values are ready. Bad input never reaches this line.
-    _ = args;
-}
-```
-
-`parse` shows the message and ends the process for bad input. Use `parseSlice`
-to receive an error instead.
-
 ### Bad input
 
 Each message says what is wrong, and shows how to correct it when the parser
@@ -282,6 +259,37 @@ The defaults of `Flag` and `CommandInfo`, which you change in `flags` and `comma
 
 A field of your type gives its own default. A count without one starts at 0.
 
+The limits of the parser, which you cannot change:
+
+- A wrong name gets a guess when at most 2 edits correct it.
+- A guess also needs fewer edits than half the bytes of the correct name.
+- A word or a name of more than 64 bytes gets no guess.
+- A flag name with its values in the help text has at most 128 bytes.
+
+## Configuration
+
+`stdx.flags` reads `Settings` when the program puts it in `Options.settings`. The
+program selects the name of the section. [`config.zon`](config.zon) shows the
+keys.
+
+- `closest`: `.hint`, `.ask` or `.run`. Default `.hint`. It sets what a wrong
+  command or flag name does.
+- `group_short`: `bool`. Default `false`. With `true`, `-vx` means `-v -x`.
+
+There is no build option.
+
+## Behaviour
+
+- `parseSlice` allocates lists and temporary memory in `arena`. It does not free
+  them one by one. Strings in the result point into `argv`.
+- `parse` uses `init.arena`, so the result lives as long as the process.
+- `parse` ends the process with code 0 for help and completions. It ends with
+  code 2 for bad input, a failed write or no memory.
+- The parser keeps no global state.
+- A question about a wrong name blocks until an answer comes.
+- A mistake in the type of the arguments stops the build.
+- `parse` asks only when stdin is a terminal.
+
 ## Design
 
 The models are [TigerBeetle `flags`](https://github.com/tigerbeetle/tigerbeetle/blob/main/src/stdx/flags.zig),
@@ -303,8 +311,11 @@ These rules keep the command line clear:
 - Fish completions need `=` between a name and its value.
 - An argument that starts with `-` is a flag, unless a digit follows. Write `--`
   before such an argument.
-- A name gets a guess only when at most 2 edits change it into a correct name. A
-  name of more than 64 bytes gets none.
+- A name gets a guess only when at most 2 edits change it into a correct name, and
+  fewer edits than half its bytes. A name of more than 64 bytes gets none.
 - A flag name and its values in the help text have at most 128 bytes. A longer
   one gives `error.WriteFailed`.
 - The build does not find two flags with one short name.
+- When `--completions...` is the only argument, the parser reads it as a request
+  for completions. Thus a flag such as `--completions-dir=x` fails alone, unless a
+  field has the name `completions`.

@@ -29,6 +29,8 @@ does not have.
 - `writeJson`: adds a value as JSON.
 - `writeZon`: adds a value as ZON.
 - `written`: the bytes in the writer.
+- `Options`: the limit and `OnFull`, for `initOptions`.
+- `truncation_marker`: the end of a cut text.
 - `toOwnedSlice`: takes the bytes out, and the caller frees them.
 - `printOrFlush`: sends the text on in place of a failure.
 - `writeAllOrFlush`: the same, for bytes.
@@ -110,6 +112,11 @@ selects the paths to watch.
 - `password`: a secret, which the terminal does not show.
 - `PromptError`: why there is no answer.
 - `PasswordError`: why there is no secret.
+- [`select`](select.zig): one item of a list, with the arrow keys.
+- `selectMany`: any number of items.
+- `Picker`: the state of such a question, for your own loop or a test.
+- `SelectOptions`: how the list looks.
+- `SelectError`: why there is no answer.
 
 ```zig
 try stdx.Io.print(io, "found {d} files\n", .{count});
@@ -137,31 +144,6 @@ if (kind.category() != .image) return error.NotAnImage;
 - [`Terminal`](Terminal/terminal.zig): styles, links, the clipboard, the screen,
   raw mode and the window size. See [terminal.md](Terminal/terminal.md).
 
-## Example
-
-```zig
-// A request handler collects a reply, which can have at most 1 MiB.
-var reply: stdx.Io.BoundedWriter = .init(gpa, .mib(1));
-defer reply.deinit();
-
-for (names) |name| {
-    // A full writer gives `error.LimitExceeded`, and keeps only whole lines.
-    try reply.print("{s}\n", .{name});
-}
-send(reply.written());
-
-// A preview for a log, which ends in "..." when the message is long.
-var preview: stdx.Io.BoundedWriter = .initOptions(gpa, .{ .size_max = .b(80), .on_full = .truncate });
-defer preview.deinit();
-try preview.writeAll(message);
-
-// Rows that go out in pages of at most 4 KiB. No row is in two pages.
-var page: stdx.Io.BoundedWriter = .init(gpa, .kib(4));
-defer page.deinit();
-for (rows) |row| try page.printOrFlush(&stdout.interface, "{d},{s}\n", .{ row.id, row.name });
-try page.flushTo(&stdout.interface);
-```
-
 ## Defaults
 
 A caller can change each value of this list, unless the line says that it cannot.
@@ -179,7 +161,7 @@ A caller can change each value of this list, unless the line says that it cannot
 - `ListOptions.skip`: no names.
 - `ListOptions.entries_max`: 10,000 entries.
 - `ListOptions.skip_unreadable`: `false`.
-- `copy`: at most 1,000,000 entries in one folder. You cannot change it.
+- `copy`: at most 1,000,000 entries in one folder tree. You cannot change it.
 
 ### Watching
 
@@ -189,7 +171,8 @@ A caller can change each value of this list, unless the line says that it cannot
 - `entries_max`: 10,000 entries for each watched folder.
 - `Watcher.Settings`: the same four values in `config.zon`, with `interval_ms`
   in place of `interval`.
-- `interval_ms_min`: a shorter `interval_ms` becomes 10. You cannot change it.
+- `interval_ms_min`: a shorter `interval_ms` of `Watcher.Settings` becomes 10.
+  You cannot change it.
 
 ### Printing and questions
 
@@ -198,6 +181,47 @@ A caller can change each value of this list, unless the line says that it cannot
 - `choose`: 3 attempts, and an answer of at most 64 bytes.
 
 You cannot change the limits of `confirm` and `choose`.
+
+- `select` and `selectMany`: 10 rows at a time. Set `SelectOptions.rows`.
+- `SelectOptions.marks`: the marks of `Choices.Marks`. Set the `marks` field.
+- `select`: at most `items_max`, 1024 items, show. You cannot change it.
+
+## Configuration
+
+The only `config.zon` section is the one of the watcher. The program gives it a
+name, such as `watch`. [config.zon](config.zon) shows it.
+
+| Key           | Type       | Default                                               | Effect                                   |
+| ------------- | ---------- | ----------------------------------------------------- | ---------------------------------------- |
+| `interval_ms` | `u32`      | 250                                                   | Time between two looks, at least 10      |
+| `recursive`   | `bool`     | `true`                                                | Also watch the folders in a folder       |
+| `skip`        | text list  | `.git`, `.jj`, `.zig-cache`, `zig-out`, `node_modules` | Names to leave out                       |
+| `entries_max` | `usize`    | 10000                                                 | Most files and folders of one folder tree |
+
+A program cannot change the defaults of this section. The module has no build
+option.
+
+## Behaviour
+
+- Allocation: `Path` and `FileType` allocate nothing to start. A function that
+  returns new memory takes an allocator, and the caller frees the result.
+- Ownership: call `deinit` on a `BoundedWriter`, a `Watcher` and a `Listing`.
+  `Change.path` stays valid until the next `next`. `Path` borrows the
+  environment, which must live as long as it.
+- Threads: `BoundedWriter` and `Watcher` have no lock. Use each from one task at
+  a time. `print` calls from two tasks can mix their text.
+- Blocking: the questions, `print` and `Watcher.next` block. `writeFile` blocks
+  until the data is on the disk.
+- Platforms: `Path.system` selects the rules for paths. Its default is the system
+  of the build.
+- Terminals: `select` and `selectMany` give `error.NotATerminal` when stdin or
+  stderr is not a terminal. `password` reads one line when stdin is not a
+  terminal.
+- Panics: `replaceInFile` panics in each build mode when `old` is empty. In Debug
+  and ReleaseSafe, `choose` panics for no items, and `selectMany` panics when
+  `chosen` is shorter than `items`.
+- Cost: `Watcher` reads each watched folder at each look. `print` writes and
+  flushes at each call.
 
 ## Design
 

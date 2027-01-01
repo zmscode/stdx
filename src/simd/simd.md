@@ -21,20 +21,20 @@ SIMD for work on whole slices that `std` does one item at a time.
 - `findAny`: the index of the first byte that is in a set. Use it to find the
   next separator in a long text.
 
-## Example
+## Defaults
 
-A program reads samples of a signal, and wants their mean and their energy.
+- The number of values in one vector: the one that the target suggests for the
+  type, or 1. You cannot change it.
 
-```zig
-const samples = [_]f32{ 1, 2, 3, 4 };
+## Behaviour
 
-// The mean is the sum, divided by the number of samples.
-const mean = stdx.simd.sum(f32, &samples) / samples.len;
-// The energy is the sum of the squares: the samples times themselves.
-const energy = stdx.simd.dot(f32, &samples, &samples);
-
-std.debug.assert(mean == 2.5 and energy == 30);
-```
+- Allocation: none.
+- Threads: no function has shared state. Each call runs on one task.
+- Platforms: each target works. A target with no vector for a type uses one value
+  at a time.
+- Panics: `sum` panics in each build mode when an integer total does not fit in
+  `T`. `dot` panics in each build mode when the lengths differ.
+- Results: a float result is not always that of a simple loop.
 
 ## Design
 
@@ -54,7 +54,7 @@ runs:
 - One of 4 bytes, no match: about 29 µs for `std.mem.findAny`, and 2 µs for
   `findAny`.
 
-For integers, `sum` adds in a type that is twice as wide as `T` or more, then
+For integers, `sum` adds in a type that is wider than `T`, then
 checks the result. Thus no step can overflow, and a sum that fits never panics.
 A check of each addition in `T` was rejected: in a different order, it can fail
 for a sum that fits.

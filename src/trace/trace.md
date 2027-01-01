@@ -41,42 +41,6 @@ For the total cost of each function, use a sampling profiler such as Instruments
 - `onPanic`: the panic handler that writes the events first.
 - `onSegfault`: the same for a segmentation fault.
 
-## Example
-
-```zig
-const trace = @import("stdx").trace;
-
-// These two declarations go in the root file. Without them there is no dump.
-pub const panic = std.debug.FullPanic(trace.onPanic);
-pub const debug = struct {
-    pub const handleSegfault = trace.onSegfault;
-};
-
-pub fn main(init: std.process.Init) !void {
-    trace.start(init.io, .{ .crash_path = "server-crash.json" });
-    // The trace is extra, so a failure to write it does not stop the program.
-    defer trace.writeFile(init.io, "trace.json") catch {};
-
-    const span = trace.begin(@src(), "load index");
-    defer span.end();
-    trace.counter("files", 42);
-    trace.instant("cache miss");
-}
-```
-
-Build with `-Dtrace=true`. A project that depends on `stdx` passes the option on,
-which also turns on the spans of its other libraries:
-
-```zig
-const stdx = b.dependency("stdx", .{ .target = target, .optimize = optimize, .trace = trace });
-```
-
-The repository has an example that writes a trace:
-
-```bash
-zig build trace-example -Dtrace=true
-```
-
 ## Defaults
 
 - `trace`: off. Build with `-Dtrace=true`.
@@ -85,6 +49,51 @@ zig build trace-example -Dtrace=true
 - `crash_path`: `trace-crash.json`. Give another path, or `null`, to `start`.
 - `crash_path_max`: 1,024 bytes. You cannot change it.
 - `depth_max`: 256 spans inside each other in the file. You cannot change it.
+
+## Configuration
+
+There is no `config.zon` key.
+
+The build option `-Dtrace` is a `bool`. Default `false`. It turns on the events. A
+project that depends on `stdx` passes it on, which also turns on the spans of its
+other libraries:
+
+```zig
+const stdx = b.dependency("stdx", .{ .target = target, .optimize = optimize, .trace = trace });
+```
+
+The root file can set the size of the rings, and install the crash handlers.
+Without the handlers there is no dump.
+
+```zig
+pub const stdx_trace_options: stdx.trace.Options = .{ .events_per_thread = 4096 };
+pub const panic = std.debug.FullPanic(stdx.trace.onPanic);
+pub const debug = struct {
+    pub const handleSegfault = stdx.trace.onSegfault;
+};
+```
+
+The repository has an example that writes a trace:
+
+```bash
+zig build trace-example -Dtrace=true
+```
+
+## Behaviour
+
+- The recorder allocates no memory. The rings are static. With the defaults they
+  take 64 MiB of address space, and one busy thread uses 2 MiB.
+- Each thread writes to its own ring, so a record takes no lock.
+- `start` must run before the program has other threads that record.
+- A full ring replaces its oldest events.
+- `write` stops the recording while it runs. It does not flush the writer.
+- `writeFile` replaces a file that exists, and blocks until it is written.
+- With tracing off, `Span` has size 0 and the calls compile to nothing.
+- In a build with safety checks, a `crash_path` of more than 1,024 bytes stops the
+  program.
+- The tests ran child processes that crashed by a panic, an assertion and a
+  segmentation fault, on the main thread and on a second one. They ran on macOS
+  (arm64) only.
 
 ## Design
 
@@ -100,9 +109,8 @@ The time is from `std.Io.Clock.awake`. On an Apple M6 with macOS, one event took
 about 17 ns, and 12 ns of that was the clock. A span is two events. The counter
 register of the CPU costs less, but needs code for each CPU.
 
-With tracing off, `Span` has size 0 and the calls compile to nothing. The sizes
-of the rings come from the root file of the program. `start` cannot take them,
-because the memory is static.
+The sizes of the rings come from the root file of the program. `start` cannot
+take them, because the memory is static.
 
 The graphs of counters are by name, for the whole program. Events of one name
 from two threads are one graph.
@@ -113,10 +121,6 @@ out an end with no start, and it ends each span that is still open.
 The crash handlers use `std.Options.debug_io` and fixed buffers, so they do not
 allocate. They stop all recording first. A second thread that crashes waits for
 the dump. A panic during the dump does not start a second one.
-
-The tests ran child processes that crashed by a panic, an assertion and a
-segmentation fault, on the main thread and on a second one. They ran on macOS
-(arm64) only.
 
 ## Limits
 
@@ -129,7 +133,8 @@ segmentation fault, on the main thread and on a second one. They ran on macOS
 - A kill signal runs no handler, so it gives no dump. On arm64, `@trap` also gives
   no dump. On x86_64, it is an illegal instruction, so there is a dump.
 - `std` has its segfault handler only in builds with safety checks. For
-  `ReleaseFast`, set `std_options.enable_segfault_handler`.
+  `ReleaseFast` and `ReleaseSmall`, set
+  `std_options.enable_segfault_handler`.
 - A panic during the dump prints its own message, and not the first one.
 - A second fault of the same signal during the dump ends the process at once.
 - The build with `-Dtrace=true` is for investigation. A write while threads record

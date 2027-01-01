@@ -352,6 +352,7 @@ pub const Parser = struct {
     decoded: [clipboard_chunk_len_max / 4 * 3 + 3]u8 = undefined,
     /// The part of `decoded` that the next event starts with.
     carried_start: u16 = 0,
+    /// The number of bytes that wait in `decoded`, from `carried_start`.
     carried_len: u16 = 0,
 
     /// Tells the parser that the program asked for the clipboard. Only then is

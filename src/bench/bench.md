@@ -30,42 +30,43 @@ A harness for benchmarks of functions.
 - `writeResult`: writes one result as ZON.
 - [`runner.zig`](runner.zig): a program that lists the benchmarks, or runs one.
 
-## Example
+## Defaults
 
-Add the module to the benchmark files of your project, so that your editor can
-complete the names:
+- `Options.size`: 0. It is the value of `Bench.size`.
+- `Options.sample_count`: 50 samples. Set a number that is not 0.
+- `Options.sample_time_min`: 10 ms. Set a longer time for a coarse clock.
+- `Options.time_max`: 3 s. With 2 or more samples, no more start after it.
+- `Bench.iteration_bytes`: 0, so there is no throughput. Set it with
+  `setIterationBytes`.
+- One sample has at most 2^32 iterations. You cannot change this limit.
+
+Set the fields of `Options` in the call of `run`.
+
+## Configuration
+
+There is no `config.zon` key and no build option.
+
+To let your editor complete the names, add the module to the benchmark files of
+your project:
 
 ```zig
 // build.zig
 module.addImport("bench", b.dependency("stdx", .{}).module("bench"));
 ```
 
-A benchmark file then needs only this:
+The runner takes `--size=N`, `--samples=N`, `--sample-ms=N` and `--time-ms=N`. A
+file with `sizes` needs `--size`.
 
-```zig
-const std = @import("std");
-const Bench = @import("bench").Bench;
+## Behaviour
 
-pub const sizes = [_]usize{ 1_000, 10_000 }; // optional
-
-pub fn benchHash(b: *Bench) !void {
-    const bytes = try b.gpa.alloc(u8, b.size); // setup, not timed
-    defer b.gpa.free(bytes);
-    @memset(bytes, 'a');
-    while (b.loop()) b.keep(std.hash.Wyhash.hash(0, bytes));
-}
-```
-
-## Defaults
-
-- `Options.size` is 0. It is the value of `Bench.size`.
-- `Options.sample_count` is 50 samples. Set a number that is not 0.
-- `Options.sample_time_min` is 10 ms. Set a longer time for a coarse clock.
-- `Options.time_max` is 3 s. No more samples start after it.
-- One sample has at most 2^32 iterations. You cannot change this limit.
-
-Set the fields of `Options` in the call of `run`. The runner takes `--size`,
-`--samples`, `--sample-ms` and `--time-ms`.
+- `run` allocates the samples with `gpa`. The caller frees the result with
+  `deinit`.
+- `Bench.gpa` counts the allocations of the loop, not those of the setup. Its
+  counters are atomic, so threads of a benchmark can use it.
+- Call `loop` from one thread only.
+- `run` blocks until there are enough samples.
+- A safe build stops the program when `sample_count` is 0.
+- The harness reads the clock only between samples.
 
 ## Design
 

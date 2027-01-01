@@ -20,6 +20,7 @@ that grow.
 - `parse`: parses text that you already have.
 - `ReadOptions`: unknown fields, the size limit and the error messages.
 - `Parsed`: a value and its memory, which you must free.
+- `ReadError` and `ParseError`: each error of a read and of a parse.
 
 ### Write
 
@@ -27,6 +28,7 @@ that grow.
 - `writeBytes`: the same for text.
 - `stringifyAlloc`: makes the text of a value.
 - `writeTemplate`: makes a new file, such as a default config, and never replaces one.
+- `WriteError` and `CreateError`: the errors of a write and of a new file.
 
 ### Change a file
 
@@ -36,31 +38,6 @@ that grow.
 A `Document` path is field names and list indexes with dots between them, such as
 `rules.long_functions.level`. The empty path is the whole file.
 
-## Example
-
-```zig
-// A tool changes one setting. The person keeps their comments.
-try stdx.zon.writeBytes(io, .cwd(), "tool.zon",
-    \\.{
-    \\    // The longest function, in lines.
-    \\    .lines_max = 60,
-    \\    .include = .{"src"},
-    \\}
-    \\
-);
-var document: stdx.zon.Document = try .open(gpa, io, .cwd(), "tool.zon");
-defer document.deinit();
-try document.set("lines_max", 80);
-try document.append("include", "bench");
-try document.save(io, .cwd(), "tool.zon");
-
-// The program then reads the settings into a struct.
-const Config = struct { lines_max: u32 = 60, include: []const []const u8 = &.{} };
-const parsed = try stdx.zon.read(Config, gpa, io, .cwd(), "tool.zon", .{});
-defer parsed.deinit(); // frees everything that the value points into
-std.debug.assert(parsed.value.lines_max == 80 and parsed.value.include.len == 2);
-```
-
 ## Defaults
 
 - `ignore_unknown_fields`: `false`. Set it in `ReadOptions`.
@@ -68,6 +45,30 @@ std.debug.assert(parsed.value.lines_max == 80 and parsed.value.include.len == 2)
 - `errors`: `null`, so there are no error messages. Set a writer in `ReadOptions`.
 - `name`: the path for `read`, and `input.zon` for `parse`. Set it in `ReadOptions`.
 - `Document.open`: a size limit of 16 MiB. You cannot change it.
+
+## Configuration
+
+This module reads no `config.zon` key and has no build option. The caller gives
+each setting in the code.
+
+## Behaviour
+
+- Ownership: call `deinit` on each `Parsed` value. It frees everything that the
+  value points into. Free the text of `stringifyAlloc` with your allocator.
+- Ownership: a `Document` has its own copy of the text. A slice from `bytes` or
+  `raw` is valid until the next edit or `deinit`.
+- Errors: `read` and `parse` write messages only for `error.ParseZon`, and only
+  when `ReadOptions.errors` is set.
+- Files: `write` and `writeBytes` replace the file in one step and make the
+  parent directories. `writeTemplate` gives `error.PathAlreadyExists` for a file
+  that exists.
+- Durability: `write`, `writeBytes` and `writeTemplate` sync the data.
+  `ListFile.append` does not sync.
+- Threads: the module has no global state. Do not share one `Document` or
+  `ListFile` between threads without your own lock.
+- Blocking: `ListFile.open` waits while another handle holds the lock.
+- Cost: an edit of a `Document` is in proportion to the file size. An append to a
+  `ListFile` is not.
 
 ## Design
 
@@ -92,21 +93,6 @@ for config files. It is not good for thousands of edits to a large file.
 The tests compare 1,000 random list edits with an array. A longer run, which is not
 in the repository, made 48,000 random struct edits against a model. It also checked
 that comments stayed.
-
-## Speed
-
-Run the measurement with:
-
-```bash
-zig build zon-speed -Doptimize=ReleaseFast
-```
-
-The list compares `parse` with `std.zon.parse.fromSlice`, on an Apple Silicon Mac.
-The texts are in [`examples/zon_speed.zig`](../../examples/zon_speed.zig).
-
-- Small config: 8.2 times faster.
-- 5000 records: 7.1 times faster.
-- 5000 shapes, with enums, unions, optionals, tuples and arrays: 6.1 times faster.
 
 ## Limits
 

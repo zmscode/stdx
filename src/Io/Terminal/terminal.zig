@@ -46,6 +46,11 @@ pub const Notifications = Capabilities.Notifications;
 pub const Menu = @import("widgets/controls/Menu.zig");
 pub const Theme = @import("Theme.zig");
 pub const Hits = @import("widgets/controls/hits.zig").Hits;
+/// Light or dark, as a terminal reports it.
+///
+/// ```zig
+/// if (event == .colour_scheme) theme = .of(event.colour_scheme);
+/// ```
 pub const ColourScheme = input_parser.ColourScheme;
 pub const TextField = @import("widgets/controls/TextField.zig");
 pub const Length = @import("../../math/layout.zig").Length;
