@@ -5,6 +5,9 @@
 //! for investigation: it takes a lock and keeps a table entry for each live
 //! block.
 //!
+//! With `-Dtrace=true` and `Options.trace_counter`, it also records the live bytes
+//! in `stdx.trace`, so that the viewer shows memory over time.
+//!
 //! ```zig
 //! var stats: stdx.heap.StatsAllocator = .init(gpa, std.heap.page_allocator, io, .{});
 //! defer stats.deinit();
@@ -19,6 +22,7 @@ const Io = std.Io;
 const Writer = std.Io.Writer;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
+const tracing = @import("../trace/trace.zig");
 
 /// The recorder, which is this file.
 const StatsAllocator = @This();
@@ -43,6 +47,18 @@ pub const Options = struct {
     /// inside a container such as `std.ArrayList`. More frames show who called
     /// it, and make each allocation much slower.
     stack_depth: usize = 1,
+    /// The trace counter that gets the live bytes of all sites, at each change
+    /// of the total. `null` records none.
+    ///
+    /// Give each `StatsAllocator` its own name. Two with one name write to one
+    /// graph, which then jumps between their totals.
+    ///
+    /// Each change is one event in the ring of the thread. A program that
+    /// allocates often fills the ring, and loses its older spans. Give that
+    /// program a larger `events_per_thread` in `stdx.trace.Options`.
+    ///
+    /// It does nothing when tracing is off.
+    trace_counter: ?tracing.Counter = null,
 };
 
 /// The figures of one call site.
@@ -130,6 +146,11 @@ site_table: std.array_hash_map.Auto([frames_max]usize, Site) = .empty,
 blocks: std.AutoHashMapUnmanaged(usize, Block) = .empty,
 /// Read it with `untrackedCount`.
 untracked: u64 = 0,
+/// `Options.trace_counter`. It takes no space when tracing is off.
+trace_counter: if (tracing.enabled) ?tracing.Counter else void,
+/// The live bytes of all sites, which `trace_counter` shows. It is kept only for
+/// a trace counter.
+traced_bytes: if (tracing.enabled) u64 else void = if (tracing.enabled) 0 else {},
 
 /// An allocator on top of `child` that records each call site.
 ///
@@ -154,7 +175,13 @@ pub fn init(
     assert(options.stack_depth >= 1);
     assert(options.stack_depth <= stack_depth_max);
 
-    return .{ .child = child, .table_gpa = table_gpa, .io = io, .stack_depth = options.stack_depth };
+    return .{
+        .child = child,
+        .table_gpa = table_gpa,
+        .io = io,
+        .stack_depth = options.stack_depth,
+        .trace_counter = if (tracing.enabled) options.trace_counter else {},
+    };
 }
 
 /// Frees the tables. It does not free the blocks that are still live.
@@ -344,6 +371,24 @@ fn capture(
     return site;
 }
 
+/// Moves the traced total from a block of `old_len` bytes to one of `new_len`,
+/// and records it when it changes. The caller holds the lock, which keeps the
+/// times and the values of the threads in one order.
+fn traceLive(
+    /// The recorder.
+    stats: *StatsAllocator,
+    /// The bytes that are no longer live, or 0.
+    old_len: usize,
+    /// The bytes that are live now, or 0.
+    new_len: usize,
+) void {
+    if (!tracing.enabled) return;
+    const counter = stats.trace_counter orelse return;
+    if (old_len == new_len) return;
+    stats.traced_bytes = stats.traced_bytes - old_len + new_len;
+    counter.set(stats.traced_bytes);
+}
+
 /// Adds a new block to its site. The caller holds the lock.
 /// When the tables have no memory, it only adds 1 to `untracked`.
 fn record(
@@ -372,6 +417,7 @@ fn record(
     site.live_bytes += len;
     site.peak_bytes = @max(site.peak_bytes, site.live_bytes);
     stats.blocks.putAssumeCapacity(address, .{ .site_index = entry.index, .start_ns = stats.now() });
+    stats.traceLive(0, len);
 }
 
 /// Counts a change of size, and the new address of a block that moved. The
@@ -392,11 +438,13 @@ fn change(
     site.live_bytes -= old.len;
     stats.blocks.put(stats.table_gpa, new_address, removed.value) catch {
         stats.untracked += 1;
+        stats.traceLive(old.len, 0);
         return;
     };
     site.total_bytes += new_len -| old.len;
     site.live_bytes += new_len;
     site.peak_bytes = @max(site.peak_bytes, site.live_bytes);
+    stats.traceLive(old.len, new_len);
 }
 
 // `noinline`, so that `@returnAddress` is the place of the call.
@@ -494,4 +542,5 @@ fn free(
     site.freed_count += 1;
     site.lifetime_total_ns += lifetime_ns;
     site.lifetime_max_ns = @max(site.lifetime_max_ns, lifetime_ns);
+    stats.traceLive(memory.len, 0);
 }

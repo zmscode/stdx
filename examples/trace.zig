@@ -1,5 +1,5 @@
-//! Makes an example trace: a few threads that sort numbers, with spans, a counter
-//! and instant events. Open `trace.json` in https://ui.perfetto.dev/.
+//! Makes an example trace: a few threads that sort numbers, with spans, a counter,
+//! instant events and the live bytes of a `StatsAllocator`. Open `trace.json` in https://ui.perfetto.dev/.
 //!
 //! ```
 //! zig build trace-example -Dtrace=true
@@ -33,12 +33,17 @@ pub fn main(init: std.process.Init) !void {
     const arguments = try init.minimal.args.toSlice(init.arena.allocator());
     trace.start(init.io, .{});
 
+    var stats: stdx.heap.StatsAllocator = .init(init.gpa, std.heap.page_allocator, init.io, .{
+        .trace_counter = .named("live bytes"),
+    });
+    defer stats.deinit();
+
     {
         const span = trace.begin(@src(), "sort all batches");
         defer span.end();
 
         var threads: [thread_count]std.Thread = undefined;
-        for (&threads, 0..) |*thread, seed| thread.* = try std.Thread.spawn(.{}, work, .{seed});
+        for (&threads, 0..) |*thread, seed| thread.* = try std.Thread.spawn(.{}, work, .{ stats.allocator(), seed });
         for (threads) |thread| thread.join();
 
         if (arguments.len > 1 and std.mem.eql(u8, arguments[1], "panic")) {
@@ -50,16 +55,17 @@ pub fn main(init: std.process.Init) !void {
     std.log.info("wrote trace.json: open it in https://ui.perfetto.dev/", .{});
 }
 
-fn work(seed: usize) void {
+fn work(gpa: std.mem.Allocator, seed: usize) !void {
     var random: std.Random.DefaultPrng = .init(seed);
-    var numbers: [batch_len_max]u32 = undefined;
     for (0..batch_count) |_| {
         const span = trace.begin(@src(), "batch");
         defer span.end();
 
         const len = random.random().intRangeAtMost(usize, batch_len_max / 4, batch_len_max);
-        fill(numbers[0..len], random.random());
-        sort(numbers[0..len]);
+        const numbers = try gpa.alloc(u32, len);
+        defer gpa.free(numbers);
+        fill(numbers, random.random());
+        sort(numbers);
         trace.counter("batches done", done.fetchAdd(1, .monotonic) + 1);
     }
     trace.instant("thread done");

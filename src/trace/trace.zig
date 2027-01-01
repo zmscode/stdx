@@ -103,6 +103,50 @@ pub const Span = struct {
     }
 };
 
+/// A counter that a value keeps, for a name that a struct must remember. Two
+/// counters with different names are two graphs.
+///
+/// ```zig
+/// const queued: trace.Counter = .named("queued jobs");
+/// queued.set(queue.len);
+/// ```
+///
+/// Use `counter` when the name is at the call. Its size is 0 when tracing is off.
+pub const Counter = struct {
+    /// The name, as a call site with no source line.
+    site: if (enabled) *const Site else void,
+
+    /// The counter of one name.
+    ///
+    /// ```zig
+    /// const options: stdx.heap.StatsAllocator.Options = .{ .trace_counter = .named("heap") };
+    /// ```
+    ///
+    /// Returns the counter. Counters and `counter` calls with the same name
+    /// make one graph.
+    pub inline fn named(
+        /// The name that the viewer shows.
+        comptime name: []const u8,
+    ) Counter {
+        if (!enabled) return .{ .site = {} };
+        return .{ .site = siteOf(null, name) };
+    }
+
+    /// Records the new value, as `counter` does.
+    ///
+    /// ```zig
+    /// queued.set(queue.len);
+    /// ```
+    pub inline fn set(
+        /// The counter from `named`.
+        target: Counter,
+        /// The value from now.
+        value: u64,
+    ) void {
+        if (enabled) Recorder.record(target.site, .counter, value);
+    }
+};
+
 /// The settings of `start`.
 ///
 /// ```zig

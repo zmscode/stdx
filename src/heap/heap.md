@@ -32,6 +32,7 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 - Use it to find the call sites with the most bytes, and the lifetimes of their
   blocks.
 - `writeReport` shows the sites with their source lines.
+- `Options.trace_counter` shows the live bytes over time in `stdx.trace`.
 - `sortedSites` gives the figures of each site.
 - `Site` holds the figures of one call site.
 - `Options` sets the stack depth.
@@ -106,6 +107,29 @@ try dict.put("port", "8080");
 const port = try dict.getAs(u16, "port") orelse 80;
 ```
 
+## Memory over time
+
+Give the allocator a trace counter, and build with `-Dtrace=true`:
+
+```zig
+var stats: stdx.heap.StatsAllocator = .init(gpa, std.heap.page_allocator, io, .{
+    .trace_counter = .named("index bytes"),
+});
+```
+
+Each change of the total live bytes of the allocator is then a value of the
+counter, which [Perfetto](https://ui.perfetto.dev/) shows as a graph. Perfetto
+adds `value` to the name, so this one is `index bytes value`. Start the trace with
+`stdx.trace.start` and write it with `stdx.trace.writeFile`.
+
+- Give each `StatsAllocator` its own name. Two with one name write to one graph,
+  which then jumps between their totals.
+- The counter is off by default, because each change is one event. An allocation
+  and its free are two events, so 32 768 pairs on one thread fill its ring, and
+  its older spans are lost. `stdx.trace.overwrittenCount` tells how many events
+  were lost. A larger `events_per_thread` in `stdx.trace.Options` keeps more.
+- With tracing off, the counter takes no space and no code.
+
 ## Defaults
 
 - `BumpArenaAllocator.Options.chunk_size_min`: 65 536 bytes, the first chunk.
@@ -115,6 +139,7 @@ const port = try dict.getAs(u16, "port") orelse 80;
 - The limit of a `CountingAllocator`: `std.math.maxInt(usize)` bytes, with
   `init`. Set a limit with `initLimit`.
 - `StatsAllocator.Options.stack_depth`: 1 frame. Change it in the options of `init`.
+- `StatsAllocator.Options.trace_counter`: `null`, no counter.
 - `StatsAllocator.ReportOptions.sites_max`: 20 sites. Change it in the options of
   `writeReport`.
 - `StatsAllocator.stack_depth_max`: 16 frames, a fixed limit.

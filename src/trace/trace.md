@@ -21,6 +21,8 @@ For the total cost of each function, use a sampling profiler such as Instruments
 - `Span.end`: ends that span.
 - `instant`: one point in time.
 - `counter`: a value that changes, which the viewer shows as a graph.
+- `Counter`: a counter that a struct keeps, such as the live bytes of a
+  [`StatsAllocator`](../heap/heap.md).
 
 ### Control and write
 
@@ -101,6 +103,9 @@ register of the CPU costs less, but needs code for each CPU.
 With tracing off, `Span` has size 0 and the calls compile to nothing. The sizes
 of the rings come from the root file of the program. `start` cannot take them,
 because the memory is static.
+
+The graphs of counters are by name, for the whole program. Events of one name
+from two threads are one graph.
 
 A ring can lose its oldest events. The writer still makes a whole file. It leaves
 out an end with no start, and it ends each span that is still open.

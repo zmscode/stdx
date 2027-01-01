@@ -42,6 +42,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.heap.StatsAllocator` records its live bytes as a counter of
+  `stdx.trace`, so that Perfetto shows memory over time. It is off by default:
+  set `Options.trace_counter`. The `trace-example` shows it.
+- `stdx.trace.Counter`: a counter whose name a struct can keep.
 - [docs/stdx_widgets.md](docs/stdx_widgets.md): a list of the terminal widgets
   that `toolsx` asks for.
 - A test draws random frames and checks them against a model of a terminal.

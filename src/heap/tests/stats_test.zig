@@ -1,5 +1,6 @@
 const std = @import("std");
 const StatsAllocator = @import("../StatsAllocator.zig");
+const trace = @import("../../trace/trace.zig");
 const testing = std.testing;
 
 const io = testing.io;
@@ -205,6 +206,14 @@ test "with no memory for the tables, the program still gets its memory" {
     gpa.free(bigger);
 
     try testing.expect(stats.untrackedCount() >= 1);
+}
+
+test "with tracing off, a trace counter takes no space" {
+    if (trace.enabled) return error.SkipZigTest;
+
+    try testing.expectEqual(0, @sizeOf(trace.Counter));
+    try testing.expectEqual(0, @sizeOf(@FieldType(StatsAllocator, "trace_counter")));
+    try testing.expectEqual(0, @sizeOf(@FieldType(StatsAllocator, "traced_bytes")));
 }
 
 fn allocateMany(gpa: Allocator) void {

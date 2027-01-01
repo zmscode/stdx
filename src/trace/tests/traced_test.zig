@@ -75,6 +75,100 @@ test "a span, a counter and an instant event are in the output" {
     try testing.expectEqual(42, events[1].args.?.value.?);
 }
 
+/// The values of the counter `name`, in their order.
+fn expectCounter(events: []const Event, name: []const u8, expected: []const u64) !void {
+    var index: usize = 0;
+    var previous_ts: f64 = 0;
+    for (events) |event| {
+        if (!std.mem.eql(u8, event.name, name)) continue;
+        try testing.expectEqualStrings("C", event.ph);
+        try testing.expect(index < expected.len);
+        try testing.expectEqual(expected[index], event.args.?.value.?);
+        try testing.expect(event.ts >= previous_ts);
+        previous_ts = event.ts;
+        index += 1;
+    }
+    try testing.expectEqual(expected.len, index);
+}
+
+test "a StatsAllocator records its live bytes at each change of the total" {
+    trace.start(io, .{ .crash_path = null });
+    defer trace.stop();
+
+    // The last block of a fixed buffer can always change its size in place.
+    var buffer: [1024]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
+    var stats: stdx.heap.StatsAllocator = .init(fixed.allocator(), testing.allocator, io, .{
+        .trace_counter = .named("first heap"),
+    });
+    defer stats.deinit();
+    const gpa = stats.allocator();
+
+    var block = try gpa.alloc(u8, 100);
+    try testing.expect(gpa.resize(block, 300));
+    block.len = 300;
+    // The same size, and a change that fails, leave the total as it is.
+    try testing.expect(gpa.resize(block, 300));
+    try testing.expect(!gpa.resize(block, 2000));
+    block = gpa.remap(block, 40).?;
+    const other = try gpa.alloc(u8, 5);
+    gpa.free(other);
+    gpa.free(block);
+
+    const file = try written();
+    defer file.deinit();
+    const expected = [_]u64{ 100, 300, 40, 45, 40, 0 };
+    try expectCounter(file.value.traceEvents, "first heap", &expected);
+    try testing.expectEqual(expected.len, file.value.traceEvents.len);
+}
+
+test "two StatsAllocators with two names make two counters" {
+    trace.start(io, .{ .crash_path = null });
+    defer trace.stop();
+
+    var first: stdx.heap.StatsAllocator = .init(testing.allocator, testing.allocator, io, .{
+        .trace_counter = .named("first heap"),
+    });
+    defer first.deinit();
+    var second: stdx.heap.StatsAllocator = .init(testing.allocator, testing.allocator, io, .{
+        .trace_counter = .named("second heap"),
+    });
+    defer second.deinit();
+
+    const small = try first.allocator().alloc(u8, 10);
+    const large = try second.allocator().alloc(u8, 1000);
+    first.allocator().free(small);
+    second.allocator().free(large);
+
+    const file = try written();
+    defer file.deinit();
+    try expectCounter(file.value.traceEvents, "first heap", &.{ 10, 0 });
+    try expectCounter(file.value.traceEvents, "second heap", &.{ 1000, 0 });
+}
+
+/// Allocates and frees often enough to fill the ring of this thread two times.
+fn churn(gpa: std.mem.Allocator) !void {
+    // 65,536 is the default of `events_per_thread`.
+    for (0..64 * 1024) |_| gpa.free(try gpa.alloc(u8, 8));
+}
+
+test "only a StatsAllocator with a trace counter fills the ring" {
+    trace.start(io, .{ .crash_path = null });
+    defer trace.stop();
+
+    var quiet: stdx.heap.StatsAllocator = .init(testing.allocator, testing.allocator, io, .{});
+    defer quiet.deinit();
+    try churn(quiet.allocator());
+    try testing.expectEqual(0, trace.overwrittenCount());
+
+    var counted: stdx.heap.StatsAllocator = .init(testing.allocator, testing.allocator, io, .{
+        .trace_counter = .named("heap"),
+    });
+    defer counted.deinit();
+    try churn(counted.allocator());
+    try testing.expect(trace.overwrittenCount() > 0);
+}
+
 test "a stopped trace records nothing" {
     trace.start(io, .{ .crash_path = null });
     trace.stop();
