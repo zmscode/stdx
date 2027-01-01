@@ -114,14 +114,15 @@ pub const panic = stdx.Io.Terminal.panic;
 const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{ .environ = init.environ_map });
 defer session.stop();
 
-while (true) {
+var is_open = true;
+while (is_open) {
     const area = try session.frame();
     area.print("q quits", .{});
     try session.render();
 
     // Wake 10 times each second, to move a spinner.
     const event = try session.next(.fromMilliseconds(100)) orelse continue;
-    if (event == .key and event.key.is(.char('q'))) break;
+    is_open = !(event == .key and event.key.is(.char('q')));
 }
 ```
 

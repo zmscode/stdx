@@ -5,13 +5,14 @@
 //! const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{});
 //! defer session.stop();
 //!
-//! while (true) {
+//! var is_open = true;
+//! while (is_open) {
 //!     const area = try session.frame();
 //!     area.print("q quits", .{});
 //!     try session.render();
 //!
 //!     const event = try session.next(null) orelse continue;
-//!     if (event == .key and event.key.is(.char('q'))) break;
+//!     is_open = !(event == .key and event.key.is(.char('q')));
 //! }
 //! ```
 
