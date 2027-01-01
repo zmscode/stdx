@@ -78,10 +78,10 @@ A `Document` keeps the text and its syntax tree, not the values. Thus an edit
 changes only the bytes of one value. An edit that fails changes nothing.
 
 `parse` and `read` first try a parser that reads the text directly into your type.
-It reads booleans, integers, floats, enums, strings, slices, arrays, optionals,
-structs, tuples and unions. For each other type, and for each text that it does
-not accept, `std.zon` reads the text. Thus
-the values and the error messages are those of `std.zon`.
+It reads each type that `std.zon` can read, but not one with a `volatile`
+pointer. For each text that it does not accept, such as one with a hexadecimal
+number, `std.zon` reads the text. Thus the values and the error messages are
+those of `std.zon`.
 
 An append does not read the old items. Each edit copies and parses the whole file, so its cost is in
 proportion to the file size. This is one measurement on an Apple Silicon Mac, with
@@ -110,8 +110,8 @@ The texts are in [`examples/zon_speed.zig`](../../examples/zon_speed.zig).
 
 ## Limits
 
-- A type that has a single pointer, a vector, a slice with a sentinel or a
-  `comptime` field is read by `std.zon` alone, with no gain in speed.
+- A type that has a `volatile` pointer is read by `std.zon` alone, with no gain in
+  speed.
 - A wrong text is read two times, so its error takes longer.
 - The parsers do not limit the depth of a type that contains itself. Limit the
   size of a text from a source that you do not trust.

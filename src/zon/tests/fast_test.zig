@@ -201,6 +201,79 @@ test "the fast parser reads a union with no tag" {
     try testing.expectError(error.Fallback, fast.parse(Value, arena.allocator(), ".int"));
 }
 
+const Packed = packed struct { low: u3 = 0, on: bool = false, high: u12 = 0 };
+const External = extern struct { a: u8 = 0, b: u32 = 0 };
+const Rare = struct {
+    one: *const u32 = &0,
+    deep: ?*const Inner = null,
+    name: [:0]const u8 = "",
+    names: []const [:0]const u8 = &.{},
+    open: [:0]u8 = &sentinel_bytes,
+    ended: [:7]const u8 = &.{},
+    numbers: [:0]const u16 = &.{},
+    wide: []align(8) const u8 = &.{},
+    aligned: []align(4) const u16 = &.{},
+    vector: @Vector(3, i16) = @splat(0),
+    flags: @Vector(2, bool) = @splat(false),
+    comptime kind: u8 = 7,
+    pair: struct { u8, comptime u8 = 2 } = .{ 0, 2 },
+    bits: Packed = .{},
+    external: External = .{},
+};
+
+var sentinel_bytes: [0:0]u8 = .{};
+
+const rare_accepted = [_][]const u8{
+    ".{}",
+    ".{ .one = 4, .deep = .{ .a = \"d\" }, .name = \"ab\", .names = .{ \"\", \"c\\n\" } }",
+    ".{ .deep = null, .open = .{ 1, 2 }, .ended = .{ 3 }, .numbers = .{ 1, 2, } }",
+    ".{ .wide = .{ 1 }, .aligned = .{}, .vector = .{ 1, -2, 3 }, .flags = .{ true, false } }",
+    ".{ .pair = .{ 5 }, .bits = .{ .high = 4095, .low = 7, .on = true }, .external = .{ .b = 9 } }",
+};
+
+const rare_refused = [_][]const u8{
+    ".{ .kind = 7 }",
+    ".{ .kind = 8 }",
+    ".{ .pair = .{ 5, 2 } }",
+    ".{ .pair = .{} }",
+    ".{ .open = \"ab\" }",
+    ".{ .ended = \"ab\" }",
+    ".{ .wide = \"ab\" }",
+    ".{ .vector = .{ 1, 2 } }",
+    ".{ .bits = .{ .low = 8 } }",
+    ".{ .one = null }",
+};
+
+/// Pieces that damage the text of a `Rare`.
+const rare_pieces = [_][]const u8{
+    ".kind", ".pair", ".one",  ".{",     "}",     ",", "=", "\"ab\"", "null",
+    "0",     "7",     "8",     "-",      "true",  " ", ".", "\\x00",  ".low",
+    ".open", ".name", ".wide", ".ended", ".bits",
+};
+
+test "the fast parser reads pointers, vectors, sentinels and packed types as std.zon does" {
+    for (rare_accepted) |source| try testing.expect(try check(Rare, source));
+    for (rare_refused) |source| try testing.expect(!try check(Rare, source));
+}
+
+test "damaged texts of the rare types give the same result with both parsers" {
+    var prng: std.Random.DefaultPrng = .init(testing.random_seed);
+    const random = prng.random();
+    var buffer: [512]u8 = undefined;
+    for (0..20_000) |turn| {
+        const seed = rare_accepted[turn % rare_accepted.len];
+        var text: std.ArrayList(u8) = .initBuffer(&buffer);
+        text.appendSliceAssumeCapacity(seed);
+        for (0..1 + random.uintLessThan(usize, 3)) |_| {
+            const at = random.uintAtMost(usize, text.items.len);
+            const piece = rare_pieces[random.uintLessThan(usize, rare_pieces.len)];
+            const cut = @min(random.uintLessThan(usize, 5), text.items.len - at);
+            try text.replaceRangeBounded(at, cut, piece);
+        }
+        _ = try check(Rare, text.items);
+    }
+}
+
 test "parse keeps unknown fields and errors as std.zon does" {
     const source = ".{ .name = \"a\", .other = 1 }";
     const parsed = try zon.parse(Outer, testing.allocator, source, .{ .ignore_unknown_fields = true });

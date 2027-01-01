@@ -50,12 +50,13 @@ const Number = struct {
 /// Tells if this parser can read a `T`.
 ///
 /// Returns `true` for a boolean, an integer, a float and an enum, and for a
-/// slice, array, optional, struct, tuple or union of types that it can read.
+/// pointer, slice, array, vector, optional, struct, tuple or union of types that
+/// it can read.
 ///
 /// ```zig
-/// // A struct of plain fields goes to this parser. A single pointer does not.
+/// // A struct of plain fields goes to this parser. A `volatile` list does not.
 /// comptime std.debug.assert(fast.supports(struct { port: ?u16 }));
-/// comptime std.debug.assert(!fast.supports(*const u16));
+/// comptime std.debug.assert(!fast.supports([]volatile u16));
 /// ```
 pub fn supports(
     /// The type of the result.
@@ -77,23 +78,25 @@ fn supportsSeen(
         if (earlier == T) return true;
     }
     const next = seen ++ .{T};
+    // `std.zon` gives this type the node of the syntax tree, not a value.
+    if (T == std.zig.Zoir.Node.Index) return false;
 
     return switch (@typeInfo(T)) {
         .bool, .int, .float, .@"enum" => true,
         .array => |array| supportsSeen(array.child, next),
         .optional => |optional| supportsSeen(optional.child, next),
-        .pointer => |pointer| pointer.size == .slice and pointer.sentinel() == null and
-            pointer.attrs.@"align" == null and !pointer.attrs.@"volatile" and
-            supportsSeen(pointer.child, next),
-        .@"struct" => |info| info.layout == .auto and supportsFields(T, next),
+        .vector => |vector| supportsSeen(vector.child, next),
+        .pointer => |pointer| (pointer.size == .one or pointer.size == .slice) and
+            !pointer.attrs.@"volatile" and supportsSeen(pointer.child, next),
+        .@"struct" => supportsFields(T, next),
         .@"union" => |info| info.field_names.len > 0 and supportsVariants(T, next),
         // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
         else => false,
     };
 }
 
-/// Returns `true` when the parser can read each field of a struct, and none is
-/// `comptime`.
+/// Returns `true` when the parser can read each field of a struct. It does not
+/// read a `comptime` field, so the type of one does not matter.
 fn supportsFields(
     /// The struct type.
     comptime T: type,
@@ -102,7 +105,7 @@ fn supportsFields(
 ) bool {
     const info = @typeInfo(T).@"struct";
     for (info.field_types, info.field_attrs) |Field, attributes| {
-        if (attributes.@"comptime" or !supportsSeen(Field, seen)) return false;
+        if (!attributes.@"comptime" and !supportsSeen(Field, seen)) return false;
     }
 
     return true;
@@ -343,15 +346,12 @@ const Parser = struct {
                 // A sentinel is after the last item.
                 if (array.sentinel()) |sentinel| out[array.len] = sentinel;
             },
-            .pointer => |pointer| {
-                // ZON reads a string only into constant bytes. A `[]u8` is a list
-                // of numbers.
-                if (pointer.child == u8 and pointer.attrs.@"const") {
-                    out.* = try self.string();
-                } else {
-                    out.* = try self.slice(pointer.child);
-                }
+            .vector => |vector| {
+                var array: [vector.len]vector.child = undefined;
+                try self.fixed(vector.child, &array);
+                out.* = array;
             },
+            .pointer => try self.reference(T, out),
             .@"struct" => |info| if (info.is_tuple) {
                 try self.tuple(T, out);
             } else {
@@ -360,6 +360,38 @@ const Parser = struct {
             .@"union" => try self.variant(T, out),
             // lint:allow switch_else: `supports` refuses each other type.
             else => comptime unreachable,
+        }
+    }
+
+    /// Reads a pointer to one item, a string or a list.
+    ///
+    /// Errors: as for `parse`.
+    fn reference(
+        /// The parser.
+        self: *Parser,
+        /// The pointer or slice type.
+        comptime T: type,
+        /// Gets the value.
+        out: *T,
+    ) FastError!void {
+        const info = @typeInfo(T).pointer;
+        if (info.size == .one) {
+            const item = try self.arena.alignedCreate(
+                info.child,
+                .fromByteUnitsOptional(info.attrs.@"align"),
+            );
+            try self.value(info.child, item);
+            out.* = item;
+        } else if (comptime takesString(T)) {
+            const found = try self.string();
+            if (info.sentinel() == null) {
+                out.* = found;
+            } else {
+                // The text has no zero after the string.
+                out.* = try self.arena.dupeSentinel(u8, found, 0);
+            }
+        } else {
+            out.* = try self.slice(T);
         }
     }
 
@@ -541,17 +573,21 @@ const Parser = struct {
     fn slice(
         /// The parser.
         self: *Parser,
-        /// The type of one item.
-        comptime Child: type,
-    ) FastError![]Child {
+        /// The slice type.
+        comptime T: type,
+    ) FastError!T {
+        const pointer = @typeInfo(T).pointer;
+        const Child = pointer.child;
         try self.open();
-        var items: std.ArrayList(Child) = .empty;
+        var items: std.array_list.Aligned(Child, .fromByteUnitsOptional(pointer.attrs.@"align")) = .empty;
         var more = !self.take('}');
         // Each turn reads one item.
         while (more) {
             try self.value(Child, try items.addOne(self.arena));
             more = try self.another();
         }
+
+        if (pointer.sentinel()) |sentinel| return items.toOwnedSliceSentinel(self.arena, sentinel);
 
         return items.toOwnedSlice(self.arena);
     }
@@ -593,10 +629,22 @@ const Parser = struct {
     ) FastError!void {
         try self.open();
         var more = !self.take('}');
-        inline for (@typeInfo(T).@"struct".field_types, 0..) |Field, index| {
-            if (!more) return error.Fallback;
-            try self.value(Field, &result[index]);
-            more = try self.another();
+        const info = @typeInfo(T).@"struct";
+        inline for (info.field_types, info.field_attrs, 0..) |Field, attributes, index| {
+            // The text can stop before a `comptime` item, but cannot have it.
+            if (attributes.@"comptime") {
+                if (more) return error.Fallback;
+            } else {
+                if (!more) return error.Fallback;
+                if (info.layout == .auto) {
+                    try self.value(Field, &result[index]);
+                } else {
+                    var item: Field = undefined;
+                    try self.value(Field, &item);
+                    result[index] = item;
+                }
+                more = try self.another();
+            }
         }
         if (more) return error.Fallback;
     }
@@ -718,9 +766,37 @@ const Parser = struct {
             more = try self.another();
         }
         inline for (info.field_names, info.field_types, info.field_attrs, 0..) |name, Field, attributes, index| {
-            if (!seen[index]) {
+            // A `comptime` field has its value already.
+            if (!attributes.@"comptime" and !seen[index]) {
                 @field(result, name) = attributes.defaultValue(Field) orelse return error.Fallback;
             }
+        }
+    }
+
+    /// Reads the value of one field of a struct.
+    ///
+    /// Errors: as for `parse`.
+    inline fn field(
+        /// The parser.
+        self: *Parser,
+        /// The struct type.
+        comptime T: type,
+        /// The index of the field, which is not `comptime`.
+        comptime index: usize,
+        /// The value that gets the field.
+        result: *T,
+    ) FastError!void {
+        const info = @typeInfo(T).@"struct";
+        const Field = info.field_types[index];
+        const key = info.field_names[index];
+        if (info.layout == .auto) {
+            try self.value(Field, &@field(result, key));
+        } else {
+            // A field of a packed or extern struct can have an address that a
+            // plain pointer cannot hold.
+            var item: Field = undefined;
+            try self.value(Field, &item);
+            @field(result, key) = item;
         }
     }
 
@@ -742,15 +818,15 @@ const Parser = struct {
         expected: *usize,
     ) FastError!bool {
         const info = @typeInfo(T).@"struct";
-        inline for (info.field_names, info.field_types, 0..) |name, Field, index| {
-            if (expected.* == index and comptime isPlainName(name)) {
+        inline for (info.field_names, info.field_attrs, 0..) |name, attributes, index| {
+            if (expected.* == index and comptime (!attributes.@"comptime" and isPlainName(name))) {
                 const start = self.index;
                 // A longer name can start with this one.
                 if (seen[index] or !self.word(name) or !self.take('=')) {
                     self.index = start;
                     return false;
                 }
-                try self.value(Field, &@field(result, name));
+                try self.field(T, index, result);
                 seen[index] = true;
                 expected.* = index + 1;
                 return true;
@@ -777,12 +853,13 @@ const Parser = struct {
     ) FastError!void {
         const key = self.identifier();
         const info = @typeInfo(T).@"struct";
-        inline for (info.field_names, info.field_types, 0..) |name, Field, index| {
-            if (comptime isPlainName(name)) {
+        inline for (info.field_names, info.field_attrs, 0..) |name, attributes, index| {
+            // `std.zon` refuses a text that has a `comptime` field.
+            if (comptime (!attributes.@"comptime" and isPlainName(name))) {
                 if (std.mem.eql(u8, name, key)) {
                     if (seen[index]) return error.Fallback;
                     try self.expect('=');
-                    try self.value(Field, &@field(result, name));
+                    try self.field(T, index, result);
                     seen[index] = true;
                     expected.* = index + 1;
                     return;
@@ -793,6 +870,24 @@ const Parser = struct {
         return error.Fallback;
     }
 };
+
+/// Tells if a text in quotes can give a slice of type `T`.
+///
+/// Returns `true` for a slice of constant bytes with no alignment of its own,
+/// and with no sentinel or the sentinel 0. Each other slice needs a list.
+fn takesString(
+    /// A slice type.
+    comptime T: type,
+) bool {
+    const pointer = @typeInfo(T).pointer;
+    if (pointer.child != u8 or !pointer.attrs.@"const") return false;
+    if (pointer.attrs.@"align") |alignment| {
+        if (alignment != 1) return false;
+    }
+    const sentinel = pointer.sentinel() orelse return true;
+
+    return sentinel == 0;
+}
 
 /// Tells if ZON can write this field name with no quotes.
 ///
