@@ -11,7 +11,7 @@ When you complete an item, tick it here. Record each change in the changelog.
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | Fix the 14 bugs | Done |
-| 2 | Review for missed problems, and tidy | Open |
+| 2 | Review for missed problems, and tidy | Done |
 | 3 | Clipboard reading, then text size | Open |
 | 4 | Harden, and review again | Open |
 | 5 | Confirm that phases 1 to 4 leave nothing | Open |

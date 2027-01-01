@@ -149,7 +149,8 @@ pub fn read(
 }
 
 /// Moves the bytes that are no answer to the start of `bytes`. They are what the
-/// user typed. A part of an answer is removed.
+/// user typed. A report of light or dark stays too, because it is an event. A
+/// part of an answer stays at the end, so that the parser reads it with the rest.
 ///
 /// ```zig
 /// const typed = bytes[0..stdx.Io.Terminal.Capabilities.keepTyped(bytes)];
@@ -163,12 +164,14 @@ pub fn keepTyped(
     var replies: Replies = .{ .bytes = bytes };
     var len: usize = 0;
     while (replies.next()) |reply| {
-        if (reply.is_answer) continue;
+        if (reply.is_answer and !std.mem.startsWith(u8, reply.text, "\x1b[?997;")) continue;
         @memmove(bytes[len..][0..reply.text.len], reply.text);
         len += reply.text.len;
     }
+    const part = bytes[replies.index..];
+    @memmove(bytes[len..][0..part.len], part);
 
-    return len;
+    return len + part.len;
 }
 
 /// A DCS answer, without its start and end.

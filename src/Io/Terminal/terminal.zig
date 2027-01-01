@@ -534,7 +534,12 @@ pub fn notify(
         },
         .rxvt => {
             try out.writeAll("\x1b]777;notify;");
-            try writeClean(out, title);
+            // A `;` ends the title of this code.
+            var parts = std.mem.splitScalar(u8, title, ';');
+            while (parts.next()) |part| {
+                try writeClean(out, part);
+                if (parts.peek() != null) try out.writeByte(',');
+            }
             try out.writeByte(';');
         },
         // Two parts with one number: the title, then the body, which shows it.

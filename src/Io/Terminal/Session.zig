@@ -211,12 +211,8 @@ fn setUp(
 ) StartError!void {
     const io = session.io;
     const options = session.options;
-    session.raw = try .enable(io, session.input_file, .{ .interrupt_keys = options.interrupt_keys });
-    errdefer session.raw.disable(io);
     session.watcher = try .install(io, session.output_file);
     errdefer session.watcher.uninstall();
-    session.guard = try .install(.{ .raw = session.raw, .output = session.output_file });
-    errdefer session.guard.uninstall();
 
     session.input = .init(session.input_file, &session.input_buffer);
     session.input.resize = &session.watcher;
@@ -224,6 +220,20 @@ fn setUp(
     session.is_paused = false;
     if (options.wake) session.input.wake_flag = &session.wake_flag;
     session.writer = session.output_file.writerStreaming(io, &session.output_buffer);
+    try session.takeTerminal();
+}
+
+/// Starts raw mode and the screen, for `start` and `unpause`. On an error it
+/// undoes what it did.
+fn takeTerminal(
+    /// The session, with `writer` set.
+    session: *Session,
+) (RawMode.EnableError || TerminalGuard.InstallError || Io.Writer.Error)!void {
+    const keys = session.options.interrupt_keys;
+    session.raw = try .enable(session.io, session.input_file, .{ .interrupt_keys = keys });
+    errdefer session.raw.disable(session.io);
+    session.guard = try .install(.{ .raw = session.raw, .output = session.output_file });
+    errdefer session.guard.uninstall();
     errdefer session.leaveScreen();
     try session.enterScreen();
 }
@@ -361,13 +371,7 @@ pub fn unpause(
     session: *Session,
 ) UnpauseError!void {
     if (!session.is_paused) return;
-    const options = session.options;
-    session.raw = try .enable(session.io, session.input_file, .{ .interrupt_keys = options.interrupt_keys });
-    errdefer session.raw.disable(session.io);
-    session.guard = try .install(.{ .raw = session.raw, .output = session.output_file });
-    errdefer session.guard.uninstall();
-    errdefer session.leaveScreen();
-    try session.enterScreen();
+    try session.takeTerminal();
     // A part of an escape code from before has no use now.
     session.input.start = 0;
     session.input.end = 0;
@@ -396,9 +400,10 @@ pub fn runProgram(
     /// The program and its arguments. The first is a name in `PATH` or a path.
     argv: []const []const u8,
 ) RunProgramError!std.process.Child.Term {
+    const was_paused = session.is_paused;
     session.pause();
     const term = waitFor(session.io, session.input_file, session.output_file, argv);
-    try session.unpause();
+    if (!was_paused) try session.unpause();
 
     return term;
 }
@@ -407,7 +412,6 @@ pub fn runProgram(
 fn waitFor(
     /// Does the requests.
     io: Io,
-    /// Gives the input and the output.
     /// Gives the keys of the other program.
     input_file: Io.File,
     /// Gets its screen.
@@ -482,9 +486,13 @@ pub fn setTitle(
     /// The new title.
     title: []const u8,
 ) Io.Writer.Error!void {
-    const len = @min(title.len, title_len_max);
+    var len = @min(title.len, title_len_max);
+    // The cut does not split a character.
+    while (len > 0 and len < title.len and title[len] & 0xc0 == 0x80) len -= 1;
     @memcpy(session.title_buffer[0..len], title[0..len]);
     session.title_len = len;
+    // The screen is not ours now. `unpause` sets the title.
+    if (session.is_paused) return;
     const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
     try terminal_module.setTitle(control, session.title_buffer[0..len]);
     try control.writer.flush();

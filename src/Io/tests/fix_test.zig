@@ -91,3 +91,50 @@ test "a splitter with an empty part restyles one line, inside its area" {
     for (screen.cells) |cell| bold += @intFromBool(cell.attributes.bold);
     try testing.expectEqual(1, bold);
 }
+
+test "a report of light or dark is not lost with the answers" {
+    var bytes = "q\x1b[?997;2n\x1b[?62;22c\x1b[?6".*;
+    const len = terminal.Capabilities.keepTyped(&bytes);
+
+    // The part of an answer stays for the parser.
+    try testing.expectEqualStrings("q\x1b[?997;2n\x1b[?6", bytes[0..len]);
+}
+
+test "a menu with no items chooses nothing" {
+    var menu: terminal.Menu = .{ .at = .{} };
+    try testing.expectEqual(.used, menu.handle(.{ .key = .{ .code = .down } }));
+    try testing.expectEqual(.used, menu.handle(.{ .key = .{ .code = .enter } }));
+    try testing.expectEqual(.cancelled, menu.handle(.{ .key = .{ .code = .escape } }));
+}
+
+test "a paste that arrives in parts does not split a character" {
+    var parser: terminal.Parser = .{};
+    _ = parser.parse("\x1b[200~");
+
+    try testing.expectEqualStrings("a", parser.parse("a\xc3").?.event.?.text);
+    try testing.expectEqual(null, parser.parse("\xc3"));
+    try testing.expectEqualStrings("é", parser.parse("é").?.event.?.text);
+}
+
+test "the keys of the number pad are keys" {
+    var parser: terminal.Parser = .{};
+    try testing.expectEqual(.enter, parser.parse("\x1b[57414u").?.event.?.key.code);
+    try testing.expectEqual('7', parser.parse("\x1b[57406u").?.event.?.key.code.char);
+}
+
+test "a second Escape starts the code" {
+    var styled: terminal.StyledText = .{};
+    defer styled.deinit(testing.allocator);
+    try styled.appendAnsi(testing.allocator, "a\x1b\x1b[31mb");
+
+    try testing.expectEqualStrings("ab", styled.text());
+}
+
+test "a notification of rxvt keeps a title in one part" {
+    var buffer: [64]u8 = undefined;
+    var out: std.Io.Writer = .fixed(&buffer);
+    const output: std.Io.Terminal = .{ .writer = &out, .mode = .escape_codes };
+    try terminal.notify(output, .rxvt, "a;b", "c;d");
+
+    try testing.expectEqualStrings("\x1b]777;notify;a,b;c;d\x1b\\", out.buffered());
+}

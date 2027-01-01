@@ -232,6 +232,8 @@ fn take(
         },
         .escape => styled.state = switch (byte) {
             '[' => .control,
+            // The first Escape was alone. This one starts a code.
+            0x1b => .escape,
             ']', 'P', 'X', '^', '_' => .string,
             '(' => .charset,
             // Such as `ESC ) 0`, which has one more byte.

@@ -402,7 +402,8 @@ pub const Parser = struct {
         // Keep the start of an end code for the next bytes.
         var held: usize = @min(bytes.len, paste_end.len - 1);
         while (held > 0 and !std.mem.endsWith(u8, bytes, paste_end[0..held])) held -= 1;
-        const len = bytes.len - held;
+        // Keep the start of a character too, so that no text has a part of one.
+        const len = wholeLen(bytes[0 .. bytes.len - held]);
         if (len == 0) return null;
 
         return .{ .event = .{ .text = bytes[0..len] }, .len = len };
@@ -529,6 +530,25 @@ fn keyCode(
     };
 }
 
+/// The length of `bytes` without a character that is not complete at its end.
+fn wholeLen(
+    /// Text in UTF-8.
+    bytes: []const u8,
+) usize {
+    // The first byte of a character is at most 4 bytes from its end.
+    // `@min` with 3 gives a `u2`, which cannot hold 4.
+    const back_max: usize = @min(bytes.len, 3);
+    for (1..back_max + 1) |back| {
+        const byte = bytes[bytes.len - back];
+        if (byte & 0xc0 == 0x80) continue;
+        const need = std.unicode.utf8ByteSequenceLength(byte) catch break;
+
+        return if (need > back) bytes.len - back else bytes.len;
+    }
+
+    return bytes.len;
+}
+
 /// Gives the key of a code that ends in `~`, or `null`.
 fn tildeCode(
     /// The first number of the code.
@@ -562,7 +582,27 @@ fn pointCode(
         127 => .backspace,
         // Unicode keeps this range for private use. Terminals put keys such as
         // Caps Lock there.
-        0...8, 10...12, 14...26, 28...31, 0xd800...0xf8ff => null,
+        0...8, 10...12, 14...26, 28...31, 0xd800...57398, 57427...0xf8ff => null,
+        // The keys of the number pad, in this range.
+        57399...57408 => .{ .char = @intCast('0' + point - 57399) },
+        57409 => .{ .char = '.' },
+        57410 => .{ .char = '/' },
+        57411 => .{ .char = '*' },
+        57412 => .{ .char = '-' },
+        57413 => .{ .char = '+' },
+        57414 => .enter,
+        57415 => .{ .char = '=' },
+        57416 => .{ .char = ',' },
+        57417 => .left,
+        57418 => .right,
+        57419 => .up,
+        57420 => .down,
+        57421 => .page_up,
+        57422 => .page_down,
+        57423 => .home,
+        57424 => .end,
+        57425 => .insert,
+        57426 => .delete,
         // lint:allow switch_else: each other code point is a character.
         else => if (point <= 0x10ffff) .{ .char = @intCast(point) } else null,
     };

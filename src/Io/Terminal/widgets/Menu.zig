@@ -168,7 +168,9 @@ fn handleKey(
     /// The key that the user pressed.
     key: input_parser.Key,
 ) Result {
-    const count = @max(menu.count, 1);
+    const count = menu.count;
+    // There is nothing to choose before `draw`, or with no items.
+    if (count == 0 and key.code != .escape) return .used;
     switch (key.code) {
         .escape => return .cancelled,
         .enter => return if (menu.selected) |item| .{ .chosen = item } else .used,

@@ -224,8 +224,10 @@ fn ownTheme(text: []const u8, background: ?[]const u8, accent: ?[]const u8) !Ter
 fn open(app: *App) !void {
     var dir = try Io.Dir.cwd().openDir(app.io, app.path(), .{ .iterate = true });
     defer dir.close(app.io);
-    _ = app.arena.reset(.retain_capacity);
-    const arena = app.arena.allocator();
+    // The new folder goes into its own arena. On an error the old one stays.
+    var next: std.heap.ArenaAllocator = .init(app.arena.child_allocator);
+    errdefer next.deinit();
+    const arena = next.allocator();
 
     var entries: std.ArrayList(Entry) = .empty;
     if (std.fs.path.dirname(app.path()) != null) try entries.append(arena, .{ .name = "..", .is_dir = true });
@@ -237,12 +239,16 @@ fn open(app: *App) !void {
     }
     std.mem.sort(Entry, entries.items[parents..], {}, Entry.before);
 
-    app.entries = entries.items;
-    app.matches = try arena.alloc(usize, entries.items.len);
-    app.names = try arena.alloc([]const u8, entries.items.len);
-    for (app.entries, app.names) |entry, *name| {
+    const matches = try arena.alloc(usize, entries.items.len);
+    const names = try arena.alloc([]const u8, entries.items.len);
+    for (entries.items, names) |entry, *name| {
         name.* = if (entry.is_dir) try std.fmt.allocPrint(arena, "{s}/", .{entry.name}) else entry.name;
     }
+    app.arena.deinit();
+    app.arena = next;
+    app.entries = entries.items;
+    app.matches = matches;
+    app.names = names;
     app.filter.clear();
     app.list = .{};
     app.shown = null;

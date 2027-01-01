@@ -9,6 +9,17 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- The first `.colour_scheme` event of a `Session` is no longer lost, and an answer
+  that the time limit cuts in two is no longer read as keys.
+- A `Menu` with no items chooses nothing.
+- A long paste no longer splits a character, so `TextField` loses none.
+- With `extended_keys`, the keys of the number pad are keys, not `.unknown`.
+- `setTitle` on a paused `Session` no longer changes the title of the normal
+  screen, and `runProgram` leaves a paused session paused.
+- `StyledText.appendAnsi` reads a code after two Escape bytes.
+- A long title is cut between characters, and a `;` in it does not break a
+  notification of rxvt.
+- The `browse` example no longer uses freed names when a folder cannot be read.
 - `Session` compiles on Windows. The `input` and `output` of `Session.Options`
   are now optional, and `null` means standard input and output.
 - `Session.start` no longer frees memory twice when the query of the terminal
