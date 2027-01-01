@@ -29,7 +29,12 @@ pub fn expand(
     /// Goes to `lookup` as it is.
     context: anytype,
     /// Returns the value of a name, or null when it has none.
-    comptime lookup: fn (@TypeOf(context), []const u8) ?[]const u8,
+    comptime lookup: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The name, without `$` or braces.
+        []const u8,
+    ) ?[]const u8,
 ) Io.Writer.Error!void {
     var rest = text;
     // Each turn removes at least one byte.

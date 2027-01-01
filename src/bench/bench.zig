@@ -313,7 +313,10 @@ fn elapsedNs(
 }
 
 /// A benchmark function. `cases` makes one from each `pub fn bench*`.
-pub const Function = *const fn (b: *Bench) anyerror!void;
+pub const Function = *const fn (
+    /// The state of the run, which has the timer and the size.
+    b: *Bench,
+) anyerror!void;
 
 /// How many samples `run` takes. Each field has a default.
 ///

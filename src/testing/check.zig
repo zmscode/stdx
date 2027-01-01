@@ -73,7 +73,12 @@ pub fn check(
     /// A value that each call of `testOne` receives, such as `{}` or a pointer.
     context: anytype,
     /// The body of the test.
-    comptime testOne: fn (@TypeOf(context), *Gen) anyerror!void, // ziglint-ignore: Z023
+    comptime testOne: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// Makes the values of the run.
+        *Gen,
+    ) anyerror!void, // ziglint-ignore: Z023
     /// The number of random inputs.
     options: CheckOptions,
 ) anyerror!void {
@@ -101,7 +106,12 @@ fn checkRandom(
     /// A value that each call of `testOne` receives, such as `{}` or a pointer.
     context: anytype,
     /// The body of the test.
-    comptime testOne: fn (@TypeOf(context), *Gen) anyerror!void, // ziglint-ignore: Z023
+    comptime testOne: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// Makes the values of the run.
+        *Gen,
+    ) anyerror!void, // ziglint-ignore: Z023
     /// The number of random inputs.
     options: CheckOptions,
 ) anyerror!void {
@@ -487,7 +497,12 @@ fn replayFails(
     /// A value that each call of `testOne` receives, such as `{}` or a pointer.
     context: anytype,
     /// The body of the test.
-    comptime testOne: fn (@TypeOf(context), *Gen) anyerror!void, // ziglint-ignore: Z023
+    comptime testOne: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// Makes the values of the run.
+        *Gen,
+    ) anyerror!void, // ziglint-ignore: Z023
     /// Another error, or no error, gives null.
     expected: anyerror,
     /// The list to replay.
@@ -519,7 +534,12 @@ pub fn shrink(
     /// A value that each call of `testOne` receives, such as `{}` or a pointer.
     context: anytype,
     /// The body of the test.
-    comptime testOne: fn (@TypeOf(context), *Gen) anyerror!void, // ziglint-ignore: Z023
+    comptime testOne: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// Makes the values of the run.
+        *Gen,
+    ) anyerror!void, // ziglint-ignore: Z023
     /// The error of the run that failed.
     expected: anyerror,
     /// The list of that run. It gets shorter or lower.

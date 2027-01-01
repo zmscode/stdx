@@ -80,7 +80,10 @@ pub fn SizeClassPool(
             pool: *Self,
             /// The number of bytes, above 0.
             size: usize,
-        ) error{OutOfMemory}![]align(alignment.toByteUnits()) u8 {
+        ) error{
+            /// No class holds `size`, or no free block and no space is left.
+            OutOfMemory,
+        }![]align(alignment.toByteUnits()) u8 {
             assert(size > 0);
             const class_index = classIndex(size) orelse return error.OutOfMemory;
 

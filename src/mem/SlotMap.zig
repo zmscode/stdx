@@ -136,7 +136,10 @@ pub fn SlotMap(
             map: *Self,
             /// The value, which the map copies.
             value: T,
-        ) error{NoSpaceLeft}!Handle {
+        ) error{
+            /// Each slot is in use, or has no generation left.
+            NoSpaceLeft,
+        }!Handle {
             const index = if (map.free_head != no_slot) reused: {
                 const free = map.free_head;
                 map.free_head = map.slots[free].next_free;

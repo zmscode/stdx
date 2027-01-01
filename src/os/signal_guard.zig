@@ -64,7 +64,10 @@ pub const Slot = struct {
     pub fn acquire(
         /// The system interface.
         io: Io,
-    ) error{SystemResources}!Slot {
+    ) error{
+        /// All 256 places are in use.
+        SystemResources,
+    }!Slot {
         mutex.lockUncancelable(io);
         defer mutex.unlock(io);
 

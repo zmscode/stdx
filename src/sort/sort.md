@@ -32,6 +32,11 @@ stdx.sort.nth(u32, &times_ms, times_ms.len - 3, {}, lessThan);
 std.debug.assert(times_ms[4] + times_ms[5] + times_ms[6] == 19 + 31 + 250);
 ```
 
+## Defaults
+
+- `nth` and `select`: `2 * ceil(log2(len))` rounds of quickselect, then a sort
+  of the part that remains. You cannot change it.
+
 ## Design
 
 `nth` uses quickselect. It splits the items around one of them, the pivot. Then it

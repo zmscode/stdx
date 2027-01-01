@@ -173,7 +173,10 @@ pub const Entries = struct {
     fn readEscape(
         /// The iterator. Its `index` is after the `\`.
         entries: *Entries,
-    ) error{UnterminatedQuote}!u8 {
+    ) error{
+        /// The text ends after a `\` between quotes.
+        UnterminatedQuote,
+    }!u8 {
         if (entries.index == entries.text.len) return error.UnterminatedQuote;
         const byte = entries.text[entries.index];
         switch (byte) {

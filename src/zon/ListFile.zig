@@ -196,7 +196,12 @@ pub fn appendWith(
     /// A value that goes to `writeItem`.
     context: anytype,
     /// Writes the item. It must write one ZON value. Nothing checks this.
-    comptime writeItem: fn (@TypeOf(context), *Io.Writer) Io.Writer.Error!void,
+    comptime writeItem: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// Receives the ZON value.
+        *Io.Writer,
+    ) Io.Writer.Error!void,
 ) AppendError!void {
     var buffer: [256]u8 = undefined;
     var file_writer = list.file.writer(io, &buffer);

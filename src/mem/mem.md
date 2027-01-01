@@ -62,6 +62,13 @@ const limit: stdx.mem.ByteSize = .kib(64);
 std.debug.print("{f}\n", .{limit}); // 64KiB
 ```
 
+## Defaults
+
+- `copy`, `move` and `set`: from 128 KiB, on aarch64 with NEON, they ask the CPU
+  not to keep the written bytes in the cache. A `move` that copies from the end
+  does not. `set` does this only for a value whose bytes are all equal. You
+  cannot change the limit.
+
 ## Design
 
 `copy`, `move` and `set` have their own code, because a call to `memcpy` costs much

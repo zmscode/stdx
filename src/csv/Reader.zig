@@ -196,7 +196,10 @@ pub fn records(
 fn takeByte(
     /// The reader.
     reader: *Reader,
-) error{ReadFailed}!?u8 {
+) error{
+    /// The source reader failed.
+    ReadFailed,
+}!?u8 {
     return reader.source.takeByte() catch |err| switch (err) {
         error.EndOfStream => null,
         error.ReadFailed => error.ReadFailed,
@@ -209,7 +212,10 @@ fn isLineEnd(
     reader: *Reader,
     /// The byte that the reader took last.
     byte: u8,
-) error{ReadFailed}!bool {
+) error{
+    /// The source reader failed.
+    ReadFailed,
+}!bool {
     if (byte == '\n') return true;
     if (byte != '\r') return false;
 
@@ -228,7 +234,10 @@ fn stepQuoted(
     reader: *Reader,
     /// The next byte of the input.
     byte: u8,
-) error{RecordTooLong}!State {
+) error{
+    /// The row does not fit in the record buffer.
+    RecordTooLong,
+}!State {
     if (byte == '"') return .quote;
     try reader.append(byte);
     if (byte == '\n') reader.line_ends += 1;
@@ -276,7 +285,10 @@ fn append(
     reader: *Reader,
     /// The byte to add.
     byte: u8,
-) error{RecordTooLong}!void {
+) error{
+    /// The row does not fit in the record buffer.
+    RecordTooLong,
+}!void {
     if (reader.record_len == reader.record.len) return error.RecordTooLong;
     reader.record[reader.record_len] = byte;
     reader.record_len += 1;
@@ -286,7 +298,10 @@ fn append(
 fn endField(
     /// The reader.
     reader: *Reader,
-) error{TooManyFields}!void {
+) error{
+    /// The row has more fields than the field buffer holds.
+    TooManyFields,
+}!void {
     if (reader.field_count == reader.fields.len) return error.TooManyFields;
     reader.fields[reader.field_count] = reader.record[reader.field_start..reader.record_len];
     reader.field_count += 1;
@@ -297,7 +312,10 @@ fn endField(
 fn endRow(
     /// The reader.
     reader: *Reader,
-) error{TooManyFields}![]const []const u8 {
+) error{
+    /// The row has more fields than the field buffer holds.
+    TooManyFields,
+}![]const []const u8 {
     try reader.endField();
     return reader.fields[0..reader.field_count];
 }

@@ -157,7 +157,10 @@ fn render(
     buffer: *[value_len_max]u8,
     /// The value of one struct field.
     value: anytype,
-) error{ValueTooLong}![]const u8 {
+) error{
+    /// The text of a number or a size does not fit in the value buffer.
+    ValueTooLong,
+}![]const u8 {
     const T = @TypeOf(value);
     if (T == []const u8 or T == []u8 or T == [:0]const u8) return value;
     if (T == bool) return if (value) "true" else "false";
@@ -186,6 +189,9 @@ fn print(
     comptime format: []const u8,
     /// The values of the format string.
     args: anytype,
-) error{ValueTooLong}![]const u8 {
+) error{
+    /// The text does not fit in `buffer`.
+    ValueTooLong,
+}![]const u8 {
     return std.fmt.bufPrint(buffer, format, args) catch error.ValueTooLong;
 }

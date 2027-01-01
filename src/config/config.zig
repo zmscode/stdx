@@ -265,7 +265,10 @@ fn expectDefaults(
     gpa: Allocator,
     /// The text of a config file.
     source: []const u8,
-) (zon.ParseError || error{TestExpectedEqual})!void {
+) (zon.ParseError || error{
+    /// A setting in the file differs from the default in `T`.
+    TestExpectedEqual,
+})!void {
     const parsed = try zon.parse(T, gpa, source, .{});
     defer parsed.deinit();
 
@@ -303,7 +306,10 @@ fn expectShown(
     comptime prefix: []const u8,
     /// The text with its settings no longer comments.
     document: *const zon.Document,
-) error{SettingNotShown}!void {
+) error{
+    /// The file does not show one setting of `T`.
+    SettingNotShown,
+}!void {
     const info = @typeInfo(T).@"struct";
 
     inline for (info.field_names, info.field_types) |name, Field| {

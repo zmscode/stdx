@@ -169,7 +169,10 @@ pub const ListError = ExportError || error{
 fn checkName(
     /// The name to check.
     name: []const u8,
-) error{InvalidName}!void {
+) error{
+    /// The name is empty, starts with a digit, or has a byte that is not permitted.
+    InvalidName,
+}!void {
     if (name.len == 0 or std.ascii.isDigit(name[0])) return error.InvalidName;
     for (name) |byte| {
         if (!expand_module.isNameByte(byte)) return error.InvalidName;

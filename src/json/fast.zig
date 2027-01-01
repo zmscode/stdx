@@ -534,7 +534,12 @@ const Parser = struct {
         /// The parser.
         self: *Parser,
         /// `scan.plainRun` or `scan.plainRunBlocks`.
-        comptime find: fn ([]const u8, usize) scan.Run,
+        comptime find: fn (
+            /// The bytes to search.
+            []const u8,
+            /// The index of the first byte to look at.
+            usize,
+        ) scan.Run,
     ) FastError!usize {
         const found = find(self.text, self.index);
         const bytes = self.text[self.index..found.end];

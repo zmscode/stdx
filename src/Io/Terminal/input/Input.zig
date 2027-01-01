@@ -130,7 +130,10 @@ pub fn nextTimeout(
     io: Io,
     /// How long to wait. 0 reads only what is there.
     limit: Io.Duration,
-) (NextError || error{Timeout})!?input_parser.Event {
+) (NextError || error{
+    /// No event came before the deadline.
+    Timeout,
+})!?input_parser.Event {
     return input.nextUntil(io, Io.Timestamp.now(io, .awake).addDuration(limit));
 }
 
@@ -188,7 +191,10 @@ fn nextUntil(
     io: Io,
     /// When to stop, on the `.awake` clock. `null` waits for an event.
     deadline: ?Io.Timestamp,
-) (NextError || error{Timeout})!?input_parser.Event {
+) (NextError || error{
+    /// No event came before the deadline.
+    Timeout,
+})!?input_parser.Event {
     // Until the input ends and no byte of it waits. Each turn uses or adds bytes.
     while (!input.at_end or input.start < input.end) {
         if (input.resize) |watcher| {

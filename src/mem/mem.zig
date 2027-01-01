@@ -312,7 +312,10 @@ pub fn findWord(
     /// The word to find. Its own bytes can be any bytes.
     needle: []const u8,
     /// Tells if a byte is part of a word.
-    comptime isWord: fn (byte: u8) bool,
+    comptime isWord: fn (
+        /// One byte of the text.
+        byte: u8,
+    ) bool,
 ) ?usize {
     if (needle.len == 0) return null;
 
@@ -425,7 +428,10 @@ pub const ByteSize = struct {
         count: u64,
         /// The size of one unit.
         unit: Unit,
-    ) error{Overflow}!ByteSize {
+    ) error{
+        /// The number of bytes does not fit in a `u64`.
+        Overflow,
+    }!ByteSize {
         return .{ .bytes = try std.math.mul(u64, count, @backingInt(unit)) };
     }
 

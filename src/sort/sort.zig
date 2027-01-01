@@ -47,7 +47,14 @@ pub fn nth(
     context: anytype,
     /// Returns `true` when `lhs` must come before `rhs`, and `false` for equal
     /// items. `std.sort.asc(T)` puts the smallest first.
-    comptime lessThan: fn (@TypeOf(context), lhs: T, rhs: T) bool,
+    comptime lessThan: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The first item to compare.
+        lhs: T,
+        /// The second item to compare.
+        rhs: T,
+    ) bool,
 ) void {
     debug.assert(n < items.len, "n is {d} and the length is {d}", .{ n, items.len });
 
@@ -94,7 +101,14 @@ pub fn select(
     /// A value that `lessThan` receives at each call.
     context: anytype,
     /// The order of the items, as for `nth`.
-    comptime lessThan: fn (@TypeOf(context), lhs: T, rhs: T) bool,
+    comptime lessThan: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The first item to compare.
+        lhs: T,
+        /// The second item to compare.
+        rhs: T,
+    ) bool,
 ) T {
     nth(T, items, n, context, lessThan);
 
@@ -118,7 +132,14 @@ fn partition(
     /// A value that `lessThan` receives at each call.
     context: anytype,
     /// The order of the items, as for `nth`.
-    comptime lessThan: fn (@TypeOf(context), lhs: T, rhs: T) bool,
+    comptime lessThan: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The first item to compare.
+        lhs: T,
+        /// The second item to compare.
+        rhs: T,
+    ) bool,
 ) Range {
     const sample: [3]T = .{ items[0], items[items.len / 2], items[items.len - 1] };
     const pivot = median(T, sample, context, lessThan);
@@ -152,7 +173,14 @@ fn median(
     /// A value that `lessThan` receives at each call.
     context: anytype,
     /// The order of the items, as for `nth`.
-    comptime lessThan: fn (@TypeOf(context), lhs: T, rhs: T) bool,
+    comptime lessThan: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The first item to compare.
+        lhs: T,
+        /// The second item to compare.
+        rhs: T,
+    ) bool,
 ) T {
     const a, const b, const c = items;
 

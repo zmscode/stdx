@@ -175,7 +175,10 @@ pub fn generateV4(
 pub fn generateV7(
     /// Gets the time and the random bytes from the system.
     io: std.Io,
-) error{ClockOutOfRange}!Uuid {
+) error{
+    /// The clock of the system is before 1970, or after the year 2554.
+    ClockOutOfRange,
+}!Uuid {
     const now_ns = std.Io.Clock.real.now(io).nanoseconds;
     const unix_ns = std.math.cast(u64, now_ns) orelse return error.ClockOutOfRange;
 

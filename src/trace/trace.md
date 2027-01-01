@@ -71,7 +71,7 @@ const stdx = b.dependency("stdx", .{ .target = target, .optimize = optimize, .tr
 
 The repository has an example that writes a trace:
 
-```
+```bash
 zig build trace-example -Dtrace=true
 ```
 

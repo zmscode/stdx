@@ -19,8 +19,8 @@ pub const LineOptions = struct {
     style: Style,
     /// The styled parts of the whole text, in order. They do not overlap.
     spans: []const Span,
-    /// Goes over all other styles, such as for a line that stands out. `null` for
-    /// none.
+    /// Goes over all other styles, such as for a line that stands out. `null`
+    /// when no line stands out.
     mark: ?Style,
     /// The cells between two tab stops. 0 shows a tab as one space.
     tab_width: u8,

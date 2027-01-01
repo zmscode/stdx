@@ -731,7 +731,10 @@ pub fn deleteTree(
 
 /// Why `deleteTree` failed.
 pub const DeleteTreeError = ResolveError || Io.Dir.DeleteTreeError || Io.Dir.DeleteFileError ||
-    Io.Dir.StatFileError || Io.Dir.RealPathFileAllocError || error{ProtectedPath};
+    Io.Dir.StatFileError || Io.Dir.RealPathFileAllocError || error{
+    /// The path is the root, the home folder, the current folder, or holds one of these.
+    ProtectedPath,
+};
 
 /// Tells if `deleteTree` must refuse `path`. It compares full paths with no
 /// links in them.
@@ -899,7 +902,10 @@ fn put(
     value: []const u8,
     /// The text that comes after it in the path.
     after: []const u8,
-) error{NameTooLong}!void {
+) error{
+    /// The expanded path does not fit in the buffer.
+    NameTooLong,
+}!void {
     const has_separator = after.len > 0 and isSeparator(after[0]);
     const part = if (has_separator) std.mem.trimEnd(u8, value, "/\\") else value;
     out.writeAll(part) catch return error.NameTooLong;

@@ -119,31 +119,27 @@ Run the measurement with:
 zig build json-speed -Doptimize=ReleaseFast
 ```
 
-The table compares `parse` with `std.json.parseFromSliceLeaky`, on an Apple M6.
+The list compares `parse` with `std.json.parseFromSliceLeaky`, on an Apple M6.
 The texts are in [`examples/json_speed.zig`](../../examples/json_speed.zig). JSONC
 with no comments has almost the same speed.
 
-| Text                  | Times faster |
-| --------------------- | ------------ |
-| Small config          | 4.5          |
-| Indented config       | 2.9          |
-| 5000 records          | 5.5          |
-| Indented records      | 3.1          |
-| 5000 numbers          | 3.8          |
-| Exponent numbers      | 3.5          |
-| Long strings          | 11           |
-| Long escaped strings  | 2.2          |
-| Short escaped strings | 2.4          |
+- Small config: 4.5 times faster.
+- Indented config: 2.9 times faster.
+- 5000 records: 5.5 times faster.
+- Indented records: 3.1 times faster.
+- 5000 numbers: 3.8 times faster.
+- Exponent numbers: 3.5 times faster.
+- Long strings: 11 times faster.
+- Long escaped strings: 2.2 times faster.
+- Short escaped strings: 2.4 times faster.
 
 For 2 million documents of one line each, parsed alone into a struct of strings
 and numbers, in ReleaseSafe:
 
-| Parser                              | Time   |
-| ----------------------------------- | ------ |
-| `std.json`                          | 474 ms |
-| `parse`                             | 128 ms |
-| `parseBorrowed`                     | 107 ms |
-| A parser written for this one shape | 54 ms  |
+- `std.json`: 474 ms.
+- `parse`: 128 ms.
+- `parseBorrowed`: 107 ms.
+- A parser written for this one shape: 54 ms.
 
 The last parser reads only one order of keys, with no spaces and no escapes. It is
 not in the repository.

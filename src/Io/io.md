@@ -34,6 +34,9 @@ does not have.
 - `writeAllOrFlush`: the same, for bytes.
 - `flushTo`: sends all the text on.
 - [`allocPrint`](io.zig): formatted text in new memory, with a limit.
+- `Error`: the text does not fit.
+- `PrintError`: why a format call failed.
+- `clearRetainingCapacity`: removes the text and keeps the memory.
 
 ### Paths
 
@@ -52,6 +55,12 @@ does not have.
 - `copy`: a file, or a folder with all that is in it.
 - `move`: gives a new path.
 - `deleteTree`: removes a folder with all that is in it.
+- `ResolveError`: why a path was not resolved.
+- `FindUpError`: why a search up the folders failed.
+- `WriteFileError`: why a file was not written.
+- `AppendError`: why text was not added.
+- `MoveError`: why a move failed.
+- `DeleteTreeError`: why a folder was not removed.
 
 `Path` also has `resolve`, `expand`, `join`, `shorten`, `openFile`, `createFile`,
 `createDirPath`, `exists`, `deleteDir` and `deleteFile`.
@@ -67,6 +76,9 @@ if (!try paths.exists(file)) try paths.writeFile(file, ".{}");
 
 - [`Watcher`](Watcher.zig): tells you about each new, changed and removed file.
 - `watch`: the method of `Path` that makes a watcher.
+- `Change`: one new, changed or removed file.
+- `skip_default`: the folder names that a watcher leaves out.
+- `InitError`: why a watcher did not start.
 
 ```zig
 var watcher = try paths.watch(gpa, &.{ "src", "config.zon" }, .{});
@@ -93,6 +105,7 @@ selects the paths to watch.
 - `printFile`: the same, to a file that you give.
 - [`ask`](prompt.zig): one line of text from the person.
 - `confirm`: yes or no.
+- `Default`: the answer for an empty line of a yes or no question.
 - `choose`: one item of a list.
 - `password`: a secret, which the terminal does not show.
 - `PromptError`: why there is no answer.

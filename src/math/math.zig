@@ -232,7 +232,10 @@ pub fn prefixSums(
     values: []const T,
     /// Receives the sums. It must be one longer than `values`. The caller owns it.
     sums: []T,
-) error{Overflow}!void {
+) error{
+    /// A running sum does not fit in `T`. A float type cannot cause it.
+    Overflow,
+}!void {
     debug.assert(sums.len == values.len + 1, "sums has {d} items, not {d}", .{ sums.len, values.len + 1 });
 
     sums[0] = 0;
@@ -592,7 +595,10 @@ pub fn Fixed(
         pub fn fromInt(
             /// The whole number.
             value: Int,
-        ) error{Overflow}!Self {
+        ) error{
+            /// The result does not fit in the type.
+            Overflow,
+        }!Self {
             return narrow(@as(Wide, value) * one);
         }
 
@@ -616,7 +622,10 @@ pub fn Fixed(
         pub fn fromFloat(
             /// The float.
             value: f64,
-        ) error{Overflow}!Self {
+        ) error{
+            /// The float does not fit in the type, or is not a number.
+            Overflow,
+        }!Self {
             const scaled = @round(value * one);
             const limit = std.math.pow(f64, 2, info.bits - 1);
             // NaN fails both comparisons.
@@ -663,7 +672,10 @@ pub fn Fixed(
             a: Self,
             /// The second number.
             b: Self,
-        ) error{Overflow}!Self {
+        ) error{
+            /// The result does not fit in the type.
+            Overflow,
+        }!Self {
             return .{ .raw = try std.math.add(Int, a.raw, b.raw) };
         }
 
@@ -686,7 +698,10 @@ pub fn Fixed(
             a: Self,
             /// The second number.
             b: Self,
-        ) error{Overflow}!Self {
+        ) error{
+            /// The result does not fit in the type.
+            Overflow,
+        }!Self {
             return .{ .raw = try std.math.sub(Int, a.raw, b.raw) };
         }
 
@@ -709,7 +724,10 @@ pub fn Fixed(
             a: Self,
             /// The second number.
             b: Self,
-        ) error{Overflow}!Self {
+        ) error{
+            /// The result does not fit in the type.
+            Overflow,
+        }!Self {
             return narrow(@divTrunc(@as(Wide, a.raw) * b.raw, one));
         }
 
@@ -748,7 +766,10 @@ pub fn Fixed(
         fn narrow(
             /// The raw value, with the fraction bits in it.
             wide: Wide,
-        ) error{Overflow}!Self {
+        ) error{
+            /// The result does not fit in the type.
+            Overflow,
+        }!Self {
             return .{ .raw = std.math.cast(Int, wide) orelse return error.Overflow };
         }
     };
@@ -1005,14 +1026,22 @@ pub fn bisect(
     /// A value that goes to each call of `function`.
     context: anytype,
     /// The function. It takes `context` and a position.
-    comptime function: fn (@TypeOf(context), f64) f64,
+    comptime function: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The position.
+        f64,
+    ) f64,
     /// The start of the range.
     low: f64,
     /// The end of the range.
     high: f64,
     /// It stops when the range is this small. Use a value of 0 or more.
     tolerance: f64,
-) error{NoSignChange}!f64 {
+) error{
+    /// The function has the same sign at `low` and `high`.
+    NoSignChange,
+}!f64 {
     var start = low;
     var end = high;
     const at_start = function(context, start);
@@ -1058,14 +1087,27 @@ pub fn newton(
     /// A value that goes to each call.
     context: anytype,
     /// The function to solve.
-    comptime function: fn (@TypeOf(context), f64) f64,
+    comptime function: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The position.
+        f64,
+    ) f64,
     /// The slope of `function`.
-    comptime derivative: fn (@TypeOf(context), f64) f64,
+    comptime derivative: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The position.
+        f64,
+    ) f64,
     /// Where to start.
     guess: f64,
     /// It stops when a step is this small.
     tolerance: f64,
-) error{NoConvergence}!f64 {
+) error{
+    /// No small step came in 100 steps, or a step was not finite.
+    NoConvergence,
+}!f64 {
     var x = guess;
     for (0..100) |_| {
         const step = function(context, x) / derivative(context, x);
@@ -1123,7 +1165,12 @@ pub fn integrate(
     /// A value that goes to each call.
     context: anytype,
     /// The function.
-    comptime function: fn (@TypeOf(context), f64) f64,
+    comptime function: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The position.
+        f64,
+    ) f64,
     /// The start of the range.
     low: f64,
     /// The end of the range.
@@ -1167,7 +1214,10 @@ pub fn integrate(
 pub fn fft(
     /// The samples. The function changes them.
     samples: []Complex,
-) error{InvalidLength}!void {
+) error{
+    /// The number of samples is 0 or not a power of two.
+    InvalidLength,
+}!void {
     if (samples.len == 0 or !std.math.isPowerOfTwo(samples.len)) {
         return error.InvalidLength;
     }
@@ -1211,7 +1261,10 @@ pub fn fft(
 pub fn inverseFft(
     /// The frequencies. The function changes them.
     samples: []Complex,
-) error{InvalidLength}!void {
+) error{
+    /// The number of samples is 0 or not a power of two.
+    InvalidLength,
+}!void {
     // Before the first change, so that an error leaves the input as it was. `fft`
     // then cannot fail.
     if (samples.len == 0 or !std.math.isPowerOfTwo(samples.len)) return error.InvalidLength;

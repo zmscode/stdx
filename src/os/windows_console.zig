@@ -13,7 +13,10 @@ const utf8_code_page: u32 = 65001;
 const slice_ms_max: u32 = 100;
 
 /// A function that Windows calls at a console event.
-const Handler = *const fn (event: u32) callconv(.winapi) c_int;
+const Handler = *const fn (
+    /// The kind of console event, such as Ctrl-C.
+    event: u32,
+) callconv(.winapi) c_int;
 
 /// `KEY_EVENT_RECORD`. `unit` is a UTF-16 code unit.
 const KeyEvent = extern struct {
@@ -107,8 +110,16 @@ pub fn setControlHandler(
     /// The function that Windows calls.
     handler: Handler,
     /// What to do with it.
-    change: enum { add, remove },
-) error{Unsupported}!void {
+    change: enum {
+        /// Add the handler.
+        add,
+        /// Remove the handler.
+        remove,
+    },
+) error{
+    /// Windows refused the change.
+    Unsupported,
+}!void {
     if (SetConsoleCtrlHandler(handler, @intFromBool(change == .add)) == 0) return error.Unsupported;
 }
 

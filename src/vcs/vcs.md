@@ -45,6 +45,12 @@ const old = try repository.resolve(a, io, revision);
 try repository.copyFiles(a, io, old.id, ".zig-cache/old");
 ```
 
+## Defaults
+
+- Output that the module keeps from `git` and `jj`: at most 16 MiB from each stream. More gives
+  `error.StreamTooLong`. You cannot change it.
+- Time: no limit.
+
 ## Design
 
 The module runs `git` and `jj`. It does not read their files, whose formats can

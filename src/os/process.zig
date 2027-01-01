@@ -342,6 +342,7 @@ fn noOutput(
 /// Returns the same result as `run`.
 ///
 /// Errors: those of `run`, and `error.Canceled` from `on_output`.
+// lint:allow long_functions: the parameter comments add the lines above the limit
 pub fn runStreaming(
     /// Holds the captured text.
     gpa: Allocator,
@@ -354,7 +355,14 @@ pub fn runStreaming(
     /// Goes to each call of `on_output`.
     context: anytype,
     /// Gets each part of the output. The bytes stay valid until it returns.
-    comptime on_output: fn (@TypeOf(context), Stream, []const u8) Io.Cancelable!void,
+    comptime on_output: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The stream that gave the bytes.
+        Stream,
+        /// The new bytes.
+        []const u8,
+    ) Io.Cancelable!void,
 ) RunError!RunResult {
     if (comptime !(builtin.os.tag == .linux or builtin.os.tag.isDarwin())) {
         @compileError("stdx.os.run supports macOS and Linux only");
@@ -529,7 +537,14 @@ fn capture(
     /// Goes to each call of `on_output`.
     context: anytype,
     /// Gets each part of the output.
-    comptime on_output: fn (@TypeOf(context), Stream, []const u8) Io.Cancelable!void,
+    comptime on_output: fn (
+        /// The `context` of the caller.
+        @TypeOf(context),
+        /// The stream that gave the bytes.
+        Stream,
+        /// The new bytes.
+        []const u8,
+    ) Io.Cancelable!void,
 ) RunError![2][]u8 {
     const outputs = [2]Output{ options.stdout, options.stderr };
     const discards = options.stdout == .discard or options.stderr == .discard;
