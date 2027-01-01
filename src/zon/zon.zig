@@ -31,7 +31,7 @@ pub const ListFile = @import("ListFile.zig");
 pub const ReadOptions = struct {
     /// Skip a field that the type does not have. When false, such a field is an error.
     ignore_unknown_fields: bool = false,
-    /// The largest file that `read` accepts, in bytes. A larger file is
+    /// The size limit of `read`, in bytes. A file of this size or larger is
     /// `error.StreamTooLong`. `parse` does not use it.
     size_max: usize = 16 * 1024 * 1024,
     /// Receives one line for each parse error, as `name:line:column: error: ..`.
@@ -199,7 +199,7 @@ pub fn parse(
 ///
 /// Errors:
 /// - `error.FileNotFound`: there is no file at `path`.
-/// - `error.StreamTooLong`: the file is larger than `options.size_max`.
+/// - `error.StreamTooLong`: the file has `options.size_max` bytes or more.
 /// - `error.ParseZon`: the text is not ZON, or it does not fit `T`.
 /// - The other errors of `ReadError`.
 pub fn read(

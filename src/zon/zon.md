@@ -13,15 +13,25 @@ that grow.
 
 ## What is in it
 
-- `read`: loads a file into a value. Use `readIfExists` when the file is optional.
+### Read
+
+- `read`: loads a file into a value.
+- `readIfExists`: the same for a file that is optional.
 - `parse`: parses text that you already have.
-- `write`: saves a value. `writeBytes` saves text, and `stringifyAlloc` makes the
-  text of a value.
-- `writeTemplate`: makes a new file, such as a default config. It never replaces
-  a file.
+- `ReadOptions`: unknown fields, the size limit and the error messages.
+- `Parsed`: a value and its memory, which you must free.
+
+### Write
+
+- `write`: saves a value, and replaces the file in one step.
+- `writeBytes`: the same for text.
+- `stringifyAlloc`: makes the text of a value.
+- `writeTemplate`: makes a new file, such as a default config, and never replaces one.
+
+### Change a file
+
 - `Document`: edits a file and keeps its comments, order and layout.
 - `ListFile`: a file that holds one list and grows by one item at a time.
-- `ReadOptions`, `Parsed` and the error sets belong to these calls.
 
 A `Document` path is field names and list indexes with dots between them, such as
 `rules.long_functions.level`. The empty path is the whole file.
@@ -51,6 +61,14 @@ defer parsed.deinit(); // frees everything that the value points into
 std.debug.assert(parsed.value.lines_max == 80 and parsed.value.include.len == 2);
 ```
 
+## Defaults
+
+- `ignore_unknown_fields`: `false`. Set it in `ReadOptions`.
+- `size_max`: 16 MiB, for `read`. Set it in `ReadOptions`.
+- `errors`: `null`, so there are no error messages. Set a writer in `ReadOptions`.
+- `name`: the path for `read`, and `input.zon` for `parse`. Set it in `ReadOptions`.
+- `Document.open`: a size limit of 16 MiB. You cannot change it.
+
 ## Design
 
 `write` syncs the new data before it replaces the old file. Without this, a power
@@ -78,4 +96,5 @@ that comments stayed.
 - New lines end in `\n`, also in a file that uses `\r\n`.
 - A save replaces a symbolic link with a regular file.
 - A crash during an append can leave a `ListFile` unparseable.
-- A `ListFile` takes an exclusive lock, so a second process waits.
+- A `ListFile` takes an exclusive lock, so a second `open` waits, also in the same
+  process.

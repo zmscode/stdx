@@ -88,7 +88,7 @@ pub fn init(
     return .{ .gpa = gpa, .text = text, .tree = try parseTree(gpa, text) };
 }
 
-/// Reads a file into a document. The file can have a maximum of 16 MiB.
+/// Reads a file into a document. The file must be smaller than 16 MiB.
 ///
 /// ```zig
 /// // Open a settings file that a person wrote.
@@ -100,7 +100,7 @@ pub fn init(
 /// Returns the document. The caller calls `deinit` on it.
 ///
 /// Errors:
-/// - `error.StreamTooLong`: the file is larger than 16 MiB.
+/// - `error.StreamTooLong`: the file has 16 MiB or more.
 /// - `error.InvalidZon`: the text is not valid ZON.
 /// - The other errors of `OpenError`.
 pub fn open(

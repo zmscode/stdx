@@ -66,7 +66,8 @@ end: u64,
 /// ```
 ///
 /// Returns the open list. The caller calls `close` on it. The call blocks while
-/// another process has the file open.
+/// another `ListFile` holds the lock, also one in this process. Thus a second
+/// `open` of one file on one thread never returns.
 ///
 /// Errors:
 /// - `error.NotAListFile`: the file has another layout. The function does not
