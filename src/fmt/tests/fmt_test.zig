@@ -10,6 +10,23 @@ const parseDuration = fmt.parseDuration;
 const parseFloat = fmt.parseFloat;
 const Duration = std.Io.Duration;
 
+test "parseValue selects the parser of the type" {
+    const parseValue = fmt.parseValue;
+    const Colour = @import("../../colour/colour.zig").Rgb;
+    const Mode = enum { fast, slow };
+
+    try testing.expectEqual(8080, try parseValue(u16, "8080"));
+    try testing.expectEqual(1.5, try parseValue(f32, "1.5"));
+    try testing.expectEqual(true, try parseValue(bool, "true"));
+    try testing.expectEqual(Mode.slow, try parseValue(Mode, "slow"));
+    try testing.expectEqualStrings("a b", try parseValue([]const u8, "a b"));
+    try testing.expectEqual(Duration.fromSeconds(30), try parseValue(Duration, "30s"));
+    try testing.expectEqual(1024, (try parseValue(ByteSize, "1KiB")).bytes);
+    try testing.expectEqual(Colour.white, try parseValue(Colour, "#fff"));
+    try testing.expectError(error.UnknownName, parseValue(Mode, "medium"));
+    try testing.expectError(error.Overflow, parseValue(u8, "256"));
+}
+
 test parseBool {
     try testing.expectEqual(true, try parseBool("True", .{}));
     try testing.expectEqual(false, try parseBool("0", .{}));

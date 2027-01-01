@@ -517,7 +517,9 @@ const Parser = struct {
     fn value(parser: *Parser, comptime T: type, label: []const u8, text: [:0]const u8) ParseError!T {
         const Value = Scalar(T);
 
-        return convert(Value, text) catch |err| parser.badValue(Value, label, text, err);
+        if (Value == [:0]const u8) return text;
+
+        return fmt.parseValue(Value, text) catch |err| parser.badValue(Value, label, text, err);
     }
 
     fn badValue(
@@ -553,7 +555,7 @@ const Parser = struct {
             .float => try parser.hint("use a number, such as 0.5", .{}),
             .bool => try parser.hint("use true or false", .{}),
             .@"enum" => try parser.badName(T, text),
-            // lint:allow switch_else: `convert` cannot fail for a string.
+            // lint:allow switch_else: `parseValue` cannot fail for a string.
             else => {},
         }
     }
@@ -589,22 +591,6 @@ const Parser = struct {
         return failure;
     }
 };
-
-fn convert(comptime T: type, text: [:0]const u8) !T {
-    if (T == []const u8 or T == [:0]const u8) return text;
-    if (T == bool) return fmt.parseBool(text, .{});
-    if (T == Io.Duration) return fmt.parseDuration(text);
-    if (T == ByteSize) return fmt.parseByteSize(text);
-    if (comptime hasParse(T)) return T.parse(text);
-
-    return switch (@typeInfo(T)) {
-        .int => fmt.parseDecimal(T, text),
-        .float => fmt.parseFloat(T, text),
-        .@"enum" => std.meta.stringToEnum(T, text) orelse error.UnknownName,
-        // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
-        else => @compileError("flags: unsupported type " ++ @typeName(T)),
-    };
-}
 
 fn hasFormat(comptime T: type) bool {
     return switch (@typeInfo(T)) {

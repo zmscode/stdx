@@ -1,9 +1,7 @@
 //! The rows of a file as a struct, with the names of the columns.
 
 const std = @import("std");
-const Io = std.Io;
 const fmt = @import("../fmt/fmt.zig");
-const mem = @import("../mem/mem.zig");
 const Reader = @import("Reader.zig");
 
 /// The errors of `Reader.records` and of `Records.next`.
@@ -112,26 +110,14 @@ pub fn Records(
     };
 }
 
-/// Reads one cell.
+/// Reads one cell. An empty cell of an optional is `null`.
 fn convert(comptime T: type, text: []const u8) !T {
-    if (T == []const u8) return text;
-    if (T == bool) return fmt.parseBool(text, .{});
-    if (T == Io.Duration) return fmt.parseDuration(text);
-    if (T == mem.ByteSize) return fmt.parseByteSize(text);
-
     switch (@typeInfo(T)) {
         .optional => |optional| {
             if (text.len == 0) return null;
-            return try convert(optional.child, text);
+            return try fmt.parseValue(optional.child, text);
         },
-        .int => return fmt.parseDecimal(T, text),
-        .float => return fmt.parseFloat(T, text),
-        .@"enum" => {
-            if (@hasDecl(T, "parse")) return T.parse(text);
-            return std.meta.stringToEnum(T, text) orelse error.UnknownName;
-        },
-        .@"struct", .@"union" => return T.parse(text),
-        // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
-        else => @compileError("csv: unsupported type " ++ @typeName(T)),
+        // lint:allow switch_else: `parseValue` reads each other type.
+        else => return fmt.parseValue(T, text),
     }
 }

@@ -25,6 +25,9 @@
 //! `std.fmt.parseIntSizeSuffix` reads a size, but accepts `_` and a size with no
 //! `B`, and has no fraction. `parseByteSize` returns `stdx.mem.ByteSize`.
 //!
+//! `parseValue` selects the parser from a type. `stdx.flags`, `stdx.csv` and
+//! `stdx.env` use it, so a field reads the same text in each.
+//!
 //! `stdx.flags` uses all five parsers. The list indexes of `stdx.zon.Document`
 //! use `parseDecimal`.
 //!
@@ -159,6 +162,52 @@ pub fn parseColour(
         .g = digits[2] * 16 + digits[3],
         .b = digits[4] * 16 + digits[5],
     };
+}
+
+/// Reads text into a value of `T`. `stdx.flags`, `stdx.csv` and `stdx.env` read
+/// their fields with it.
+///
+/// ```zig
+/// const port = try stdx.fmt.parseValue(u16, "8080");
+/// const wait = try stdx.fmt.parseValue(std.Io.Duration, "30s");
+/// ```
+///
+/// `T` can be `[]const u8`, which gives `text` itself, a `bool`, a whole number,
+/// a float, an enum, `std.Io.Duration`, `stdx.mem.ByteSize`, or a type with
+/// `pub fn parse([]const u8)`. An optional is not permitted: the caller decides
+/// what an absent value is.
+///
+/// Returns the value. Text in the result points into `text`.
+///
+/// Errors:
+/// - `error.UnknownName`: no tag of the enum has this name.
+/// - The errors of the parser of `T`, such as `error.InvalidCharacter` and
+///   `error.Overflow`.
+pub fn parseValue(
+    /// The type of the value.
+    comptime T: type,
+    /// The full text.
+    text: []const u8,
+) !T {
+    if (T == []const u8) return text;
+    if (T == bool) return parseBool(text, .{});
+    if (T == std.Io.Duration) return parseDuration(text);
+    if (T == mem.ByteSize) return parseByteSize(text);
+
+    switch (@typeInfo(T)) {
+        .int => return parseDecimal(T, text),
+        .float => return parseFloat(T, text),
+        .@"enum" => {
+            if (@hasDecl(T, "parse")) return T.parse(text);
+            return std.meta.stringToEnum(T, text) orelse error.UnknownName;
+        },
+        .@"struct", .@"union" => {
+            if (@hasDecl(T, "parse")) return T.parse(text);
+            @compileError("parseValue: " ++ @typeName(T) ++ " has no parse function");
+        },
+        // lint:allow switch_else: `std.lang.Type` has many tags that do not apply.
+        else => @compileError("parseValue: unsupported type " ++ @typeName(T)),
+    }
 }
 
 /// Parses a base 10 integer. The text is digits, with one `-` in front for a
