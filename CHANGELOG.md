@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `docs/ideas.md` rejects the `Owned` and `Borrowed` types, and the tables of
+  the idea documents have aligned columns.
 - A cell of a `Screen` has 32 bytes, not 24.
 - The `parse` function of a `stdx.flags` value type must take `[]const u8`, as
   `flags.md` says. One that takes `[:0]const u8` no longer compiles.

@@ -80,12 +80,6 @@
     - [ ] (?) possibly also [libghostty](https://github.com/ghostty-org/ghostty) given it is a terminal-related project written in zig
 - [ ] (?) possibly lock/grant permission from `config.zon`?
 
-### `stdx.mem`
-
-- [ ] (?) potentially add an `Owned(T)`/`Borrowed(T)` type system
-    - [ ] design an API around the use of this system
-    - [ ] maybe a `BorrowedMutable(T)` type also
-
 ### `stdx.fmt`
 
 - [ ] add formatting support for network related inputs (ip addresses, ports, http methods)
@@ -341,3 +335,5 @@
 - an EnumSet that allows for the selective inclusion of certain http properties
     - from: `stdx.http`
     - retries and time limits need a number, and `std.http.Client` has the other options
+- (?) potentially add an `Owned(T)`/`Borrowed(T)` type system
+    - from: `stdx.mem`
