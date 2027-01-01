@@ -162,6 +162,10 @@
 
 ### custom `stdx` modules
 
+- [ ] (?)(*) `stdx.colour`
+    - [ ] handle rgb, rgba, oklab, hsv etc
+    - [ ] conversions between them all
+    - [ ] potentially update this to a conversions module and add temperature, distances etc (likely will go partially into `stdx.math` however)
 - [ ] (?)(*) `stdx.db`
     - [ ] sql, postgres, mysql etc support
 - [ ] (?)(*) `stdx.data`
