@@ -62,6 +62,8 @@ window size of a terminal. These are parts for a terminal program, not a framewo
   scrollbar and a mode that follows a log. `draw.writeScrollbar` draws the bar for
   a view of your own.
 - [`Focus`](focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
+- [`Tabs`](Tabs.zig): a row of titles, and [`Dialog`](Dialog.zig): a question
+  with buttons over the screen.
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
   one call. `zig build demo` runs [a small program](../../../examples/tui.zig).
 

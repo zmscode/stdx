@@ -74,6 +74,40 @@ test "focus moves with Tab and with a click" {
     try testing.expect(focus.is(.files));
 }
 
+test "tabs select with keys and clicks" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 1, .columns = 16 });
+    defer screen.deinit(testing.allocator);
+    var tabs: terminal.Tabs = .{};
+    try testing.expect(!tabs.handle(key(.right)));
+
+    tabs.draw(screen.area(), &.{ "one", "two" }, .{});
+    try expectText(&screen, " one   two\n");
+    try testing.expect(tabs.handle(key(.left)));
+    try testing.expectEqual(1, tabs.selected);
+    try testing.expect(tabs.handle(press(0, 1)));
+    try testing.expectEqual(0, tabs.selected);
+    try testing.expect(!tabs.handle(press(0, 5)));
+}
+
+test "a dialog takes keys and clicks until one chooses" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 7, .columns = 20 });
+    defer screen.deinit(testing.allocator);
+    var dialog: terminal.Dialog = .{};
+    try dialog.draw(screen.area(), .{ .message = "Quit now?", .buttons = &.{ "Yes", "No" }, .width = 20 });
+    try expectText(
+        &screen,
+        "╭──────────────────╮\n│                  │\n│ Quit now?        │\n" ++
+            "│                  │\n│        Yes   No  │\n╰──────────────────╯\n\n",
+    );
+
+    try testing.expectEqual(.used, dialog.handle(key(.tab)));
+    try testing.expectEqual(1, dialog.handle(key(.enter)).chosen);
+    try testing.expectEqual(0, dialog.handle(press(4, 10)).chosen);
+    try testing.expectEqual(.used, dialog.handle(press(0, 0)));
+    try testing.expectEqual(.cancelled, dialog.handle(key(.escape)));
+    try testing.expectEqual(.ignored, dialog.handle(.resize));
+}
+
 test "fuzz a text view with any text" {
     try testing.fuzz({}, fuzzView, .{});
 }
