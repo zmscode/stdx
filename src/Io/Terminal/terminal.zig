@@ -71,6 +71,9 @@ pub const Slider = @import("widgets/controls/Slider.zig");
 pub const Select = @import("widgets/controls/Select.zig");
 pub const Form = @import("widgets/controls/Form.zig");
 pub const TreeView = @import("widgets/controls/TreeView.zig");
+pub const Toasts = @import("widgets/live/Toasts.zig");
+pub const LogView = @import("widgets/live/LogView.zig");
+pub const Progress = @import("widgets/live/Progress.zig");
 
 const input_parser = @import("input/input_parser.zig");
 const colour_module = @import("../../colour/colour.zig");

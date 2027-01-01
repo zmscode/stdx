@@ -50,6 +50,10 @@ test {
     _ = @import("Io/tests/bounded_writer_test.zig");
     _ = @import("Io/tests/draw_test.zig");
     _ = @import("Io/tests/graph_test.zig");
+    _ = @import("Io/tests/toasts_test.zig");
+    _ = @import("Io/tests/spinners_test.zig");
+    _ = @import("Io/tests/log_view_test.zig");
+    _ = @import("Io/tests/dashboard_test.zig");
     _ = @import("Io/tests/report_test.zig");
     _ = @import("Io/tests/chart_test.zig");
     _ = @import("Io/tests/plot_test.zig");

@@ -301,3 +301,32 @@ pub const writeLineChart = line_chart_module.writeLineChart;
 pub const ColumnChartOptions = column_chart_module.ColumnChartOptions;
 /// Vertical bars from zero, with a y axis.
 pub const writeColumnChart = column_chart_module.writeColumnChart;
+const rings_module = @import("live/rings.zig");
+const motion_module = @import("live/motion.zig");
+const presets_module = @import("live/presets.zig");
+const stats_module = @import("live/stats.zig");
+const panels_module = @import("live/panels.zig");
+/// A large spinner: a ring of dots with an arc that turns.
+pub const Ring = rings_module.Ring;
+/// A window of lit cells that moves along a line.
+pub const LinearSpinner = motion_module.LinearSpinner;
+/// A short bar that bounces, with a trail.
+pub const BounceBar = motion_module.BounceBar;
+/// More animations of one cell for `Spinner`.
+pub const spinners = presets_module;
+/// A row of spinner frames that moves as a wave.
+pub const writeWave = presets_module.writeWave;
+/// What `writeStat` shows.
+pub const StatOptions = stats_module.StatOptions;
+/// A tile with a large value, its change and its history.
+pub const writeStat = stats_module.writeStat;
+/// How `writeGauge` looks.
+pub const GaugeOptions = stats_module.GaugeOptions;
+/// A bar with a label and limits.
+pub const writeGauge = stats_module.writeGauge;
+/// A region as rows and columns of equal tiles.
+pub const grid = panels_module.grid;
+/// How `panel` looks.
+pub const PanelOptions = panels_module.PanelOptions;
+/// A border with a title, and the space inside it.
+pub const panel = panels_module.panel;
