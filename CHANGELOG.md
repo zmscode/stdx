@@ -20,6 +20,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `Binding`, `findAction`, `draw.writeHints`, `draw.writeKeyHelp`, `Choices`,
   `Filter` and `draw.InlineView`.
 - `stdx.Io.select` and `stdx.Io.selectMany`: questions with the arrow keys.
+- `TextField` takes a `mask`, `suggestions` and a `message`, and has `wipe`.
+- `Terminal.checks` for typed text, and `CodeField` for a code of fixed length.
 
 #### Changed
 

@@ -143,6 +143,12 @@ replaced.
   of those keys.
 - [`Choices`](widgets/controls/Choices.zig): check boxes and radio buttons.
 - [`Filter`](widgets/controls/Filter.zig): a list with a filter line.
+- [`TextField`](widgets/controls/TextField.zig) draws a password with `.mask`,
+  completes with `.suggestions` and shows a `.message` below.
+- [`checks`](widgets/controls/checks.zig): checks of an email address, a number
+  and a required value.
+- [`CodeField`](widgets/controls/CodeField.zig): one box for each character of a
+  one-time password.
 - [`draw.InlineView`](widgets/live/InlineView.zig): a few rows that change in
   place at the cursor, with finished lines above. It needs no `Session`.
 

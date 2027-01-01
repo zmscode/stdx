@@ -43,6 +43,18 @@ pub const DrawOptions = struct {
     /// Shows the cursor of the terminal in the field. A screen has one cursor, so
     /// the last `draw` with `true` gets it.
     focused: bool = true,
+    /// Shows in place of each character, for a password, such as `•` or `*`. It
+    /// must be one cell wide. Do not copy a masked text to the clipboard.
+    mask: ?[]const u8 = null,
+    /// Texts that the field can complete. The rest of the first one that starts
+    /// with the text shows dim, while the cursor is at the end. See
+    /// `acceptSuggestion`.
+    suggestions: []const []const u8 = &.{},
+    /// A message below the field, on the second row of the region, such as the
+    /// result of a function of `stdx.Io.Terminal.checks`.
+    message: ?[]const u8 = null,
+    /// How the message looks.
+    message_style: terminal_module.Style = .{ .foreground = .{ .basic = .red } },
 };
 
 /// Makes an empty field.
@@ -85,6 +97,64 @@ pub fn clear(
     field.len = 0;
     field.cursor = 0;
     field.offset = 0;
+}
+
+/// Removes all text, and writes zeros over the whole buffer. Use it after a
+/// password.
+///
+/// ```zig
+/// defer field.wipe();
+/// ```
+pub fn wipe(
+    /// The field.
+    field: *TextField,
+) void {
+    std.crypto.secureZero(u8, field.buffer);
+    field.clear();
+}
+
+/// Gives the part of a suggestion after the text: that of the first one that
+/// starts with the text, in the same letter case.
+///
+/// ```zig
+/// const rest = field.suggestion(&.{ "trace", "test" }); // "ace" after "tr"
+/// ```
+///
+/// Returns the rest, or `null` with no text or no match, and when the cursor is
+/// not at the end.
+pub fn suggestion(
+    /// The field.
+    field: *const TextField,
+    /// The texts.
+    suggestions: []const []const u8,
+) ?[]const u8 {
+    if (field.len == 0 or field.cursor != field.len) return null;
+    for (suggestions) |candidate| {
+        if (candidate.len > field.len and std.mem.startsWith(u8, candidate, field.text())) {
+            return candidate[field.len..];
+        }
+    }
+
+    return null;
+}
+
+/// Adds the rest of the suggestion that shows. Call it for the Tab key.
+///
+/// ```zig
+/// if (key.is(.tab)) _ = field.acceptSuggestion(&commands);
+/// ```
+///
+/// Returns `false` when there is no suggestion.
+pub fn acceptSuggestion(
+    /// The field.
+    field: *TextField,
+    /// The texts of `draw`.
+    suggestions: []const []const u8,
+) bool {
+    const rest = field.suggestion(suggestions) orelse return false;
+    field.insert(rest);
+
+    return true;
 }
 
 /// Adds text at the cursor, such as pasted text. It leaves out control characters,
@@ -208,10 +278,14 @@ pub fn draw(
     /// The style, the placeholder and the focus.
     options: DrawOptions,
 ) void {
+    if (options.message) |message| {
+        if (area.rows > 1) area.row(1).print(message, options.message_style);
+    }
     const line = area.row(0);
     if (line.columns == 0 or line.rows == 0) return;
     field.offset = @min(field.offset, field.cursor);
-    var column = width(field.buffer[field.offset..field.cursor]);
+    const is_masked = options.mask != null;
+    var column = field.cells(field.offset, field.cursor, is_masked);
     // The cursor needs one cell of its own.
     for (0..field.len) |_| {
         if (column < line.columns) break;
@@ -222,7 +296,7 @@ pub fn draw(
             column = 0;
             break;
         }
-        column -= width(field.buffer[field.offset..next]);
+        column -= field.cells(field.offset, next, is_masked);
         field.offset = next;
     }
 
@@ -230,13 +304,50 @@ pub fn draw(
         var dim = options.style;
         dim.dim = true;
         line.print(options.placeholder, dim);
+    } else if (options.mask) |mask| {
+        var index = field.offset;
+        for (0..line.columns) |at| {
+            if (index >= field.len) break;
+            _ = line.printAt(.{ .column = @intCast(at) }, mask, options.style);
+            index = field.after(index);
+        }
     } else {
         line.print(field.buffer[field.offset..field.len], options.style);
+        if (field.suggestion(options.suggestions)) |rest| {
+            var dim = options.style;
+            dim.dim = true;
+            const at = field.cells(field.offset, field.len, false);
+            if (at < line.columns) _ = line.printAt(.{ .column = @intCast(at) }, rest, dim);
+        }
     }
     if (options.focused) line.screen.cursor = .{
         .row = line.position.row,
         .column = line.position.column + @as(u16, @intCast(column)),
     };
+}
+
+/// Gives the cells of the text from `start` to `end`, as it shows.
+fn cells(
+    /// The field.
+    field: *const TextField,
+    /// The index of the first byte of a character.
+    start: usize,
+    /// The index of the byte after the last character.
+    end: usize,
+    /// `true` when each character shows as one cell.
+    is_masked: bool,
+) usize {
+    if (!is_masked) return width(field.buffer[start..end]);
+    var index = start;
+    var count: usize = 0;
+    // Each turn moves at least one byte.
+    for (start..end) |_| {
+        if (index >= end) break;
+        index = field.after(index);
+        count += 1;
+    }
+
+    return count;
 }
 
 /// Removes the bytes from `start` to the byte before `end`, and puts the cursor
