@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- The `parse` function of a `stdx.flags` value type must take `[]const u8`, as
+  `flags.md` says. One that takes `[:0]const u8` no longer compiles.
 - `stdx.Io.Terminal.draw.Gradient` mixes in OKLab, so the colours between two
   stops change.
 - `stdx.Io.Terminal.TextView` wraps the text only when the text or the width
