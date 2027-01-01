@@ -4,3 +4,6 @@ zig-pkg/
 .DS_Store
 # The push script of this computer. It also moves the stdx pin of toolsx.
 scripts/push.fish
+# The example trace, and a crash dump.
+trace.json
+trace-crash.json

@@ -23,6 +23,7 @@ pub const mem = @import("mem/mem.zig");
 pub const os = @import("os/os.zig");
 pub const testing = @import("testing/testing.zig");
 pub const time = @import("time/civil.zig");
+pub const trace = @import("trace/trace.zig");
 pub const Uuid = @import("uuid/Uuid.zig");
 pub const vcs = @import("vcs/vcs.zig");
 pub const zon = @import("zon/zon.zig");
@@ -78,6 +79,7 @@ test {
     _ = @import("testing/tests/guard_allocator_test.zig");
     _ = @import("testing/tests/testing_test.zig");
     _ = @import("time/tests/time_test.zig");
+    _ = @import("trace/tests/trace_test.zig");
     _ = @import("uuid/tests/uuid_test.zig");
     _ = @import("vcs/tests/vcs_test.zig");
     _ = @import("zon/tests/zon_test.zig");

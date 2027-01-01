@@ -29,6 +29,7 @@ API can change.
 | `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.zig](src/sort/sort.zig)          |
 | `stdx.testing` | Snapshot tests, tests on random inputs, and an allocator that finds use of freed memory                  | [testing.zig](src/testing/testing.zig) |
 | `stdx.time`    | Civil dates and times, and RFC 3339 text                                                                 | [time.md](src/time/time.md)            |
+| `stdx.trace`   | Spans and counters of each thread for Perfetto, and a dump of the last events on a crash                 | [trace.md](src/trace/trace.md)         |
 | `stdx.Uuid`    | UUID versions 4 and 7, and the text of any version                                                       | [Uuid.zig](src/uuid/Uuid.zig)          |
 | `stdx.vcs`     | The commits of a git or jj repository, and a copy of the files of one commit                             | [vcs.md](src/vcs/vcs.md)               |
 | `stdx.zon`     | Read, write and edit `.zon` files, keeping comments                                                      | [zon.md](src/zon/zon.md)               |
@@ -47,6 +48,7 @@ exe.root_module.addImport("stdx", stdx.module("stdx"));
 | ----------------- | ------------------------------ | ------------------------------------------ |
 | `log_export`      | `none` (default), `txt`, `zon` | The format of exported log files           |
 | `snapshot_update` | off (default), on              | `stdx.testing.expectFile` writes its files |
+| `trace`           | off (default), on              | `stdx.trace` records events                |
 
 ## Work on it
 

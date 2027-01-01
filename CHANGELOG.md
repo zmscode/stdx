@@ -43,6 +43,11 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.trace`: spans, counters and instant events of each thread, written as a
+  file for Perfetto. The build option `-Dtrace=true` turns it on.
+- `stdx.trace.onPanic` and `onSegfault`, which write the last events to a file
+  when the program crashes.
+- `zig build trace-example -Dtrace=true`, which writes an example trace.
 - `stdx.Io.Terminal.StyledText` and `Span`, for text with more than one style.
   `appendAnsi` reads the colour codes of a program, also when a part ends in the
   middle of one.

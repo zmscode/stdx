@@ -8,17 +8,20 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const log_export = b.option(LogExport, "log_export", "File format for exported logs") orelse .none;
 
-    const options = b.addOptions();
-    options.addOption(LogExport, "log_export", log_export);
     const snapshot_update = b.option(bool, "snapshot_update", "Write snapshot files") orelse false;
-    options.addOption(bool, "snapshot_update", snapshot_update);
+    const trace = b.option(bool, "trace", "Record the events of stdx.trace") orelse false;
+    const settings: Settings = .{
+        .log_export = log_export,
+        .snapshot_update = snapshot_update,
+        .trace = trace,
+    };
 
     const module = b.addModule("stdx", .{
         .root_source_file = b.path("src/stdx.zig"),
         .target = target,
         .optimize = optimize,
     });
-    module.addOptions("build_options", options);
+    module.addOptions("build_options", settings.options(b));
     // A project adds this module for its benchmark files. It depends only on std.
     const bench = b.addModule("bench", .{
         .root_source_file = b.path("src/bench/bench.zig"),
@@ -33,11 +36,13 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&tests.step);
 
     addBenchRunnerTest(b, test_step, bench, target, optimize);
+    addTraceTests(b, test_step, bench, target, optimize, settings);
 
     const examples = [_]struct { step: []const u8, file: []const u8, description: []const u8 }{
         .{ .step = "demo", .file = "examples/tui.zig", .description = "Run the full screen demo" },
         .{ .step = "browse", .file = "examples/browse.zig", .description = "Run the file browser" },
         .{ .step = "live", .file = "examples/live.zig", .description = "Run a command and watch its output" },
+        .{ .step = "trace-example", .file = "examples/trace.zig", .description = "Write an example trace" },
     };
     for (examples) |example| {
         const program = b.addExecutable(.{
@@ -57,6 +62,88 @@ pub fn build(b: *std.Build) void {
         run.stdio = .inherit;
         b.step(example.step, example.description).dependOn(&run.step);
     }
+}
+
+/// The values that the code of `stdx` reads with `@import("build_options")`.
+const Settings = struct {
+    log_export: LogExport,
+    snapshot_update: bool,
+    trace: bool,
+
+    fn options(settings: Settings, b: *std.Build) *std.Build.Step.Options {
+        const step = b.addOptions();
+        step.addOption(LogExport, "log_export", settings.log_export);
+        step.addOption(bool, "snapshot_update", settings.snapshot_update);
+        step.addOption(bool, "trace", settings.trace);
+        return step;
+    }
+};
+
+/// Runs the tests of tracing with it on and with it off, whatever `-Dtrace` says.
+fn addTraceTests(
+    b: *std.Build,
+    test_step: *std.Build.Step,
+    bench: *std.Build.Module,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+    settings: Settings,
+) void {
+    for ([_]bool{ false, true }) |trace| {
+        var each = settings;
+        each.trace = trace;
+        addTraceTest(b, test_step, bench, target, optimize, each);
+    }
+}
+
+/// Tests the crash dump with a child process that crashes, and, with tracing on,
+/// the public API of `stdx.trace`.
+fn addTraceTest(
+    b: *std.Build,
+    test_step: *std.Build.Step,
+    bench: *std.Build.Module,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+    settings: Settings,
+) void {
+    const module = b.createModule(.{
+        .root_source_file = b.path("src/stdx.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "bench", .module = bench }},
+    });
+    module.addOptions("build_options", settings.options(b));
+    const imports: []const std.Build.Module.Import = &.{.{ .name = "stdx", .module = module }};
+
+    const child = b.addExecutable(.{
+        .name = "crash-child",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/trace/tests/crash_child.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = imports,
+        }),
+    });
+    const child_options = b.addOptions();
+    child_options.addOptionPath("crash_child", child.getEmittedBin());
+    child_options.addOption(bool, "trace", settings.trace);
+    const crash_test = b.createModule(.{
+        .root_source_file = b.path("src/trace/tests/crash_test.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    crash_test.addOptions("child_options", child_options);
+    const run_crash_test = b.addRunArtifact(b.addTest(.{ .root_module = crash_test }));
+    test_step.dependOn(&run_crash_test.step);
+
+    if (!settings.trace) return;
+    const api_test = b.createModule(.{
+        .root_source_file = b.path("src/trace/tests/traced_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = imports,
+    });
+    const run_api_test = b.addRunArtifact(b.addTest(.{ .root_module = api_test }));
+    test_step.dependOn(&run_api_test.step);
 }
 
 /// Runs the benchmark runner on the example benchmarks, so that it cannot go out
