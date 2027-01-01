@@ -1,0 +1,372 @@
+//! A file browser that only reads, built with the parts of `stdx.Io.Terminal`. Run
+//! it with `zig build browse`, or `zig build browse -- <folder>`.
+
+const std = @import("std");
+const stdx = @import("stdx");
+const Io = std.Io;
+const Terminal = stdx.Io.Terminal;
+const draw = Terminal.draw;
+
+/// The most bytes of a file that the preview reads.
+const preview_max = 256 * 1024;
+
+const Entry = struct {
+    name: []const u8,
+    is_dir: bool,
+
+    fn before(_: void, a: Entry, b: Entry) bool {
+        if (a.is_dir != b.is_dir) return a.is_dir;
+
+        return std.ascii.lessThanIgnoreCase(a.name, b.name);
+    }
+};
+
+const Focused = Terminal.Focus(enum { files, preview, filter });
+
+const App = struct {
+    io: Io,
+    /// Holds the names of one folder.
+    arena: std.heap.ArenaAllocator,
+    path_buffer: [std.fs.max_path_bytes]u8 = undefined,
+    path_len: usize = 0,
+    entries: []Entry = &.{},
+    /// The entries that match the filter, and their names.
+    matches: []usize = &.{},
+    names: [][]const u8 = &.{},
+    count: usize = 0,
+
+    list: Terminal.ListState = .{},
+    filter: Terminal.TextField,
+    view: Terminal.TextView = .{},
+    tabs: Terminal.Tabs = .{},
+    focus: Focused = .{},
+    split: Terminal.Splitter = .{ .percent = 32, .min = 16, .rest_min = 30 },
+    theme: Terminal.Theme = .dark,
+    /// Open while the program asks to quit.
+    dialog: ?Terminal.Dialog = null,
+    list_area: ?Terminal.Region = null,
+    pointer_at: ?Terminal.Position = null,
+
+    /// The entry that `preview` shows.
+    shown: ?usize = null,
+    preview: []const u8 = "",
+    info: []const u8 = "",
+    preview_buffer: []u8,
+    /// The file as it was read, before the tabs become spaces.
+    raw_buffer: []u8,
+    info_buffer: [512]u8 = undefined,
+
+    fn path(app: *const App) []const u8 {
+        return app.path_buffer[0..app.path_len];
+    }
+};
+
+pub fn main(init: std.process.Init) !void {
+    var filter_buffer: [64]u8 = undefined;
+    var app: App = .{
+        .io = init.io,
+        .arena = .init(init.gpa),
+        .filter = .init(&filter_buffer),
+        .preview_buffer = try init.arena.allocator().alloc(u8, preview_max * 4),
+        .raw_buffer = try init.arena.allocator().alloc(u8, preview_max),
+    };
+    defer app.arena.deinit();
+
+    var args = try init.minimal.args.iterateAllocator(init.arena.allocator());
+    _ = args.skip();
+    const start = args.next() orelse ".";
+    app.path_len = try Io.Dir.cwd().realPathFile(init.io, start, &app.path_buffer);
+    try open(&app);
+
+    const options: Terminal.Session.Options = .{ .hover = true, .colour_scheme = true };
+    const session = Terminal.Session.start(init.io, init.gpa, options) catch |err| switch (err) {
+        error.NotATerminal => return std.log.err("the browser needs a terminal", .{}),
+        else => |other| return other,
+    };
+    defer session.stop();
+
+    while (true) {
+        load(&app);
+        try view(&app, try session.frame());
+        try session.render();
+        const event = try session.next(null) orelse continue;
+        if (!try update(&app, event)) break;
+    }
+}
+
+/// Reads the folder at `app.path`.
+fn open(app: *App) !void {
+    var dir = try Io.Dir.cwd().openDir(app.io, app.path(), .{ .iterate = true });
+    defer dir.close(app.io);
+    _ = app.arena.reset(.retain_capacity);
+    const arena = app.arena.allocator();
+
+    var entries: std.ArrayList(Entry) = .empty;
+    if (std.fs.path.dirname(app.path()) != null) try entries.append(arena, .{ .name = "..", .is_dir = true });
+    const parents = entries.items.len;
+    var iterator = dir.iterate();
+    while (try iterator.next(app.io)) |entry| {
+        const name = try arena.dupe(u8, entry.name);
+        try entries.append(arena, .{ .name = name, .is_dir = entry.kind == .directory });
+    }
+    std.mem.sort(Entry, entries.items[parents..], {}, Entry.before);
+
+    app.entries = entries.items;
+    app.matches = try arena.alloc(usize, entries.items.len);
+    app.names = try arena.alloc([]const u8, entries.items.len);
+    for (app.entries, app.names) |entry, *name| {
+        name.* = if (entry.is_dir) try std.fmt.allocPrint(arena, "{s}/", .{entry.name}) else entry.name;
+    }
+    app.filter.clear();
+    app.list = .{};
+    app.shown = null;
+    match(app);
+}
+
+/// Finds the entries that hold the text of the filter. The names move with them.
+fn match(app: *App) void {
+    app.count = 0;
+    for (app.entries, 0..) |entry, index| {
+        if (std.ascii.findIgnoreCase(entry.name, app.filter.text()) == null) continue;
+        app.matches[app.count] = index;
+        app.count += 1;
+    }
+}
+
+fn selected(app: *const App) ?usize {
+    return if (app.list.selected < app.count) app.matches[app.list.selected] else null;
+}
+
+/// Reads the selected entry, when it is not the one on the screen.
+fn load(app: *App) void {
+    const index = selected(app) orelse {
+        app.preview = "Nothing matches the filter.";
+        app.info = "";
+        app.shown = null;
+        return;
+    };
+    if (app.shown == index) return;
+    app.shown = index;
+    app.view = .{};
+    read(app, app.entries[index]) catch |err| {
+        app.preview = @errorName(err);
+        app.info = "";
+    };
+}
+
+fn read(app: *App, entry: Entry) !void {
+    var dir = try Io.Dir.cwd().openDir(app.io, app.path(), .{});
+    defer dir.close(app.io);
+    const stat = try dir.statFile(app.io, entry.name, .{});
+    app.info = try std.fmt.bufPrint(&app.info_buffer, "Name: {s}\nKind: {t}\nSize: {d} bytes\nFolder: {s}", .{
+        entry.name, stat.kind, stat.size, app.path(),
+    });
+    if (stat.kind != .file) {
+        app.preview = if (entry.is_dir) "A folder. Press Enter to open it." else "Not a usual file.";
+        return;
+    }
+
+    var file = try dir.openFile(app.io, entry.name, .{});
+    defer file.close(app.io);
+    const count = try file.readPositionalAll(app.io, app.raw_buffer, 0);
+    const bytes = app.raw_buffer[0..count];
+    if (std.mem.findScalar(u8, bytes, 0) != null) {
+        app.preview = "A binary file.";
+        return;
+    }
+    app.preview = expandTabs(bytes, app.preview_buffer);
+}
+
+/// A terminal cell holds one character, so a tab becomes 4 spaces.
+fn expandTabs(bytes: []const u8, buffer: []u8) []const u8 {
+    var len: usize = 0;
+    for (bytes) |byte| {
+        const text: []const u8 = if (byte == '\t') "    " else &.{byte};
+        if (len + text.len > buffer.len) break;
+        @memcpy(buffer[len..][0..text.len], text);
+        len += text.len;
+    }
+
+    return buffer[0..len];
+}
+
+/// Opens the selected folder, or gives the preview the focus.
+fn enter(app: *App) !void {
+    const entry = app.entries[selected(app) orelse return];
+    if (!entry.is_dir) {
+        app.focus.current = .preview;
+        return;
+    }
+    if (std.mem.eql(u8, entry.name, "..")) return up(app);
+    const joined = try std.fs.path.join(app.arena.child_allocator, &.{ app.path(), entry.name });
+    defer app.arena.child_allocator.free(joined);
+    try change(app, joined);
+}
+
+fn up(app: *App) !void {
+    const parent = std.fs.path.dirname(app.path()) orelse return;
+    try change(app, parent);
+}
+
+/// Goes to another folder. When it cannot be read, the program stays.
+fn change(app: *App, target: []const u8) !void {
+    if (target.len > app.path_buffer.len) return;
+    var old: [std.fs.max_path_bytes]u8 = undefined;
+    const old_len = app.path_len;
+    @memcpy(old[0..old_len], app.path());
+    @memmove(app.path_buffer[0..target.len], target);
+    app.path_len = target.len;
+    open(app) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => {
+            @memcpy(app.path_buffer[0..old_len], old[0..old_len]);
+            app.path_len = old_len;
+            app.preview = "This folder cannot be read.";
+        },
+    };
+}
+
+/// Changes the state for an event. Returns `false` to end the program.
+fn update(app: *App, event: Terminal.Event) !bool {
+    if (event == .colour_scheme) app.theme = .of(event.colour_scheme);
+    if (event == .mouse) app.pointer_at = event.mouse.position;
+    if (event == .key and event.key.is(.ctrl('c'))) return false;
+    // The dialog is on top, so it comes first.
+    if (app.dialog) |*dialog| {
+        switch (dialog.handle(event)) {
+            .chosen => |button| if (button == 0) return false else {
+                app.dialog = null;
+            },
+            .cancelled => app.dialog = null,
+            .used, .ignored => {},
+        }
+        return true;
+    }
+    if (app.focus.handle(event)) return true;
+    switch (event) {
+        .key => |key| try onKey(app, key),
+        .mouse => |mouse| try onMouse(app, mouse),
+        .text => |text| if (app.focus.is(.filter)) {
+            app.filter.insert(text);
+            match(app);
+        },
+        .resize, .focus, .colour_scheme, .unknown => {},
+    }
+
+    return true;
+}
+
+fn onKey(app: *App, key: Terminal.Key) !void {
+    if (key.is(.escape)) {
+        app.dialog = .{ .selected = 1 };
+        return;
+    }
+    switch (app.focus.current) {
+        .filter => {
+            if (key.is(.enter)) app.focus.current = .files;
+            if (app.filter.handle(key)) {
+                app.list.select(0, app.count);
+                match(app);
+                app.shown = null;
+            }
+        },
+        .files => {
+            if (app.list.handle(key, app.count)) return;
+            if (key.is(.enter)) return enter(app);
+            if (key.is(.backspace)) return up(app);
+            if (key.is(.char('/'))) app.focus.current = .filter;
+            if (key.is(.char('q'))) app.dialog = .{ .selected = 1 };
+        },
+        .preview => {
+            if (app.tabs.handle(.{ .key = key })) {
+                app.view = .{};
+            } else if (!app.view.handle(.{ .key = key })) {
+                if (key.is(.char('q'))) app.dialog = .{ .selected = 1 };
+            }
+        },
+    }
+}
+
+fn onMouse(app: *App, mouse: Terminal.Mouse) !void {
+    const event: Terminal.Event = .{ .mouse = mouse };
+    if (app.split.handle(mouse)) return;
+    if (app.tabs.handle(event)) {
+        app.view = .{};
+        app.focus.current = .preview;
+        return;
+    }
+    if (app.view.handle(event)) {
+        if (mouse.action == .press) app.focus.current = .preview;
+        return;
+    }
+    const list = app.list_area orelse return;
+    const cell = list.locate(mouse.position) orelse {
+        // A press elsewhere in the right panel gives it the focus.
+        if (mouse.action == .press and mouse.position.column > list.position.column + list.columns) {
+            app.focus.current = .preview;
+        }
+        return;
+    };
+    switch (mouse.action) {
+        .scroll_up => app.list.select(app.list.selected -| 1, app.count),
+        .scroll_down => app.list.select(app.list.selected + 1, app.count),
+        .press => {
+            app.focus.current = .files;
+            const index = app.list.at(cell.row, app.count) orelse return;
+            // A second click on a folder opens it.
+            if (index == app.list.selected and app.entries[app.matches[index]].is_dir) return enter(app);
+            app.list.select(index, app.count);
+        },
+        .release, .drag, .move => {},
+    }
+}
+
+/// Draws one frame.
+fn view(app: *App, area: Terminal.Region) !void {
+    const header, const body, const footer = area.splitRows(.{ .{ .fixed = 1 }, .fill, .{ .fixed = 1 } });
+    header.print(app.path(), app.theme.header);
+    const left, const right = app.split.areas(body);
+    try drawFiles(app, left);
+    try drawPreview(app, right);
+    footer.print("tab move   enter open   backspace up   / filter   esc quit", app.theme.muted);
+    if (app.dialog) |*dialog| {
+        return dialog.draw(area, app.theme.dialog("Quit", "Close the browser?", &.{ "Quit", "Stay" }));
+    }
+    point(app, area);
+}
+
+fn drawFiles(app: *App, area: Terminal.Region) !void {
+    const is_focused = app.focus.is(.files) or app.focus.is(.filter);
+    try app.theme.box(area, "Files", is_focused);
+    const filter, const list = area.inset(1).splitRows(.{ .{ .fixed = 2 }, .fill });
+    app.filter.draw(filter, .{ .placeholder = "/ to filter", .focused = app.focus.is(.filter) and app.dialog == null });
+
+    // The names of the matches, in the order of the list.
+    const range = app.list.view(app.count, list.rows);
+    for (range.start..range.end) |index| {
+        const line = list.row(@intCast(index - range.start));
+        const style = if (index == app.list.selected) app.theme.selected else app.theme.text;
+        if (index == app.list.selected) line.fill(" ", style);
+        _ = line.printAt(.{ .column = 1 }, app.names[app.matches[index]], style);
+    }
+    app.list_area = list;
+}
+
+fn drawPreview(app: *App, area: Terminal.Region) !void {
+    try app.theme.box(area, "", app.focus.is(.preview));
+    const titles, _, const text = area.inset(1).splitRows(.{ .{ .fixed = 1 }, .{ .fixed = 1 }, .fill });
+    app.tabs.draw(titles, &.{ "Preview", "Info" }, app.theme.tabs());
+    app.view.draw(text, if (app.tabs.selected == 0) app.preview else app.info, app.theme.textView());
+}
+
+/// Gives the pointer a shape for the thing below it.
+fn point(app: *const App, area: Terminal.Region) void {
+    const at = app.pointer_at orelse return;
+    if (app.split.pointer(at)) |shape| {
+        area.screen.pointer = shape;
+        app.split.highlight(area, app.theme.border_focused);
+        return;
+    }
+    const list = app.list_area orelse return;
+    if (list.locate(at) != null) area.screen.pointer = .pointer;
+}

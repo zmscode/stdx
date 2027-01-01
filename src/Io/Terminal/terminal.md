@@ -67,7 +67,8 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of
   each part.
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
-  one call. `zig build demo` runs [a small program](../../../examples/tui.zig).
+  one call. `zig build demo` runs [a small program](../../../examples/tui.zig), and
+  `zig build browse` runs [a file browser](../../../examples/browse.zig).
 
 ```zig
 const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{});
