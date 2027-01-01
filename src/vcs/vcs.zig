@@ -18,9 +18,27 @@ const Allocator = std.mem.Allocator;
 const os = @import("../os/os.zig");
 
 /// The program that manages a repository.
-pub const Kind = enum { git, jj };
+///
+/// ```zig
+/// const parent = switch (repository.kind) {
+///     .git => "HEAD~1",
+///     .jj => "@-",
+/// };
+/// ```
+pub const Kind = enum {
+    /// git: the repository has `.git` and no `.jj`.
+    git,
+    /// jj: the repository has `.jj`.
+    jj,
+};
 
 /// One commit.
+///
+/// ```zig
+/// for (try repository.log(arena, io, 10)) |commit| {
+///     std.log.info("{s} {s}", .{ commit.change_id orelse commit.short_id, commit.subject });
+/// }
+/// ```
 pub const Commit = struct {
     /// The full id of the git commit, in hexadecimal.
     id: []const u8,
@@ -31,7 +49,8 @@ pub const Commit = struct {
     change_id: ?[]const u8,
     /// When the commit was made (the committer time), on the real clock.
     time: Io.Timestamp,
-    /// The first line of the message. It can be empty.
+    /// The title of the message. It can be empty. In git it is the first paragraph
+    /// as one line. In jj it is the first line.
     subject: []const u8,
 };
 
@@ -65,6 +84,11 @@ const jj_template =
 ;
 
 /// A repository on this computer. Its text is in the arena that `open` got.
+///
+/// ```zig
+/// const repository = try stdx.vcs.Repository.open(arena, io, ".");
+/// const head = try repository.resolve(arena, io, if (repository.kind == .jj) "@-" else "HEAD");
+/// ```
 pub const Repository = struct {
     /// A folder `.jj` gives `.jj`, also when `.git` is beside it.
     kind: Kind,
@@ -199,8 +223,10 @@ pub const Repository = struct {
     /// or jj workspace.
     ///
     /// It uses `git archive`, but it ignores the `export-ignore` and `export-subst`
-    /// attributes, so that no file is missing. Submodules are empty folders.
-    /// During the copy, a temporary folder is beside `destination`.
+    /// attributes, so that no file is missing. Submodules are empty folders. Line
+    /// end attributes still apply, such as `eol=crlf`. During the copy, a
+    /// temporary folder is beside `destination`. When the copy fails, the folder
+    /// can have a part of the files.
     ///
     /// ```zig
     /// const old = try repository.resolve(arena, io, "HEAD~1");
@@ -250,7 +276,16 @@ pub const Repository = struct {
     /// Makes an empty git repository that reads the objects of this one. Its
     /// attributes come before those of the files, and this repository stays as
     /// it is.
-    fn makeBorrower(repository: Repository, arena: Allocator, io: Io, path: []const u8) Error!void {
+    fn makeBorrower(
+        /// The repository to borrow from.
+        repository: Repository,
+        /// An arena.
+        arena: Allocator,
+        /// The system interface.
+        io: Io,
+        /// The folder of the new git repository.
+        path: []const u8,
+    ) Error!void {
         const format = try repository.gitOutput(arena, io, &.{ "rev-parse", "--show-object-format" });
         const objects = try repository.gitOutput(arena, io, &.{
             "rev-parse", "--path-format=absolute", "--git-path", "objects",
@@ -272,7 +307,16 @@ pub const Repository = struct {
     }
 
     /// Returns the full id of the commit that git finds for a text, or null.
-    fn gitCommitId(repository: Repository, arena: Allocator, io: Io, revision: []const u8) Error!?[]const u8 {
+    fn gitCommitId(
+        /// The repository.
+        repository: Repository,
+        /// An arena, which keeps the id.
+        arena: Allocator,
+        /// The system interface.
+        io: Io,
+        /// A revision of git. It holds no zero byte.
+        revision: []const u8,
+    ) Error!?[]const u8 {
         const commit = try std.fmt.allocPrint(arena, "{s}^{{commit}}", .{revision});
         const text = repository.gitOutput(arena, io, &.{
             "rev-parse", "--verify", "--quiet", "--end-of-options", commit,
@@ -285,17 +329,33 @@ pub const Repository = struct {
         return std.mem.trimEnd(u8, text, "\r\n");
     }
 
-    fn gitOutput(repository: Repository, arena: Allocator, io: Io, rest: []const []const u8) Error![]u8 {
+    /// Runs git on the git data of the repository, and returns its standard output.
+    fn gitOutput(
+        /// The repository.
+        repository: Repository,
+        /// An arena, which keeps the output.
+        arena: Allocator,
+        /// The system interface.
+        io: Io,
+        /// The arguments after `--git-dir`.
+        rest: []const []const u8,
+    ) Error![]u8 {
         const start: []const []const u8 = &.{ "git", "--git-dir", repository.git_dir };
 
         return output(arena, io, try std.mem.concat(arena, []const u8, &.{ start, rest }));
     }
 
+    /// Lists commits with `git log`.
     fn gitLog(
+        /// The repository.
         repository: Repository,
+        /// An arena, which keeps the commits.
         arena: Allocator,
+        /// The system interface.
         io: Io,
+        /// The most commits, as decimal text.
         count: []const u8,
+        /// The full id of the commit to start from.
         from: []const u8,
     ) Error![]Commit {
         const text = try repository.gitOutput(arena, io, &.{
@@ -305,11 +365,17 @@ pub const Repository = struct {
         return parse(arena, text, .git);
     }
 
+    /// Lists commits with `jj log`.
     fn jjLog(
+        /// The repository.
         repository: Repository,
+        /// An arena, which keeps the commits.
         arena: Allocator,
+        /// The system interface.
         io: Io,
+        /// The most commits, as decimal text.
         count: []const u8,
+        /// The commits to list, as a revset of jj.
         revset: []const u8,
     ) Error![]Commit {
         const text = try output(arena, io, &.{
@@ -323,7 +389,16 @@ pub const Repository = struct {
 };
 
 /// Whether `folder` has an entry with this name.
-fn has(arena: Allocator, io: Io, folder: []const u8, name: []const u8) Error!bool {
+fn has(
+    /// Holds the path.
+    arena: Allocator,
+    /// The system interface.
+    io: Io,
+    /// The folder to look in.
+    folder: []const u8,
+    /// The name of the entry.
+    name: []const u8,
+) Error!bool {
     const path = try std.fs.path.join(arena, &.{ folder, name });
     Io.Dir.cwd().access(io, path, .{}) catch return false;
 
@@ -331,7 +406,14 @@ fn has(arena: Allocator, io: Io, folder: []const u8, name: []const u8) Error!boo
 }
 
 /// Runs a program, and returns its standard output.
-fn output(arena: Allocator, io: Io, argv: []const []const u8) Error![]u8 {
+fn output(
+    /// Keeps the output.
+    arena: Allocator,
+    /// The system interface.
+    io: Io,
+    /// The program and its arguments.
+    argv: []const []const u8,
+) Error![]u8 {
     const result = try os.run(arena, io, argv, .{});
     if (!result.ok()) return error.ToolFailed;
 
@@ -340,7 +422,14 @@ fn output(arena: Allocator, io: Io, argv: []const []const u8) Error![]u8 {
 
 /// Reads the fields of each commit, each ended by a zero. git also puts a zero
 /// after each commit with `-z`, which its format does not have.
-fn parse(arena: Allocator, text: []const u8, kind: Kind) Error![]Commit {
+fn parse(
+    /// Keeps the list.
+    arena: Allocator,
+    /// The output of git or jj. The commits point into it.
+    text: []const u8,
+    /// jj has one more field for each commit, the change id.
+    kind: Kind,
+) Error![]Commit {
     var commits: std.ArrayList(Commit) = .empty;
     var fields = std.mem.splitScalar(u8, text, 0);
     // Each turn takes at least one field of the text.
@@ -368,10 +457,15 @@ fn parse(arena: Allocator, text: []const u8, kind: Kind) Error![]Commit {
 /// Unpacks the output of `git archive` into a folder, as it comes, so that a
 /// large repository needs no large memory.
 fn extractArchive(
+    /// An arena.
     arena: Allocator,
+    /// The system interface.
     io: Io,
+    /// The git data that has the commit.
     git_dir: []const u8,
+    /// The id of the commit, in hexadecimal.
     id: []const u8,
+    /// Gets the files.
     folder: Io.Dir,
 ) Error!void {
     var child = try std.process.spawn(io, .{

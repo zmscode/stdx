@@ -10,9 +10,16 @@ Reads the commits of a git or jj repository, and copies the files of one commit.
 
 ## What is in it
 
-- `Repository`: `open` finds the repository, `log` lists commits, `resolve` finds
-  the commit of a text, and `copyFiles` writes its files.
-- `Commit`: the id, short id, jj change id, time and first line of a commit.
+### Repository
+
+- `Repository.open`: finds the repository that has a folder.
+- `Repository.log`: lists the newest commits.
+- `Repository.resolve`: finds the one commit that a user names.
+- `Repository.copyFiles`: writes the files of one commit into a folder.
+
+### Types
+
+- `Commit`: the id, short id, jj change id, time and title of a commit.
 - `Kind`: git or jj.
 - `Error`: why a function could not do its work.
 
@@ -56,5 +63,8 @@ environment of the caller.
 - The errors do not have the text that `git` or `jj` wrote.
 - A command has no time limit.
 - `copyFiles` does not copy submodules or files that are not in the commit.
+- `copyFiles` applies the line end attributes of the commit, such as `eol=crlf`.
+- `copyFiles` takes an id. A branch name that looks like an id, such as `cafe`,
+  gives `error.ToolFailed`.
 - A partial clone can fail, when git does not have the objects.
 - The `GIT_` variables of the environment can change what git reads.
