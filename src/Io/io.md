@@ -1,11 +1,12 @@
 # stdx.Io
 
-Writers, paths and terminals that `std.Io` does not have.
+Writers, paths, file types and terminals that `std.Io` does not have.
 
 ## When to use it
 
 - You collect output in memory, and another program controls how much there is.
 - A person writes a path, such as `~/notes`, that must work on each system.
+- You have a file, and want its type, its category or its media type.
 - You want styles, links or the clipboard of a terminal.
 - You want the size of the terminal window.
 
@@ -31,6 +32,17 @@ const paths: stdx.Io.Path = .init(io, init.environ_map);
 const file = try paths.appPath(gpa, .config, "notes", "settings.zon");
 defer gpa.free(file);
 if (!try paths.exists(file)) try paths.writeFile(file, ".{}");
+```
+
+### File types
+
+- [`FileType`](FileType.zig): the common types of file. `fromPath` and
+  `fromExtension` read the name, and `fromBytes` reads the magic number.
+  Each type has a `category`, a `mediaType`, `extensions` and `isText`.
+
+```zig
+const kind = stdx.Io.FileType.fromPath(name) orelse return error.UnknownType;
+if (kind.category() != .image) return error.NotAnImage;
 ```
 
 ### Terminals
@@ -77,8 +89,17 @@ because a part of a value cannot be read.
 failure. Code that takes a `*std.Io.Writer` uses the `writer` field. `std` permits
 only `error.WriteFailed` there, so the `err` field holds the cause.
 
+`FileType` has the common types only, because a full list has no end. Add a
+type when a project needs it. It is an enum, so a `switch` on it shows each
+place that a new type changes. Each type has one category. A fact that cuts
+across categories, such as `isText`, is a function.
+
 ## Limits
 
+- `FileType` does not read past the start of a file, so it does not check that
+  the file is correct.
+- A `.docx`, `.xlsx` or `.pptx` file is a ZIP file, and `fromBytes` gives
+  `.zip`.
 - Through the `writer` field, one call of `print` can be more than one write. Thus
   it can leave a part of its text. The `print` of `BoundedWriter` does not.
 - A reader that streams into a full writer can return `error.WriteFailed` before

@@ -1,4 +1,4 @@
-//! Writers and terminals that `std.Io` does not have. See io.md.
+//! Writers, paths, file types and terminals that `std.Io` does not have. See io.md.
 //!
 //! ```zig
 //! // Keep at most 4 KiB of a message in memory.
@@ -12,6 +12,7 @@ const Allocator = std.mem.Allocator;
 const ByteSize = @import("../mem/mem.zig").ByteSize;
 
 pub const Path = @import("Path.zig");
+pub const FileType = @import("FileType.zig").FileType;
 pub const BoundedWriter = @import("BoundedWriter.zig");
 pub const Terminal = @import("Terminal/terminal.zig");
 

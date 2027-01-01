@@ -18,7 +18,7 @@ API can change.
 | `stdx.flags`   | Flags and commands from a type, with `--help` and fish completions                                       | [flags.md](src/flags/flags.md)         |
 | `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.zig](src/fmt/fmt.zig)             |
 | `stdx.heap`    | Arenas, a size class pool, startup-only and counting allocators, and a dictionary of strings             | [heap.md](src/heap/heap.md)            |
-| `stdx.Io`      | A writer with a limit, easy file paths, project search, and terminal styles, input, links and raw mode   | [io.md](src/Io/io.md)                  |
+| `stdx.Io`      | A writer with a limit, easy file paths, file types, project search, and terminal styles, input, links and raw mode   | [io.md](src/Io/io.md)                  |
 | `stdx.json`    | JSON, JSONC and JSON5 into your own type                                                                 | [json.md](src/json/json.md)            |
 | `stdx.log`     | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/log.md)               |
 | `stdx.math`    | Statistics, sample summaries, calculations, small matrices and quaternions                               | [math.md](src/math/math.md)            |

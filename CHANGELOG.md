@@ -43,6 +43,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.Io.FileType`: the common types of file, with the category, media type
+  and extensions of each. It finds a type from a path, an extension or the
+  magic number.
 - `stdx.trace`: spans, counters and instant events of each thread, written as a
   file for Perfetto. The build option `-Dtrace=true` turns it on.
 - `stdx.trace.onPanic` and `onSegfault`, which write the last events to a file
