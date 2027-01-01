@@ -34,6 +34,30 @@
 - [ ] (?) add some more standardisation to `config.zon` and hence some functions for facilitating that
     - [ ] have required fields with some room for custom fields
 
+### `stdx.debug`
+
+- [ ] a build option for the checks
+
+    `debug.assert` stays on in every build mode, unlike `std.debug.assert`. Once
+    `stdx` has its configuration support, let the program choose:
+
+    ```bash
+    zig build -Dassert_checks=safe
+    ```
+
+    | Value              | `assert` and `internalAssert` are checked in            |
+    | ------------------ | ------------------------------------------------------- |
+    | `always` (default) | every build mode, as they are now                       |
+    | `safe`             | Debug and ReleaseSafe only (`std.debug.runtime_safety`) |
+
+    - A build option, not a runtime setting: the check can then compile to nothing.
+    - A check that is off is skipped. It does not become `unreachable`, so a false
+      condition is not illegal behaviour, unlike `std.debug.assert`.
+    - The condition is still evaluated when it has side effects.
+    - `guard` checks the caller's input, so it stays on with either value.
+    - `assertComptime`, `panic` and `fatal` are not affected.
+    - A project that depends on `stdx` passes the option on, as with `log_export`.
+
 ### `stdx.math`
 
 - [ ] (*) add in 3d capabilities
@@ -227,6 +251,26 @@
     - from: `stdx.json`
     - the result is `stdx.json`. `parse` reads JSON, JSONC and JSON5, and uses `std.json` for what its own parser does not read
     - done: 2027-01-01 13:48 +1100, commits `f3c657a9`, `9fbfd020` and `ef2e8bef`
+- [x] replace `assert` with an assert with a specific message
+    - from: `stdx.debug`
+    - the result is `stdx.debug.assert`, which takes a message and its values
+    - done: 2026-12-31 02:24 +1100, commit `440eb201`
+    - the sketch of the idea:
+
+      ```zig
+      // e.g.
+
+      pub fn panic(comptime format: []const u8, args: anytype) noreturn {
+          std.debug.panic(format, args);
+      }
+
+      pub inline fn assert(ok: bool, comptime message: []const u8, args: anytype) void {
+          if (!ok) {
+              @branchHint(.cold);
+              panic(message, args);
+          }
+      }
+      ```
 
 ## rejected
 

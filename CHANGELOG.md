@@ -326,6 +326,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - The doc comments and examples of `stdx.simd` follow the style guide, and
   `simd.md` is its overview. They say when an integer `sum` overflows with no
   panic.
+- The doc comments and examples of `stdx.debug` follow the style guide.
+  `debug.md` is now its overview, and the ideas that it held are in
+  `docs/ideas.md`.
 - The doc comments and examples of `stdx.time`, and its overview, follow the
   style guide.
 - The doc comments and examples of `stdx.log`, and its overview, follow the
