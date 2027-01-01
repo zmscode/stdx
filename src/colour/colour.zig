@@ -16,6 +16,10 @@ const fmt = @import("../fmt/fmt.zig");
 
 /// One of the 16 colours that each colour terminal has. The user selects how each
 /// one looks.
+///
+/// ```zig
+/// const warning: stdx.colour.BasicColour = .yellow;
+/// ```
 pub const BasicColour = enum(u8) {
     /// Black.
     black,
@@ -66,7 +70,12 @@ pub const BasicColour = enum(u8) {
     }
 };
 
-/// A colour from its parts, in the sRGB colour space.
+/// A colour from its parts, in the sRGB colour space. sRGB is the usual colour
+/// space of screens and web pages.
+///
+/// ```zig
+/// const orange: stdx.colour.Rgb = .{ .r = 255, .g = 136, .b = 0 };
+/// ```
 pub const Rgb = struct {
     /// The red part.
     r: u8,
@@ -219,7 +228,7 @@ pub const Rgb = struct {
     }
 
     /// Gives the nearest number of the table of 256 colours, for a terminal with
-    /// no 24-bit colour. It does not give 0 to 15, because the user can change
+    /// no 24-bit colour. Nearest is by distance in sRGB. It does not give 0 to 15, because the user can change
     /// how those look.
     ///
     /// ```zig
@@ -280,6 +289,10 @@ pub const Rgb = struct {
 /// A colour with an alpha part, in the sRGB colour space. Alpha tells how much
 /// the colour covers what is behind it. A terminal cell has no transparency, so
 /// use `over` to get the `Rgb` to show.
+///
+/// ```zig
+/// const shadow: stdx.colour.Rgba = .{ .r = 0, .g = 0, .b = 0, .a = 128 };
+/// ```
 pub const Rgba = struct {
     /// The red part.
     r: u8,
@@ -369,7 +382,14 @@ pub const Rgba = struct {
     }
 
     /// Gives the part that shows when `front` with `alpha` covers `back`.
-    fn blend(front: u8, back: u8, alpha: u8) u8 {
+    fn blend(
+        /// The part of the colour in front.
+        front: u8,
+        /// The part of the colour behind.
+        back: u8,
+        /// How much the front covers, from 0 to 255.
+        alpha: u8,
+    ) u8 {
         const sum = @as(u32, front) * alpha + @as(u32, back) * (255 - alpha);
         return @intCast((sum + 127) / 255);
     }
@@ -377,6 +397,10 @@ pub const Rgba = struct {
 
 /// A colour in the OKLab colour space, in which equal distances look equal. Its
 /// formulas are from https://bottosson.github.io/posts/oklab/.
+///
+/// ```zig
+/// const lab: stdx.colour.Oklab = .fromRgb(.{ .r = 255, .g = 136, .b = 0 });
+/// ```
 pub const Oklab = struct {
     /// From 0 (black) to 1 (white).
     lightness: f32,
@@ -463,15 +487,24 @@ const cube_levels = [6]u8{ 0, 95, 135, 175, 215, 255 };
 /// The number of the first grey in the table of 256 colours.
 const grey_first = 232;
 
-/// Gives the index in `cube_levels` that is nearest to one part.
-fn nearestLevel(part: u8) u8 {
+/// Gives the index in `cube_levels` that is nearest to one part. A part that is
+/// halfway between two levels gets the higher one.
+fn nearestLevel(
+    /// One part of a colour.
+    part: u8,
+) u8 {
     if (part < 48) return 0;
     if (part < 115) return 1;
     return (part - 35) / 40;
 }
 
 /// Gives the squared distance of two colours in sRGB.
-fn distance(one: Rgb, two: Rgb) u32 {
+fn distance(
+    /// One colour.
+    one: Rgb,
+    /// The other colour.
+    two: Rgb,
+) u32 {
     const r = @as(i32, one.r) - two.r;
     const g = @as(i32, one.g) - two.g;
     const b = @as(i32, one.b) - two.b;
@@ -479,14 +512,20 @@ fn distance(one: Rgb, two: Rgb) u32 {
 }
 
 /// Removes the sRGB curve from one part. The result is from 0 to 1.
-fn toLinear(part: u8) f32 {
+fn toLinear(
+    /// One sRGB part.
+    part: u8,
+) f32 {
     const value = @as(f32, @floatFromInt(part)) / 255;
     if (value <= 0.04045) return value / 12.92;
     return std.math.pow(f32, (value + 0.055) / 1.055, 2.4);
 }
 
 /// Applies the sRGB curve to one part, and keeps it in range.
-fn fromLinear(linear: f32) u8 {
+fn fromLinear(
+    /// The light of one part. A value outside 0 to 1 moves to the near end.
+    linear: f32,
+) u8 {
     const limited = std.math.clamp(linear, 0, 1);
     const value = if (limited <= 0.0031308)
         limited * 12.92
@@ -496,6 +535,9 @@ fn fromLinear(linear: f32) u8 {
 }
 
 /// Gives `value` to the power of 3.
-fn cube(value: f32) f32 {
+fn cube(
+    /// The number to multiply.
+    value: f32,
+) f32 {
     return value * value * value;
 }

@@ -13,8 +13,8 @@ Colours: hex text, mixing, contrast and the nearest terminal colour.
 
 ### Colours
 
-- `Rgb`: red, green and blue parts, with `parse`, `{f}`, `mix` and `contrast`.
-- `Rgba`: an `Rgb` with an alpha part. `over` puts it on a background.
+- `Rgb`: red, green and blue parts. Use it to read, write, mix and compare colours.
+- `Rgba`: a colour with an alpha part, which you can put on a background.
 - `BasicColour`: the 16 colours of each colour terminal.
 - `Oklab`: a colour space in which equal distances look equal.
 
@@ -22,7 +22,8 @@ Colours: hex text, mixing, contrast and the nearest terminal colour.
 
 - `Rgb.toIndexed`: the nearest of the 256 colours.
 - `Rgb.toBasic`: the nearest of the 16 colours.
-- `Rgb.fromIndexed` and `BasicColour.rgb`: the other direction.
+- `Rgb.fromIndexed`: the parts of one of the 256 colours.
+- `BasicColour.rgb`: the parts of one of the 16 colours.
 
 ## Example
 
@@ -34,6 +35,11 @@ fn check(theme: Theme) error{LowContrast}!void {
     if (theme.text.contrast(theme.background) < 4.5) return error.LowContrast;
 }
 ```
+
+## Defaults
+
+- `Rgba.a`: 255, which covers all. Set the field, or give alpha digits to
+  `Rgba.parse`.
 
 ## Design
 
