@@ -147,11 +147,6 @@ each one before you fix it.
     - [ ] `run`: an empty `argv` panics and does not return an error
     - [ ] Windows console `read`: a buffer under 8 bytes never gets a key (found by reading only)
     - [ ] Windows console: a repeated key gives one character (found by reading only)
-- [ ] `stdx.csv`
-    - [ ] `records`: the caller cannot learn which column is missing or duplicated
-    - [ ] `writeRecord`: `ValueTooLong` leaves part of a row in the output
-    - [ ] `Writer`: an enum value with no name panics
-    - [ ] `null` and `""` do not read back as they were written
 - [ ] other modules
     - [ ] `vcs`: git and jj give a different `subject` for the same message
     - [ ] `vcs.copyFiles`: a branch name such as `cafe` fails with `ToolFailed`
@@ -363,6 +358,22 @@ each one before you fix it.
     - from: `stdx.zon`
     - the result is a fast path in `stdx.zon.parse`, about 6 to 8 times faster than `std.zon`. It reads each type that `std.zon` reads, but not one with a `volatile` pointer
     - done: 2027-01-01 22:29 +1100, commits `c9a32bdb`, `6e9f876d`, `a5871d2b` and `05c6689d`
+- [x] `records`: the caller cannot learn which column is missing or duplicated
+    - from: bugs found while documenting the modules, `stdx.csv`
+    - `Reader.Options.diagnostic` gets the name of the column
+    - done: 2027-01-02 01:07 +1100, commit `0c55ff11`
+- [x] `writeRecord`: `ValueTooLong` leaves part of a row in the output
+    - from: bugs found while documenting the modules, `stdx.csv`
+    - `writeRecord` checks each value before it writes
+    - done: 2027-01-02 01:23 +1100, commit `a41cb07c`
+- [x] `Writer`: an enum value with no name panics
+    - from: bugs found while documenting the modules, `stdx.csv`
+    - `writeRecord` gives `error.InvalidValue`
+    - done: 2027-01-02 01:24 +1100, commit `6e7e16bb`
+- [x] `null` and `""` do not read back as they were written
+    - from: bugs found while documenting the modules, `stdx.csv`
+    - empty text of an optional is `""`. A file of one column still reads it as `null`
+    - done: 2027-01-02 01:28 +1100, commit `55d5d661`
 
 ---
 
