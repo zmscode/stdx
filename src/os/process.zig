@@ -23,8 +23,12 @@ pub const Output = enum {
     capture,
     /// To the same stream of this program, as it comes.
     inherit,
-    /// Nowhere.
+    /// Nowhere. The program writes to `/dev/null`.
     ignore,
+    /// Through a pipe to this program, which reads the bytes and does not keep
+    /// them. There is no size limit. Some programs do less work when their
+    /// output is `/dev/null`, so use this to measure a program.
+    discard,
 };
 
 /// How to run the program. Each field has a default.
@@ -235,7 +239,7 @@ pub fn run(
     defer if (watch_task) |*task| task.cancel(io) catch {};
     if (has_limit) watch_task = try io.concurrent(Watch.run, .{ &watch, io });
 
-    const captured = try capture(gpa, io, &child, options.capture_size_max);
+    const captured = try capture(gpa, io, &child, options);
     errdefer for (captured) |text| gpa.free(text);
 
     const term = try child.wait(io);
@@ -255,7 +259,7 @@ pub fn run(
 
 fn stream(output: Output) std.process.SpawnOptions.StdIo {
     return switch (output) {
-        .capture => .pipe,
+        .capture, .discard => .pipe,
         .inherit => .inherit,
         .ignore => .ignore,
     };
@@ -288,13 +292,22 @@ fn statusOf(term: std.process.Child.Term) Status {
     };
 }
 
-/// Reads the pipes of `child` to their ends. A stream with no pipe gives no text.
+/// The room for each read of a stream that `.discard` drops. A small room makes a
+/// program that writes much wait for this one.
+const discard_read_size = 64 * 1024;
+
+/// Reads the pipes of `child` to their ends. A stream with no pipe, or with
+/// `.discard`, gives no text.
 fn capture(
     gpa: Allocator,
     io: Io,
     child: *std.process.Child,
-    size_max: ByteSize,
+    options: RunOptions,
 ) RunError![2][]u8 {
+    const outputs = [2]Output{ options.stdout, options.stderr };
+    const size_max = options.capture_size_max;
+    const discards = options.stdout == .discard or options.stderr == .discard;
+    const read_size: usize = if (discards) discard_read_size else 64;
     var files: [2]Io.File = undefined;
     var slots: [2]usize = undefined;
     var count: usize = 0;
@@ -314,10 +327,13 @@ fn capture(
     reader.init(gpa, io, streams, files[0..count]);
     defer reader.deinit();
 
-    // Each turn reads more bytes, and the size limit ends a long stream.
-    while (reader.fill(64, .none)) |_| {
-        for (0..count) |index| {
-            if (reader.reader(index).buffered().len > size_max.bytes) return error.StreamTooLong;
+    // Each turn reads more bytes, and the size limit ends a long captured stream.
+    while (reader.fill(read_size, .none)) |_| {
+        for (slots[0..count], 0..) |slot, index| {
+            const stream_reader = reader.reader(index);
+            if (outputs[slot] == .discard) {
+                stream_reader.tossBuffered();
+            } else if (stream_reader.buffered().len > size_max.bytes) return error.StreamTooLong;
         }
     } else |err| switch (err) {
         error.EndOfStream => {},
@@ -327,7 +343,9 @@ fn capture(
     try reader.checkAnyError();
 
     errdefer for (result) |text| gpa.free(text);
-    for (slots[0..count], 0..) |slot, index| result[slot] = try reader.toOwnedSlice(index);
+    for (slots[0..count], 0..) |slot, index| {
+        if (outputs[slot] == .capture) result[slot] = try reader.toOwnedSlice(index);
+    }
 
     return result;
 }

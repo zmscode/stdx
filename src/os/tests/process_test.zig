@@ -97,3 +97,28 @@ test "it reports the processor time" {
     // One thread cannot use more processor time than the time that passed.
     try testing.expect(user + system <= result.duration.nanoseconds + std.time.ns_per_s / 10);
 }
+
+test "discard reads a stream of any length, and gives the program a pipe" {
+    if (comptime !is_supported) return error.SkipZigTest;
+
+    // 4 MiB is far more than the limit of a capture, and than a pipe holds.
+    var result = try runScript(
+        \\dd if=/dev/zero bs=65536 count=64 2>/dev/null
+        \\dd if=/dev/zero bs=65536 count=64 >&2 2>/dev/null
+        \\[ -p /dev/stdout ] && echo pipe >&2
+    , .{ .stdout = .discard, .capture_size_max = .mib(8) });
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result.ok());
+    try testing.expectEqualStrings("", result.stdout);
+    try testing.expect(std.mem.endsWith(u8, result.stderr, "pipe\n"));
+
+    var both = try runScript("echo 123456789; echo 123456789 >&2", .{
+        .stdout = .discard,
+        .stderr = .discard,
+        .capture_size_max = .b(1),
+    });
+    defer both.deinit(testing.allocator);
+    try testing.expect(both.ok());
+    try testing.expectEqualStrings("", both.stderr);
+}
