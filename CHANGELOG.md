@@ -43,6 +43,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- A proposal for a `stdx.c` module, in `docs/c-interop.md`.
 - `stdx.Io.Terminal.ColourDepth`. A `Session` with `.environ` writes the nearest
   of the 256 or 16 colours on a terminal with no 24-bit colour.
 - `stdx.Io.Terminal.Theme.fromPalette` and `Theme.Palette.parse`, which make a
