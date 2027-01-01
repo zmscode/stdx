@@ -37,6 +37,7 @@ pub fn build(b: *std.Build) void {
     const examples = [_]struct { step: []const u8, file: []const u8, description: []const u8 }{
         .{ .step = "demo", .file = "examples/tui.zig", .description = "Run the full screen demo" },
         .{ .step = "browse", .file = "examples/browse.zig", .description = "Run the file browser" },
+        .{ .step = "live", .file = "examples/live.zig", .description = "Run a command and watch its output" },
     };
     for (examples) |example| {
         const program = b.addExecutable(.{

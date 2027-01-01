@@ -78,6 +78,10 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
   one call. `zig build demo` runs [a small program](../../../examples/tui.zig), and
   `zig build browse` runs [a file browser](../../../examples/browse.zig).
+- `Session.wake`: ends the wait of `next` from another task, with the `.wake`
+  event. Send the news in a `std.Io.Queue`, then call it. Start the session with
+  `.wake = true`. `zig build live` runs
+  [a program that shows the output of a command](../../../examples/live.zig).
 
 A fast wheel or drag sends many events. To keep up, handle all events that wait
 before the next frame: call `session.next(.fromNanoseconds(0))` until it gives
@@ -202,7 +206,7 @@ while (try input.next(io)) |event| switch (event) {
         if (key.is(.up)) selected -|= 1;
     },
     .mouse => |mouse| if (mouse.action == .press) click(mouse.position),
-    .text, .resize, .focus, .colour_scheme, .unknown => {},
+    .text, .resize, .focus, .colour_scheme, .unknown, .wake => {},
 };
 ```
 

@@ -129,7 +129,7 @@ fn update(state: *State, event: Terminal.Event) bool {
         .text => |text| state.filter.insert(text),
         .focus => |focused| state.focused = focused,
         .colour_scheme => |scheme| state.scheme = scheme,
-        .resize, .unknown => {},
+        .resize, .unknown, .wake => {},
     }
     match(state);
 

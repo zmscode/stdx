@@ -88,7 +88,7 @@ pub fn Focus(
         ) bool {
             const key = switch (event) {
                 .key => |key| key,
-                .mouse, .resize, .focus, .colour_scheme, .text, .unknown => return false,
+                .mouse, .resize, .focus, .colour_scheme, .text, .unknown, .wake => return false,
             };
             if (key.code != .tab or key.mods.ctrl or key.mods.alt or key.mods.super) return false;
             if (key.mods.shift) focus.previous() else focus.next();
@@ -114,7 +114,7 @@ pub fn Focus(
         ) void {
             const mouse = switch (event) {
                 .mouse => |mouse| mouse,
-                .key, .resize, .focus, .colour_scheme, .text, .unknown => return,
+                .key, .resize, .focus, .colour_scheme, .text, .unknown, .wake => return,
             };
             if (mouse.action == .press and area.locate(mouse.position) != null) focus.current = id;
         }

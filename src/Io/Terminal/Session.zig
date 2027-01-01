@@ -54,6 +54,9 @@ pub const Options = struct {
     /// The colours of the terminal. `null` reads them from `environ`, and means
     /// all colours without it.
     colour_depth: ?terminal_module.ColourDepth = null,
+    /// Lets other tasks end the wait of `next` with `wake`. The session then
+    /// looks for news 50 times each second while no key comes.
+    wake: bool = false,
     /// What Ctrl-C does. With `.bytes`, the program reads it and must end itself.
     interrupt_keys: RawMode.InterruptKeys = .bytes,
     /// Gives the keys.
@@ -102,6 +105,8 @@ guard: TerminalGuard,
 output_buffer: [1 << 16]u8,
 /// Holds input.
 input_buffer: [1024]u8,
+/// `wake` sets it.
+wake_flag: std.atomic.Value(bool),
 
 /// Puts the terminal in raw mode, changes to the alternate screen and hides the
 /// cursor. A process can have only one session at a time. Call `stop` to end it.
@@ -169,6 +174,8 @@ fn setUp(session: *Session) StartError!void {
 
     session.input = .init(options.input, &session.input_buffer);
     session.input.resize = &session.watcher;
+    session.wake_flag = .init(false);
+    if (options.wake) session.input.wake_flag = &session.wake_flag;
     session.writer = options.output.writerStreaming(io, &session.output_buffer);
     errdefer session.leaveScreen();
     try session.enterScreen();
@@ -303,6 +310,23 @@ pub fn next(
         try session.input.next(session.io);
 
     return event orelse error.EndOfStream;
+}
+
+/// Makes `next` give a `.wake` event soon. Call it from another task after it
+/// gave news to the program, such as a line in a `std.Io.Queue`. It is safe from
+/// any thread. Many calls before `next` give one event. Asserts the `.wake`
+/// option.
+///
+/// ```zig
+/// try queue.putOne(io, line);
+/// session.wake();
+/// ```
+pub fn wake(
+    /// The session.
+    session: *Session,
+) void {
+    std.debug.assert(session.options.wake);
+    session.wake_flag.store(true, .release);
 }
 
 /// Gets the size of the window, with a size for a system that gives none.

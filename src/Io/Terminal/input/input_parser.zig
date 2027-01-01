@@ -256,6 +256,8 @@ pub const Event = union(enum) {
     text: []const u8,
     /// An escape code or a byte that the parser does not know.
     unknown: []const u8,
+    /// Another task has news, and called `Session.wake` or set `Input.wake_flag`.
+    wake,
 };
 
 /// The result of one step of the parser.

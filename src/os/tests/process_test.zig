@@ -35,6 +35,44 @@ test "it gives input, and takes the folder and one stream only" {
     try testing.expectEqualStrings("", result.stderr);
 }
 
+const Parts = struct {
+    count: usize = 0,
+    out: [32]u8 = undefined,
+    out_len: usize = 0,
+    err_len: usize = 0,
+
+    fn take(parts: *Parts, stream: process.Stream, bytes: []const u8) std.Io.Cancelable!void {
+        parts.count += 1;
+        switch (stream) {
+            .stdout => {
+                @memcpy(parts.out[parts.out_len..][0..bytes.len], bytes);
+                parts.out_len += bytes.len;
+            },
+            .stderr => parts.err_len += bytes.len,
+        }
+    }
+
+    fn refuse(_: *Parts, _: process.Stream, _: []const u8) std.Io.Cancelable!void {
+        return error.Canceled;
+    }
+};
+
+test "it gives the output in parts, as it comes" {
+    if (comptime !is_supported) return error.SkipZigTest;
+
+    var parts: Parts = .{};
+    const argv: []const []const u8 = &.{ "sh", "-c", "echo one; sleep 0.2; echo two; echo err >&2" };
+    var result = try process.runStreaming(testing.allocator, io, argv, .{ .stderr = .discard }, &parts, Parts.take);
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(parts.count >= 2);
+    try testing.expectEqualStrings("one\ntwo\n", parts.out[0..parts.out_len]);
+    try testing.expectEqualStrings("one\ntwo\n", result.stdout);
+    try testing.expectEqual(4, parts.err_len);
+    try testing.expectEqualStrings("", result.stderr);
+    try testing.expectError(error.Canceled, process.runStreaming(testing.allocator, io, argv, .{}, &parts, Parts.refuse));
+}
+
 test "a program that does not read its input still ends" {
     if (comptime !is_supported) return error.SkipZigTest;
 

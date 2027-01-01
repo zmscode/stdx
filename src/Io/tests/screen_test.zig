@@ -301,6 +301,16 @@ test "nextTimeout gives up, and then reads what comes" {
     var input: terminal.Input = .init(read_end, &buffer);
 
     try testing.expectError(error.Timeout, input.nextTimeout(testing.io, .fromMilliseconds(10)));
+    // A key that waits comes before the news of another task.
+    var flag: std.atomic.Value(bool) = .init(true);
+    input.wake_flag = &flag;
+    try write_end.writeStreamingAll(testing.io, "y");
+    const key = try input.nextTimeout(testing.io, .fromSeconds(5));
+    try testing.expect(key.?.key.is(.char('y')));
+    try testing.expect((try input.nextTimeout(testing.io, .fromSeconds(5))).? == .wake);
+    try testing.expectError(error.Timeout, input.nextTimeout(testing.io, .fromMilliseconds(30)));
+    input.wake_flag = null;
+
     try write_end.writeStreamingAll(testing.io, "x");
     // No wait is necessary for bytes that are there.
     const event = try input.nextTimeout(testing.io, .fromNanoseconds(0));

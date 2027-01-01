@@ -31,6 +31,10 @@ pub const RunResult = process.RunResult;
 pub const RunError = process.RunError;
 /// Runs a program, and measures its time and memory.
 pub const run = process.run;
+/// The stream that a text came from.
+pub const Stream = process.Stream;
+/// Runs a program as `run` does, and gives its output as it comes.
+pub const runStreaming = process.runStreaming;
 
 pub const OpenError = open.OpenError;
 pub const openWithDefaultApp = open.openWithDefaultApp;

@@ -275,7 +275,7 @@ fn update(app: *App, event: Terminal.Event) !bool {
             app.filter.insert(text);
             match(app);
         },
-        .resize, .focus, .colour_scheme, .unknown => {},
+        .resize, .focus, .colour_scheme, .unknown, .wake => {},
     }
 
     return true;

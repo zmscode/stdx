@@ -141,7 +141,7 @@ pub fn handle(
         .key => |key| dialog.handleKey(key),
         .mouse => |mouse| dialog.handleMouse(mouse),
         .text => .used,
-        .resize, .focus, .colour_scheme, .unknown => .ignored,
+        .resize, .focus, .colour_scheme, .unknown, .wake => .ignored,
     };
 }
 

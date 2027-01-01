@@ -204,7 +204,7 @@ pub fn handle(
     return switch (event) {
         .key => |key| view.handleKey(key),
         .mouse => |mouse| view.handleMouse(mouse),
-        .resize, .focus, .colour_scheme, .text, .unknown => false,
+        .resize, .focus, .colour_scheme, .text, .unknown, .wake => false,
     };
 }
 

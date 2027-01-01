@@ -20,6 +20,8 @@ Things that depend on the operating system, and that `std.os` does not have.
 
 ### Programs
 
+- [`runStreaming`](process.zig): as `run`, and gives the output as it comes, for
+  a screen that shows a build while it works.
 - [`run`](process.zig): runs a program, with input, captured output, a time limit
   and a memory limit. It reports the time, the processor time and the peak memory.
 
@@ -48,7 +50,7 @@ input.resize = &watcher;
 while (try input.next(io)) |event| switch (event) {
     .key => |key| if (key.is(.ctrl('c'))) break,
     .resize => try draw(try Terminal.windowSizeOr(io, .stdout(), .standard)),
-    .mouse, .text, .focus, .colour_scheme, .unknown => {},
+    .mouse, .text, .focus, .colour_scheme, .unknown, .wake => {},
 };
 ```
 

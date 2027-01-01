@@ -43,6 +43,13 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.Io.Terminal.Session.wake` and the `.wake` option and event, for news from
+  another task, and `Input.wake_flag`. A `switch` on each tag of `Event` needs a
+  `.wake` prong.
+- `stdx.os.runStreaming`, which gives the output of a program as it comes, and
+  `stdx.os.Stream`.
+- `zig build live -- <command>`, which shows the output of a command while it
+  works.
 - `stdx.json.parse`, which reads JSON and JSONC into a type, and
   `stdx.json.blankComments`.
 - The `.json5` dialect of `stdx.json.parse`, and `stdx.json.fromJson5`.

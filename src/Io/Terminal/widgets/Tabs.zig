@@ -106,6 +106,6 @@ pub fn handle(
 
             return false;
         },
-        .resize, .focus, .colour_scheme, .text, .unknown => return false,
+        .resize, .focus, .colour_scheme, .text, .unknown, .wake => return false,
     }
 }

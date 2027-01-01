@@ -32,6 +32,9 @@ pub const Output = enum {
     discard,
 };
 
+/// The stream that a text came from.
+pub const Stream = enum { stdout, stderr };
+
 /// How to run the program. Each field has a default.
 pub const RunOptions = struct {
     /// The folder that the program starts in. Null is the folder of this program.
@@ -216,6 +219,42 @@ pub fn run(
     argv: []const []const u8,
     options: RunOptions,
 ) RunError!RunResult {
+    return runStreaming(gpa, io, argv, options, {}, noOutput);
+}
+
+fn noOutput(_: void, _: Stream, _: []const u8) Io.Cancelable!void {}
+
+/// Runs a program as `run` does, and gives its output as it comes, such as to show
+/// a build while it works. `on_output` gets the bytes of each stream that is
+/// `.capture` or `.discard`. Use `.discard` to keep none of them. A part can end in
+/// the middle of a line. `on_output` runs in the task of the caller, and the
+/// program waits while it does. To stop the program, cancel the task, or return
+/// `error.Canceled`. Without a limit, the programs that it started then continue.
+///
+/// ```zig
+/// var result = try stdx.os.runStreaming(gpa, io, &.{ "zig", "build" }, .{
+///     .stderr = .discard,
+/// }, &log, Log.append);
+/// defer result.deinit(gpa);
+/// ```
+///
+/// The caller owns the text of the result, and frees it with `deinit`.
+///
+/// Errors: those of `run`, and `error.Canceled` from `on_output`.
+pub fn runStreaming(
+    /// Holds the captured text.
+    gpa: Allocator,
+    /// The system interface.
+    io: Io,
+    /// As for `run`.
+    argv: []const []const u8,
+    /// As for `run`.
+    options: RunOptions,
+    /// Goes to each call of `on_output`.
+    context: anytype,
+    /// Gets each part of the output. The bytes stay valid until it returns.
+    comptime on_output: fn (@TypeOf(context), Stream, []const u8) Io.Cancelable!void,
+) RunError!RunResult {
     if (comptime !(builtin.os.tag == .linux or builtin.os.tag.isDarwin())) {
         @compileError("stdx.os.run supports macOS and Linux only");
     }
@@ -247,21 +286,27 @@ pub fn run(
     defer if (watch_task) |*task| task.cancel(io) catch {};
     if (has_limit) watch_task = try io.concurrent(Watch.run, .{ &watch, io });
 
-    const captured = try capture(gpa, io, &child, options);
+    const captured = try capture(gpa, io, &child, options, context, on_output);
     errdefer for (captured) |text| gpa.free(text);
 
     const term = try child.wait(io);
     const duration = start.durationTo(.now(io, .awake));
     if (watch_task) |*task| task.cancel(io) catch {};
 
+    return resultOf(child, watch.stopped orelse statusOf(term), captured, duration);
+}
+
+fn resultOf(child: std.process.Child, status: Status, captured: [2][]u8, duration: Io.Duration) RunResult {
+    const usage = child.resource_usage_statistics.rusage;
+
     return .{
-        .status = watch.stopped orelse statusOf(term),
+        .status = status,
         .stdout = captured[0],
         .stderr = captured[1],
         .duration = duration,
         .memory_peak = peakOf(child),
-        .cpu_user = if (child.resource_usage_statistics.rusage) |usage| durationOf(usage.utime) else null,
-        .cpu_system = if (child.resource_usage_statistics.rusage) |usage| durationOf(usage.stime) else null,
+        .cpu_user = if (usage) |times| durationOf(times.utime) else null,
+        .cpu_system = if (usage) |times| durationOf(times.stime) else null,
     };
 }
 
@@ -322,16 +367,17 @@ fn statusOf(term: std.process.Child.Term) Status {
 /// program that writes much wait for this one.
 const discard_read_size = 64 * 1024;
 
-/// Reads the pipes of `child` to their ends. A stream with no pipe, or with
-/// `.discard`, gives no text.
+/// Reads the pipes of `child` to their ends, and gives each new part to
+/// `on_output`. A stream with no pipe, or with `.discard`, gives no text.
 fn capture(
     gpa: Allocator,
     io: Io,
     child: *std.process.Child,
     options: RunOptions,
+    context: anytype,
+    comptime on_output: fn (@TypeOf(context), Stream, []const u8) Io.Cancelable!void,
 ) RunError![2][]u8 {
     const outputs = [2]Output{ options.stdout, options.stderr };
-    const size_max = options.capture_size_max;
     const discards = options.stdout == .discard or options.stderr == .discard;
     const read_size: usize = if (discards) discard_read_size else 64;
     var files: [2]Io.File = undefined;
@@ -353,13 +399,20 @@ fn capture(
     reader.init(gpa, io, streams, files[0..count]);
     defer reader.deinit();
 
+    // The bytes of each captured stream that `on_output` got.
+    var given: [2]usize = @splat(0);
     // Each turn reads more bytes, and the size limit ends a long captured stream.
     while (reader.fill(read_size, .none)) |_| {
         for (slots[0..count], 0..) |slot, index| {
             const stream_reader = reader.reader(index);
+            const fresh = stream_reader.buffered()[given[index]..];
+            if (fresh.len > 0) try on_output(context, @fromBackingInt(@as(u1, @intCast(slot))), fresh);
             if (outputs[slot] == .discard) {
                 stream_reader.tossBuffered();
-            } else if (stream_reader.buffered().len > size_max.bytes) return error.StreamTooLong;
+            } else if (stream_reader.buffered().len > options.capture_size_max.bytes) {
+                return error.StreamTooLong;
+            }
+            given[index] = stream_reader.buffered().len;
         }
     } else |err| switch (err) {
         error.EndOfStream => {},

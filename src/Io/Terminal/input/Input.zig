@@ -8,7 +8,7 @@
 //! var input: stdx.Io.Terminal.Input = .init(.stdin(), &buffer);
 //! while (try input.next(io)) |event| switch (event) {
 //!     .key => |key| if (key.is(.ctrl('c'))) break,
-//!     .mouse, .text, .resize, .focus, .colour_scheme, .unknown => {},
+//!     .mouse, .text, .resize, .focus, .colour_scheme, .unknown, .wake => {},
 //! };
 //! ```
 
@@ -44,11 +44,17 @@ at_end: bool = false,
 escape_timeout: Io.Duration = .fromMilliseconds(50),
 /// Set it to get `.resize` events. It must live as long as the reader.
 resize: ?*ResizeWatcher = null,
+/// Set it to get a `.wake` event after another task stores `true` in it. `next`
+/// looks at it each `wake_interval`. It must live as long as the reader.
+wake_flag: ?*std.atomic.Value(bool) = null,
 /// Joins the two UTF-16 units of one character on Windows.
 decoder: windows_console.Utf16Decoder = .{},
 
 /// How often `next` looks for a new window size while no key comes.
 const resize_interval: Io.Duration = .fromMilliseconds(100);
+
+/// How often `next` looks at `wake_flag` while no key comes.
+const wake_interval: Io.Duration = .fromMilliseconds(20);
 
 /// Makes a reader of events. It does not change the terminal.
 ///
@@ -137,6 +143,11 @@ fn nextUntil(input: *Input, io: Io, deadline: ?Io.Timestamp) (NextError || error
             if (parsed.event) |event| return event;
             continue;
         }
+        if (rest.len == 0 and try input.woken(io)) {
+            // A key that waits comes first, so that busy tasks cannot hide it.
+            if (input.end > input.start) continue;
+            return .wake;
+        }
         if (input.at_end) {
             if (rest.len == 0) return null;
             return input.giveUp(rest);
@@ -150,6 +161,17 @@ fn nextUntil(input: *Input, io: Io, deadline: ?Io.Timestamp) (NextError || error
             }
         }
     }
+}
+
+/// Tells if there is news for the program: `true` with the flag set and no bytes
+/// that wait, or when it read such bytes.
+fn woken(input: *Input, io: Io) NextError!bool {
+    const flag = input.wake_flag orelse return false;
+    if (!flag.load(.acquire)) return false;
+    if (!input.at_end) _ = try input.fill(io, .zero);
+    if (input.end > input.start) return true;
+
+    return flag.swap(false, .acq_rel);
 }
 
 /// Gives the time from now to `end`, or 0 when it passed.
@@ -190,6 +212,7 @@ fn fill(input: *Input, io: Io, limit: ?Io.Duration) NextError!Filled {
     const is_waiting_for_code = len > 0 and !input.parser.in_paste;
     var timeout: ?Io.Duration = null;
     if (input.resize != null) timeout = resize_interval;
+    if (input.wake_flag != null) timeout = wake_interval;
     if (limit) |left| {
         if (timeout == null or left.nanoseconds < timeout.?.nanoseconds) timeout = left;
     }
