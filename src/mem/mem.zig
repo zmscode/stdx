@@ -1,6 +1,6 @@
 //! Operations on slices and bytes that `std.mem` does not have.
 //!
-//! The overview of the module is in `mem.md`, beside this file.
+//! The overview of the module is in `docs/mem.md`, beside this file.
 //!
 //! ```zig
 //! // Show the last lines of a long log, with no allocation.

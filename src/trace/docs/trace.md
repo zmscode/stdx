@@ -22,7 +22,7 @@ For the total cost of each function, use a sampling profiler such as Instruments
 - `instant`: one point in time.
 - `counter`: a value that changes, which the viewer shows as a graph.
 - `Counter`: a counter that a struct keeps, such as the live bytes of a
-  [`StatsAllocator`](../heap/heap.md).
+  [`StatsAllocator`](../../heap/docs/heap.md).
 
 ### Control and write
 

@@ -3,7 +3,7 @@
 //! It adds a time on each line, a level that can change at run time, escaping and
 //! a copy of the log in a file.
 //!
-//! The overview of the module is in `log.md`, beside this file.
+//! The overview of the module is in `docs/log.md`, beside this file.
 //!
 //! ```zig
 //! // In the root file of a program, send `std.log` to this backend. Without

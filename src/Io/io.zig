@@ -1,5 +1,5 @@
 //! Writers, paths, file watching, prompts, file types and terminals that
-//! `std.Io` does not have. See io.md.
+//! `std.Io` does not have. See docs/io.md.
 //!
 //! ```zig
 //! // Keep at most 4 KiB of a message in memory.

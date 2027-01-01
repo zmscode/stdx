@@ -1,6 +1,6 @@
 //! Colours: hex text, mixing, contrast and the nearest terminal colour.
 //!
-//! The overview of the module is in `colour.md`, beside this file.
+//! The overview of the module is in `docs/colour.md`, beside this file.
 //!
 //! ```zig
 //! const accent = try stdx.colour.Rgb.parse("#ff8800");

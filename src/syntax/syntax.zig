@@ -1,6 +1,6 @@
 //! The shared parts of a parser: a cursor, sets of bytes and the place of an error.
 //!
-//! The overview of the module is in `syntax.md`, beside this file.
+//! The overview of the module is in `docs/syntax.md`, beside this file.
 //!
 //! ```zig
 //! // Read the key and the value of a line such as "port=8080".

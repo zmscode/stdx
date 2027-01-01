@@ -1,6 +1,6 @@
 //! Test helpers that `std.testing` does not have.
 //!
-//! The overview of the module is in `testing.md`, beside this file.
+//! The overview of the module is in `docs/testing.md`, beside this file.
 //!
 //! Call these from a test only. `check` and `expectFile` use
 //! `std.testing.allocator`, and `GuardAllocator` replaces it.

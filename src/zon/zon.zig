@@ -1,6 +1,6 @@
 //! Reads, writes and edits `.zon` files.
 //!
-//! The overview of the module is in `zon.md`, beside this file.
+//! The overview of the module is in `docs/zon.md`, beside this file.
 //!
 //! ```zig
 //! // Change one setting in a file that a person wrote. The comments stay.

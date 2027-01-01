@@ -13,7 +13,7 @@ not output from real code. It shows shape without colour.
 The `Done` column of [the list](#the-list-in-order) marks the parts that are
 built. Tick a part when it is built. The others wait until a command of `toolsx`
 uses them. The built names can differ from the
-sketches below. `src/Io/Terminal/terminal.md` lists them.
+sketches below. `src/Io/Terminal/docs/terminal.md` lists them.
 
 - Prompts are `stdx.Io.select` and `selectMany`, beside `ask`, `confirm` and
   `password`.

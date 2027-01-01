@@ -1,6 +1,6 @@
 //! A dictionary of strings that keeps its own copies and the order of its keys.
 //!
-//! The overview of the module is in `heap.md`, beside this file.
+//! The overview of the module is in `docs/heap.md`, beside this file.
 //!
 //! ```zig
 //! var dict: stdx.heap.Dict = .init(gpa);

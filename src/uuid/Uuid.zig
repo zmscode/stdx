@@ -1,6 +1,6 @@
 //! A UUID (RFC 9562) of version 4 or 7, and the text of a UUID of any version.
 //!
-//! The overview of the module is in `uuid.md`, beside this file.
+//! The overview of the module is in `docs/uuid.md`, beside this file.
 //!
 //! ```zig
 //! // Give a new record an ID that sorts by its creation time.

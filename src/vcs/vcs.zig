@@ -1,5 +1,5 @@
 //! Reads the commits of a git or jj repository, and copies the files of one
-//! commit. The overview is in `vcs.md`, beside this file.
+//! commit. The overview is in `docs/vcs.md`, beside this file.
 //!
 //! It runs the `git` and `jj` programs, and it prints nothing.
 //!

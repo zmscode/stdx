@@ -199,18 +199,18 @@ fn expectConfigFile(comptime T: type, source: []const u8) !void {
 test "each config.zon of a module agrees with its Settings type" {
     try expectConfigFile(
         struct { interface: config.Interface = .{} },
-        @embedFile("../config.zon"),
+        @embedFile("../docs/config.zon"),
     );
     try expectConfigFile(
         struct { log: log.Settings = .{} },
-        @embedFile("../../log/config.zon"),
+        @embedFile("../../log/docs/config.zon"),
     );
     try expectConfigFile(
         struct { command_line: flags_module.Settings = .{} },
-        @embedFile("../../flags/config.zon"),
+        @embedFile("../../flags/docs/config.zon"),
     );
     try expectConfigFile(
         struct { watch: Watcher.Settings = .{} },
-        @embedFile("../../Io/config.zon"),
+        @embedFile("../../Io/docs/config.zon"),
     );
 }

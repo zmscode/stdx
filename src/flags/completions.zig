@@ -1,4 +1,4 @@
-//! Writes the completion file of a shell from an argument type. See flags.md.
+//! Writes the completion file of a shell from an argument type. See docs/flags.md.
 
 const std = @import("std");
 const Io = std.Io;

@@ -1,6 +1,6 @@
 //! Settings from environment variables and `.env` files, into a struct.
 //!
-//! The overview of the module is in `env.md`, beside this file.
+//! The overview of the module is in `docs/env.md`, beside this file.
 //!
 //! ```zig
 //! const Settings = struct { database_url: []const u8, port: u16 = 8080 };

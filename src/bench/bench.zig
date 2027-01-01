@@ -1,4 +1,4 @@
-//! A harness for benchmarks of functions. The overview is in `bench.md`, beside
+//! A harness for benchmarks of functions. The overview is in `docs/bench.md`, beside
 //! this file.
 //!
 //! It depends only on `std`, so a tool can compile it together with `runner.zig`.

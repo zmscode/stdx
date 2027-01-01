@@ -1,6 +1,6 @@
 //! Allocators that `std.heap` does not have, and a dictionary of strings.
 //!
-//! The overview of the module is in `heap.md`, beside this file.
+//! The overview of the module is in `docs/heap.md`, beside this file.
 //!
 //! ```zig
 //! // Stop a server at the first allocation that happens after its startup.

@@ -1,7 +1,7 @@
 //! Records when parts of a program start and end, on each thread, and writes a
 //! file that Perfetto (https://ui.perfetto.dev) opens.
 //!
-//! The overview of the module is in `trace.md`, beside this file. The build
+//! The overview of the module is in `docs/trace.md`, beside this file. The build
 //! option `-Dtrace=true` turns tracing on. Without it, each call does nothing.
 //!
 //! ```zig

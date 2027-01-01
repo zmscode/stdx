@@ -14,28 +14,28 @@ Things that depend on the operating system, and that `std.os` does not have.
 
 ### Terminal
 
-- [`TerminalGuard`](TerminalGuard.zig): puts the terminal back on a signal or a
+- [`TerminalGuard`](../TerminalGuard.zig): puts the terminal back on a signal or a
   crash, and on a panic with its handler.
-- [`ResizeWatcher`](ResizeWatcher.zig): tells when the window size changed.
+- [`ResizeWatcher`](../ResizeWatcher.zig): tells when the window size changed.
 
 ### Programs
 
-- [`run`](process.zig): runs a program, with input, captured output and limits,
+- [`run`](../process.zig): runs a program, with input, captured output and limits,
   and reports its time and memory.
-- [`Pty`](Pty.zig): runs a program on a pseudo-terminal, such as a shell. Use it
+- [`Pty`](../Pty.zig): runs a program on a pseudo-terminal, such as a shell. Use it
   when the program must see a terminal. macOS and Linux only.
-- [`runStreaming`](process.zig): gives the output as it comes, for a screen that
+- [`runStreaming`](../process.zig): gives the output as it comes, for a screen that
   shows a build while it works.
-- [`RunOptions`](process.zig): the input, the output and the limits.
-- [`RunResult`](process.zig): the captured text, the times and the peak memory.
-- [`Status`](process.zig): how the program ended.
-- [`Output`](process.zig): where one stream of the program goes.
+- [`RunOptions`](../process.zig): the input, the output and the limits.
+- [`RunResult`](../process.zig): the captured text, the times and the peak memory.
+- [`Status`](../process.zig): how the program ended.
+- [`Output`](../process.zig): where one stream of the program goes.
 
 ### Files
 
-- [`folderPath`](folders.zig): a folder of your program on this system.
-- [`folderPathFor`](folders.zig): the same for a system that you give, for tests.
-- [`openWithDefaultApp`](open.zig): opens a file or a URL, as a double click does.
+- [`folderPath`](../folders.zig): a folder of your program on this system.
+- [`folderPathFor`](../folders.zig): the same for a system that you give, for tests.
+- [`openWithDefaultApp`](../open.zig): opens a file or a URL, as a double click does.
 
 ## Defaults
 

@@ -1,6 +1,6 @@
 //! Selection of the n-th smallest item, which `std.sort` does not have.
 //!
-//! The overview of the module is in `sort.md`, beside this file.
+//! The overview of the module is in `docs/sort.md`, beside this file.
 //!
 //! ```zig
 //! // The median of some request times, without a full sort.

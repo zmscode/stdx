@@ -12,7 +12,7 @@ The settings of a program, in a `config.zon` file that a person can edit.
 
 ### The file
 
-- [`File`](config.zig): the functions for your own settings type.
+- [`File`](../config.zig): the functions for your own settings type.
 - `File.load`: reads the settings, and gives the defaults with no file.
 - `File.writeDefault`: makes a new file, and does not replace one.
 - `File.expectTemplate`: fails a test when the text and the type do not agree.
@@ -49,8 +49,8 @@ the keys of this module.
 - `interface.colour`: `.auto`, `.always` or `.never`. Default `.auto`. It sets if
   the output has colour.
 
-Other modules own the other chunks: [`stdx.log`](../log/log.md),
-[`stdx.flags`](../flags/flags.md) and `stdx.Io.Watcher`. There is no build
+Other modules own the other chunks: [`stdx.log`](../../log/docs/log.md),
+[`stdx.flags`](../../flags/docs/flags.md) and `stdx.Io.Watcher`. There is no build
 option.
 
 ## Behaviour

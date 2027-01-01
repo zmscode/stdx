@@ -470,7 +470,7 @@ The pull readers do not use `MultiArrayList`: they keep one row or one token.
 
 ## Overviews
 
-Each grammar keeps its overview beside its root file, such as `csv/csv.md`.
+Each grammar keeps its overview beside its root file, such as `csv/docs/csv.md`.
 `toolsx docs` now shows an overview only for a module directly in `stdx`. The
 change in `toolsx`:
 

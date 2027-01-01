@@ -1,6 +1,6 @@
 //! CSV and other delimited text: read and write rows, or a struct for each row.
 //!
-//! The overview of the module is in `csv.md`, beside this file.
+//! The overview of the module is in `docs/csv.md`, beside this file.
 //!
 //! ```zig
 //! const User = struct { name: []const u8, age: u8 = 0 };

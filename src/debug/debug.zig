@@ -1,7 +1,7 @@
 //! Assertions with a message, checked in every build mode.
 //!
 //! The checks stay on in ReleaseFast and ReleaseSmall, unlike
-//! `std.debug.assert`. The overview of the module is in `debug.md`, beside this
+//! `std.debug.assert`. The overview of the module is in `docs/debug.md`, beside this
 //! file.
 //!
 //! ```zig

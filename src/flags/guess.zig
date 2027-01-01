@@ -1,5 +1,5 @@
 //! What the parser does with a name that is wrong, and the settings that
-//! control it. See flags.md.
+//! control it. See docs/flags.md.
 
 const std = @import("std");
 const Io = std.Io;

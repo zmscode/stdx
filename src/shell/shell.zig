@@ -1,6 +1,6 @@
 //! Writes and reads the words of a shell command, for sh, bash, zsh and fish.
 //!
-//! The overview of the module is in `shell.md`, beside this file.
+//! The overview of the module is in `docs/shell.md`, beside this file.
 //!
 //! Adapted from baskingspot/stdx. The `.bash` and `.fish` byte classes are those
 //! of direnv. See THIRD_PARTY.md.

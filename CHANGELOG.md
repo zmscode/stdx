@@ -10,6 +10,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 #### Added
 
 - `docs/stdx_documentation.md`, the requirements of the documentation.
+- The documentation files of a module are in its `docs` directory.
 - `zig build test` compiles the programs of each `examples.md`, and
   `zig build doc-example -Dexample=<name>` runs one.
 - Each module has an overview with the same headings, and examples. A module has diagrams
@@ -470,7 +471,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - A close button on the docs pages. It stops the server of `zig build docs` and
   closes the tab, when the browser permits that.
 - In the docs pages: the overview of a module, from `<module>.md` beside its
-  root file. `src/math/math.md` is the first one.
+  root file. `src/math/docs/math.md` is the first one.
 - `stdx.math`:
     - Statistics: `Summary`, `Histogram`, `MovingAverage`, `RateCounter`,
       `SlidingExtreme`, `Reservoir`, `TopK`, `HyperLogLog`, `CountMin` and
@@ -587,7 +588,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `docs/config-chunks.md`. They were out of date. `docs/ideas.md` records the
   rejected ideas, and `config.md` records the design of the config sections.
 - `docs/screen-design.md`. Each step of the design exists, and
-  [terminal.md](src/Io/Terminal/terminal.md) describes the result.
+  [terminal.md](src/Io/Terminal/docs/terminal.md) describes the result.
 - `stdx.config.Config`, `default_zon` and the top-level `writeDefault`. Declare
   a `log_level` field in your own settings type, and use `stdx.config.File`.
 - `docs/stdx-report.md`. `THIRD_PARTY.md` still records the code that we took.

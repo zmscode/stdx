@@ -1,5 +1,5 @@
 //! The settings of a program, in a `config.zon` file that a person can edit.
-//! See config.md.
+//! See docs/config.md.
 //!
 //! ```zig
 //! // The settings of your program, and the text of a new file.

@@ -1,7 +1,7 @@
 # Benchmarks of stdx.json
 
 `parse` against `std.json.parseFromSliceLeaky`. The texts are in
-[`examples/json_speed.zig`](../../examples/json_speed.zig). JSONC with no comments
+[`examples/json_speed.zig`](../../../examples/json_speed.zig). JSONC with no comments
 has almost the same speed.
 
 ## Conditions

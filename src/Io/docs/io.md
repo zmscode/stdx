@@ -18,7 +18,7 @@ does not have.
 
 ### Writers
 
-- [`BoundedWriter`](BoundedWriter.zig): a writer that grows up to `size_max`
+- [`BoundedWriter`](../BoundedWriter.zig): a writer that grows up to `size_max`
   bytes.
 - `init`: a writer that fails at the limit.
 - `initOptions`: also selects what occurs at the limit.
@@ -35,14 +35,14 @@ does not have.
 - `printOrFlush`: sends the text on in place of a failure.
 - `writeAllOrFlush`: the same, for bytes.
 - `flushTo`: sends all the text on.
-- [`allocPrint`](io.zig): formatted text in new memory, with a limit.
+- [`allocPrint`](../io.zig): formatted text in new memory, with a limit.
 - `Error`: the text does not fit.
 - `PrintError`: why a format call failed.
 - `clearRetainingCapacity`: removes the text and keeps the memory.
 
 ### Paths
 
-- [`Path`](Path.zig): works with files from a path as a person writes it, with
+- [`Path`](../Path.zig): works with files from a path as a person writes it, with
   spaces, `~`, variables and either separator.
 - `appPath`: the folder of your program on each system.
 - `findUp`: the top of a project, from a folder inside it.
@@ -76,7 +76,7 @@ if (!try paths.exists(file)) try paths.writeFile(file, ".{}");
 
 ### Watching
 
-- [`Watcher`](Watcher.zig): tells you about each new, changed and removed file.
+- [`Watcher`](../Watcher.zig): tells you about each new, changed and removed file.
 - `watch`: the method of `Path` that makes a watcher.
 - `Change`: one new, changed or removed file.
 - `skip_default`: the folder names that a watcher leaves out.
@@ -103,16 +103,16 @@ selects the paths to watch.
 
 ### Printing and questions
 
-- [`print`](io.zig): formatted text to stdout, with no writer of your own.
+- [`print`](../io.zig): formatted text to stdout, with no writer of your own.
 - `printFile`: the same, to a file that you give.
-- [`ask`](prompt.zig): one line of text from the person.
+- [`ask`](../prompt.zig): one line of text from the person.
 - `confirm`: yes or no.
 - `Default`: the answer for an empty line of a yes or no question.
 - `choose`: one item of a list.
 - `password`: a secret, which the terminal does not show.
 - `PromptError`: why there is no answer.
 - `PasswordError`: why there is no secret.
-- [`select`](select.zig): one item of a list, with the arrow keys.
+- [`select`](../select.zig): one item of a list, with the arrow keys.
 - `selectMany`: any number of items.
 - `Picker`: the state of such a question, for your own loop or a test.
 - `SelectOptions`: how the list looks.
@@ -125,7 +125,7 @@ if (try stdx.Io.confirm(io, "Delete them?", .no)) try paths.deleteTree(gpa, "bui
 
 ### File types
 
-- [`FileType`](FileType.zig): the common types of file.
+- [`FileType`](../FileType.zig): the common types of file.
 - `fromPath`: the type from a file name.
 - `fromExtension`: the type from an extension.
 - `fromBytes`: the type from the magic number at the start of a file.
@@ -141,8 +141,8 @@ if (kind.category() != .image) return error.NotAnImage;
 
 ### Terminals
 
-- [`Terminal`](Terminal/terminal.zig): styles, links, the clipboard, the screen,
-  raw mode and the window size. See [terminal.md](Terminal/terminal.md).
+- [`Terminal`](../Terminal/terminal.zig): styles, links, the clipboard, the screen,
+  raw mode and the window size. See [terminal.md](../Terminal/docs/terminal.md).
 
 ## Defaults
 

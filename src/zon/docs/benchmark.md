@@ -1,7 +1,7 @@
 # Benchmarks of stdx.zon
 
 `parse` against `std.zon.parse.fromSlice`. The texts are in
-[`examples/zon_speed.zig`](../../examples/zon_speed.zig).
+[`examples/zon_speed.zig`](../../../examples/zon_speed.zig).
 
 ## Conditions
 

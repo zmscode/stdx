@@ -57,7 +57,14 @@ fn writeBlocks(
     // lint:allow unbounded_loops: the text has a fixed number of blocks.
     while (parts.next()) |part| : (number += 1) {
         const end = std.mem.find(u8, part, "\n```") orelse return error.OpenCodeBlock;
-        const name = try std.fmt.allocPrint(gpa, "{s}.{d}.zig", .{ path, number });
+        // The name of a file does not have the `docs` directory of its module.
+        const module = std.fs.path.dirname(std.fs.path.dirname(path) orelse "") orelse "";
+        const name = try std.fmt.allocPrint(gpa, "{s}{s}{s}.{d}.zig", .{
+            module,
+            if (module.len == 0) "" else "/",
+            std.fs.path.basename(path),
+            number,
+        });
         std.mem.replaceScalar(u8, name, '/', '.');
         std.mem.replaceScalar(u8, name, '\\', '.');
         const code = part[0 .. end + 1];

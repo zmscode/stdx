@@ -1,6 +1,6 @@
 //! Text parsing with a fixed set of accepted forms.
 //!
-//! The overview of the module is in `fmt.md`, beside this file. Each parser
+//! The overview of the module is in `docs/fmt.md`, beside this file. Each parser
 //! reads the full text, and refuses some forms that `std.fmt` accepts.
 //!
 //! ```zig

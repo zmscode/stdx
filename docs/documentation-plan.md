@@ -105,7 +105,7 @@ Done on 2027-01-01, in commits `81c5c9eb`, `a6ee4a04` and `cd6934d8`. Read
 "Conventions from the pilot" before phase 2.
 
 Do `sort`, `simd` and `debug`. They are small, and they need each type of work.
-Move the notes in `src/debug/debug.md` to `docs/ideas.md` first. You review the
+Move the notes in `src/debug/docs/debug.md` to `docs/ideas.md` first. You review the
 pilot before phase 2. It sets the length of a comment, the form of an example and
 the contents of a card.
 

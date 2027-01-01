@@ -50,7 +50,7 @@ Use it when a program reads its command line:
 
 ### Values
 
-A `bool` value is one that [`stdx.fmt.parseBool`](../fmt/fmt.zig) accepts, such
+A `bool` value is one that [`stdx.fmt.parseBool`](../../fmt/fmt.zig) accepts, such
 as `true`, `1`, `false` or `0`.
 
 A whole number is digits, with one `-` in front for a signed type. A

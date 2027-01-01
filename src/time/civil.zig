@@ -1,6 +1,6 @@
 //! Civil dates and times, and their text.
 //!
-//! The overview of the module is in `time.md`, beside this file.
+//! The overview of the module is in `docs/time.md`, beside this file.
 //!
 //! ```zig
 //! // Put the time of an event in a log line, as other tools expect it.

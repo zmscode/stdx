@@ -1,5 +1,5 @@
 //! Text styles, lines and boxes, links, the clipboard, the screen, raw mode and
-//! the window size of a terminal. See terminal.md.
+//! the window size of a terminal. See docs/terminal.md.
 //!
 //! The functions that write take a `std.Io.Terminal`, which holds the writer and
 //! tells if it can read escape codes.

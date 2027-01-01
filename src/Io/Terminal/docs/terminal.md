@@ -19,21 +19,21 @@ Use `std.Io.Terminal` alone when the 16 basic colours and bold are enough.
 
 ### Full screen
 
-- [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in one call.
-- [`Screen`](screen/Screen.zig): a frame in memory, which writes only the cells that changed.
-- [`Region`](screen/Region.zig): a rectangle of a screen, to print, fill and split.
-- [`splitRows`](screen/Region.zig): panels one above the other, from a list of lengths.
-- [`splitColumns`](screen/Region.zig): panels side by side, from a list of lengths.
-- [`Length`](../../math/layout.zig): the size of one panel of a split.
-- [`Rect`](screen/Region.zig): the place and size of a rectangle, as a sub-region takes.
-- [`Point`](screen/Region.zig): one cell of a screen.
-- [`Region.sub`](screen/Region.zig): a part of a region.
-- [`Region.inset`](screen/Region.zig): a region with a margin removed.
-- [`Region.printScaled`](screen/Region.zig): large text, in kitty.
-- [`Size`](terminal.zig): rows and columns.
-- [`Position`](terminal.zig): the row and column of the cursor.
-- [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of each part.
-- [`panic`](terminal.zig): puts the terminal of a session back before the message of a panic.
+- [`Session`](../Session.zig): raw mode, the alternate screen, resize and cleanup in one call.
+- [`Screen`](../screen/Screen.zig): a frame in memory, which writes only the cells that changed.
+- [`Region`](../screen/Region.zig): a rectangle of a screen, to print, fill and split.
+- [`splitRows`](../screen/Region.zig): panels one above the other, from a list of lengths.
+- [`splitColumns`](../screen/Region.zig): panels side by side, from a list of lengths.
+- [`Length`](../../../math/layout.zig): the size of one panel of a split.
+- [`Rect`](../screen/Region.zig): the place and size of a rectangle, as a sub-region takes.
+- [`Point`](../screen/Region.zig): one cell of a screen.
+- [`Region.sub`](../screen/Region.zig): a part of a region.
+- [`Region.inset`](../screen/Region.zig): a region with a margin removed.
+- [`Region.printScaled`](../screen/Region.zig): large text, in kitty.
+- [`Size`](../terminal.zig): rows and columns.
+- [`Position`](../terminal.zig): the row and column of the cursor.
+- [`Theme`](../Theme.zig): one set of styles, dark and light, with the settings of each part.
+- [`panic`](../terminal.zig): puts the terminal of a session back before the message of a panic.
 
 Use a `Session` for a program that takes the full screen. Use a `Screen`
 alone when you do the setup yourself. Each `draw` function also takes a
@@ -45,21 +45,21 @@ task, with the `.wake` event. Send the news in a `std.Io.Queue`, then call it.
 Start the session with `.wake = true`. `Session.setTitle` and `notify` change
 the title of the window, and show a notification.
 
-`zig build demo` runs [a small program](../../../examples/tui.zig).
+`zig build demo` runs [a small program](../../../../examples/tui.zig).
 
 ### Text
 
-- [`writeStyled`](terminal.zig): text with a style.
-- [`Span`](screen/StyledText.zig): one style for a part of a styled text.
-- [`StyledText.appendAnsi`](screen/StyledText.zig): adds the output of a program with its colours.
-- [`UnderlineStyle`](terminal.zig): straight, double, curly, dotted or dashed.
-- [`Colour`](terminal.zig): the default, a basic, an indexed or a 24-bit colour.
-- [`BasicColour`](terminal.zig): the 16 named colours.
-- [`Rgb`](terminal.zig): a 24-bit colour.
-- [`Style`](terminal.zig): the colours and the shapes of text.
-- [`writeHyperlink`](terminal.zig): text that is a link.
-- [`writeFileUri`](terminal.zig): the link of a file.
-- [`writeWithoutEscapes`](escape/strip.zig): text without its colour and other codes.
+- [`writeStyled`](../terminal.zig): text with a style.
+- [`Span`](../screen/StyledText.zig): one style for a part of a styled text.
+- [`StyledText.appendAnsi`](../screen/StyledText.zig): adds the output of a program with its colours.
+- [`UnderlineStyle`](../terminal.zig): straight, double, curly, dotted or dashed.
+- [`Colour`](../terminal.zig): the default, a basic, an indexed or a 24-bit colour.
+- [`BasicColour`](../terminal.zig): the 16 named colours.
+- [`Rgb`](../terminal.zig): a 24-bit colour.
+- [`Style`](../terminal.zig): the colours and the shapes of text.
+- [`writeHyperlink`](../terminal.zig): text that is a link.
+- [`writeFileUri`](../terminal.zig): the link of a file.
+- [`writeWithoutEscapes`](../escape/strip.zig): text without its colour and other codes.
 
 For a curly or coloured underline, set `.underline_style` and
 `.underline_colour` of a `Style`. For a link in a `Screen`, set `.link`. With
@@ -68,15 +68,15 @@ the mouse on, many terminals open a link only with Shift also down.
 ### Widgets
 
 The drawing functions, controls, charts, graphs and the terminal panel have
-their own page: [widgets](widgets/widgets.md).
+their own page: [widgets](../widgets/docs/widgets.md).
 
 ### Colour
 
-- [`setColourMode`](terminal.zig): `.auto`, `.always` or `.never`, for the whole program.
-- [`getColourMode`](terminal.zig): the mode of the program.
-- [`ColourMode`](terminal.zig): the type of these three choices.
-- [`detectMode`](terminal.zig): the mode of a file, to make a `std.Io.Terminal`.
-- [`ColourDepth`](escape/colour_depth.zig): how many colours a terminal shows.
+- [`setColourMode`](../terminal.zig): `.auto`, `.always` or `.never`, for the whole program.
+- [`getColourMode`](../terminal.zig): the mode of the program.
+- [`ColourMode`](../terminal.zig): the type of these three choices.
+- [`detectMode`](../terminal.zig): the mode of a file, to make a `std.Io.Terminal`.
+- [`ColourDepth`](../escape/colour_depth.zig): how many colours a terminal shows.
 
 A `Session` with the environment writes the nearest colour that the terminal
 shows. `Theme.fromPalette` makes a theme from your colours, and
@@ -85,17 +85,17 @@ that is hard to read.
 
 ### Screen codes
 
-- [`moveCursor`](terminal.zig): puts the cursor at a cell.
-- [`moveCursorBy`](terminal.zig): moves the cursor from where it is.
-- [`Direction`](terminal.zig): up, down, left or right.
-- [`Area`](terminal.zig): what a clear removes.
-- [`hideCursor`](terminal.zig): hides the cursor.
-- [`showCursor`](terminal.zig): shows it again.
-- [`clear`](terminal.zig): removes the screen or a line, all of it or from the cursor.
-- [`enterAlternateScreen`](terminal.zig): changes to a second screen, so that the text of the user stays.
-- [`leaveAlternateScreen`](terminal.zig): goes back to the first screen.
-- [`setPointer`](terminal.zig): changes the shape of the mouse pointer.
-- [`Pointer`](escape/pointer.zig): the shapes, such as a hand above a button.
+- [`moveCursor`](../terminal.zig): puts the cursor at a cell.
+- [`moveCursorBy`](../terminal.zig): moves the cursor from where it is.
+- [`Direction`](../terminal.zig): up, down, left or right.
+- [`Area`](../terminal.zig): what a clear removes.
+- [`hideCursor`](../terminal.zig): hides the cursor.
+- [`showCursor`](../terminal.zig): shows it again.
+- [`clear`](../terminal.zig): removes the screen or a line, all of it or from the cursor.
+- [`enterAlternateScreen`](../terminal.zig): changes to a second screen, so that the text of the user stays.
+- [`leaveAlternateScreen`](../terminal.zig): goes back to the first screen.
+- [`setPointer`](../terminal.zig): changes the shape of the mouse pointer.
+- [`Pointer`](../escape/pointer.zig): the shapes, such as a hand above a button.
 
 With a `Screen`, set its `pointer` field in each frame. With `.hover = true`, a
 `Session` also gives `.move` events. A terminal without OSC 22 keeps its usual
@@ -103,28 +103,28 @@ shape, so show the hover in the cells too.
 
 ### Input
 
-- [`RawMode`](input/RawMode.zig): each key at once, with no echo.
-- [`Input`](input/Input.zig): waits for events, with or without a time limit.
-- [`Event`](input/input_parser.zig): a key, a mouse action, a paste or a report.
-- [`Key`](input/input_parser.zig): a key with its modifiers.
-- [`Modifiers`](input/input_parser.zig): Shift, Alt, Ctrl and Super.
-- [`Parser`](input/input_parser.zig): reads events from bytes, with no system calls.
-- [`enableMouse`](terminal.zig): asks for mouse buttons, drags and the wheel.
-- [`disableMouse`](terminal.zig): stops these reports.
-- [`enableMouseMotion`](terminal.zig): asks also for a pointer with no button down.
-- [`disableMouseMotion`](terminal.zig): stops only these motion reports.
-- [`enablePaste`](terminal.zig): makes pasted text differ from keys.
-- [`disablePaste`](terminal.zig): stops the marks around pasted text.
-- [`enableExtendedKeys`](terminal.zig): the kitty keyboard protocol, for Super and keys that look the same.
-- [`disableExtendedKeys`](terminal.zig): puts the keys back.
-- [`enableFeature`](terminal.zig): asks for a feature.
-- [`disableFeature`](terminal.zig): stops it.
-- [`Mouse`](input/input_parser.zig): the button, action and cell of a mouse event.
-- [`Code`](input/input_parser.zig): which key it is.
-- [`ColourScheme`](input/input_parser.zig): light or dark, from a report.
-- [`Parsed`](input/input_parser.zig): an event and the number of bytes that it used.
-- [`Input.nextTimeout`](input/Input.zig): waits for an event with a time limit.
-- [`Feature`](escape/feature.zig): focus events, light or dark reports, resize reports and grapheme clusters.
+- [`RawMode`](../input/RawMode.zig): each key at once, with no echo.
+- [`Input`](../input/Input.zig): waits for events, with or without a time limit.
+- [`Event`](../input/input_parser.zig): a key, a mouse action, a paste or a report.
+- [`Key`](../input/input_parser.zig): a key with its modifiers.
+- [`Modifiers`](../input/input_parser.zig): Shift, Alt, Ctrl and Super.
+- [`Parser`](../input/input_parser.zig): reads events from bytes, with no system calls.
+- [`enableMouse`](../terminal.zig): asks for mouse buttons, drags and the wheel.
+- [`disableMouse`](../terminal.zig): stops these reports.
+- [`enableMouseMotion`](../terminal.zig): asks also for a pointer with no button down.
+- [`disableMouseMotion`](../terminal.zig): stops only these motion reports.
+- [`enablePaste`](../terminal.zig): makes pasted text differ from keys.
+- [`disablePaste`](../terminal.zig): stops the marks around pasted text.
+- [`enableExtendedKeys`](../terminal.zig): the kitty keyboard protocol, for Super and keys that look the same.
+- [`disableExtendedKeys`](../terminal.zig): puts the keys back.
+- [`enableFeature`](../terminal.zig): asks for a feature.
+- [`disableFeature`](../terminal.zig): stops it.
+- [`Mouse`](../input/input_parser.zig): the button, action and cell of a mouse event.
+- [`Code`](../input/input_parser.zig): which key it is.
+- [`ColourScheme`](../input/input_parser.zig): light or dark, from a report.
+- [`Parsed`](../input/input_parser.zig): an event and the number of bytes that it used.
+- [`Input.nextTimeout`](../input/Input.zig): waits for an event with a time limit.
+- [`Feature`](../escape/feature.zig): focus events, light or dark reports, resize reports and grapheme clusters.
 
 A fast wheel or drag sends many events. To keep up, handle all events that wait
 before the next frame. Call `session.next(.fromNanoseconds(0))` until it gives
@@ -133,15 +133,15 @@ for the other features with `.focus` and `.colour_scheme`.
 
 ### System
 
-- [`copyToClipboard`](terminal.zig): asks the terminal to copy some bytes.
-- [`requestClipboard`](terminal.zig): asks the terminal for the text of the
+- [`copyToClipboard`](../terminal.zig): asks the terminal to copy some bytes.
+- [`requestClipboard`](../terminal.zig): asks the terminal for the text of the
   clipboard. It comes as `.text` events, as a paste does.
-- [`windowSize`](terminal.zig): the rows and columns, or `null`.
-- [`windowSizeOr`](terminal.zig): the same, with a size for a pipe.
-- [`setTitle`](terminal.zig): changes the title of the window.
-- [`notify`](terminal.zig): asks the terminal to show a notification.
-- [`Capabilities`](escape/Capabilities.zig): what the terminal can do.
-- [`Notifications`](escape/Capabilities.zig): which notification code the terminal reads.
+- [`windowSize`](../terminal.zig): the rows and columns, or `null`.
+- [`windowSizeOr`](../terminal.zig): the same, with a size for a pipe.
+- [`setTitle`](../terminal.zig): changes the title of the window.
+- [`notify`](../terminal.zig): asks the terminal to show a notification.
+- [`Capabilities`](../escape/Capabilities.zig): what the terminal can do.
+- [`Notifications`](../escape/Capabilities.zig): which notification code the terminal reads.
 
 A `Session` guesses the capabilities from the environment, then asks the
 terminal. It waits at most `query_timeout`. A terminal that does not answer
@@ -173,7 +173,7 @@ Input and the terminal:
   `Screen.text_scaling`: `false`.
 - `Theme.fromPalette`: `muted` mixes 0.3 and `border` 0.55 of the background into the text colour.
 
-The defaults of the widgets are in [widgets](widgets/widgets.md).
+The defaults of the widgets are in [widgets](../widgets/docs/widgets.md).
 
 ## Configuration
 

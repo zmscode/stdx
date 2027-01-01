@@ -12,8 +12,8 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
 
 1. Start each file with a `//!` comment.
 2. In the first line, tell what the file is for. Use one sentence.
-3. Give each module these files, beside its root file. `toolsx docs` can show
-   each file as a tab. Leave out a file that has no content.
+3. Give each module these files, in a `docs` directory beside its root file
+   (`src/math/docs/math.md`). `toolsx docs` can show each file as a tab. Leave out a file that has no content.
 
    | File           | Contents                                              |
    | -------------- | ----------------------------------------------------- |
@@ -37,7 +37,7 @@ The generator shows only `pub` declarations. It reads `//!` and `///` comments. 
     - "Limits": what the module does not do
 5. In "What is in it", a `###` heading and its list make one card on the page.
    Each name has its line as a tooltip. Use only headings, paragraphs, lists,
-   links, tables, inline code and code blocks. `src/math/math.md` is the model.
+   links, tables, inline code and code blocks. `src/math/docs/math.md` is the model.
 6. In `examples.md`, put one `##` heading for each task, then a sentence, then a
    `zig` block. Each block is a complete program with a `pub fn main`, written
    as a user writes it. `zig build test` compiles it. To run one, use

@@ -1,6 +1,6 @@
 //! Calculations, statistics, matrices and geometry that `std` does not have.
 //!
-//! The overview of the module is in `math.md`, beside this file.
+//! The overview of the module is in `docs/math.md`, beside this file.
 //!
 //! ```zig
 //! // Find the typical response time. One slow request does not change the median.

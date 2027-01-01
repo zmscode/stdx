@@ -1,5 +1,5 @@
 //! Things that depend on the operating system, and that `std.os` does not have.
-//! Refer to os.md.
+//! Refer to docs/os.md.
 //!
 //! ```zig
 //! // The folder for the settings of a program named "notes".

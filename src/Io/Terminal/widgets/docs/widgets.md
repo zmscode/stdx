@@ -1,7 +1,7 @@
 # stdx.Io.Terminal widgets
 
 The drawing functions, controls, charts, graphs and the terminal panel of
-`stdx.Io.Terminal`. The parts for the terminal itself are in [terminal](../terminal.md).
+`stdx.Io.Terminal`. The parts for the terminal itself are in [terminal](../../docs/terminal.md).
 
 ## When to use it
 
@@ -16,18 +16,18 @@ For one question with the arrow keys, `stdx.Io.select` is enough.
 
 ### Controls
 
-- [`ListState`](controls/ListState.zig): the selected item of a list or a table, and where its view starts.
-- [`draw.listRows`](layout/list.zig): the visible lines of a list, for items that are not plain text.
-- [`Hits`](controls/hits.zig): which part the mouse is on.
-- [`TextField`](controls/TextField.zig): one line of text that the user edits.
-- [`TextView`](controls/TextView.zig): long text that wraps at words and scrolls.
-- [`StyledText`](../screen/StyledText.zig): text with more than one style, also from the colour codes of a program.
-- [`Focus`](controls/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
-- [`Tabs`](controls/Tabs.zig): a row of titles.
-- [`Dialog`](controls/Dialog.zig): a question with buttons over the screen.
-- [`Menu`](controls/Menu.zig): a list of actions at the pointer, such as for a right click.
-- [`Splitter`](layout/Splitter.zig): a region in two parts, with a border that the user drags.
-- [`DataTable`](controls/DataTable.zig): a table with a header, lines
+- [`ListState`](../controls/ListState.zig): the selected item of a list or a table, and where its view starts.
+- [`draw.listRows`](../layout/list.zig): the visible lines of a list, for items that are not plain text.
+- [`Hits`](../controls/hits.zig): which part the mouse is on.
+- [`TextField`](../controls/TextField.zig): one line of text that the user edits.
+- [`TextView`](../controls/TextView.zig): long text that wraps at words and scrolls.
+- [`StyledText`](../../screen/StyledText.zig): text with more than one style, also from the colour codes of a program.
+- [`Focus`](../controls/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
+- [`Tabs`](../controls/Tabs.zig): a row of titles.
+- [`Dialog`](../controls/Dialog.zig): a question with buttons over the screen.
+- [`Menu`](../controls/Menu.zig): a list of actions at the pointer, such as for a right click.
+- [`Splitter`](../layout/Splitter.zig): a region in two parts, with a border that the user drags.
+- [`DataTable`](../controls/DataTable.zig): a table with a header, lines
   between the columns, sort, filter and a selected row that stays on its data.
 
 Name each part for `Hits` as you draw it. A drag stays with the part where the
@@ -42,21 +42,21 @@ terminals then show their own menu with Shift and a right click.
 
 ### Drawing
 
-- [`draw.writeRule`](draw.zig): a line across the output, with an optional title.
-- [`draw.writeBox`](draw.zig): a box around rows of text, all at once.
-- [`draw.Box`](draw.zig): the same box, one row at a time.
-- [`draw.writeList`](layout/list.zig): a list with one selected item.
-- [`draw.writeTable`](layout/list.zig): a table with one selected row.
-- [`draw.writeScrollbar`](controls/scrollbar.zig): the bar for a view of your own.
-- [`draw.writeProgressBar`](draw.zig): a bar in steps of an eighth of a cell.
-- [`draw.writeGradient`](draw.zig): text with a colour for each cell.
-- [`draw.Gradient`](draw.zig): the colours of a gradient.
-- [`draw.writeSparkline`](draw.zig): a chart in one line.
-- [`draw.Spinner`](draw.zig): frames that show that work continues.
-- [`draw.Line`](draw.zig): a set of characters for lines, which also has an ASCII form.
-- [`draw.Fill`](draw.zig): a set of characters for bars, which also has an ASCII form.
-- [`draw.writeRepeated`](draw.zig): one text many times, for parts of your own.
-- [`draw.textWidth`](../screen/glyph.zig): the number of cells of a text.
+- [`draw.writeRule`](../draw.zig): a line across the output, with an optional title.
+- [`draw.writeBox`](../draw.zig): a box around rows of text, all at once.
+- [`draw.Box`](../draw.zig): the same box, one row at a time.
+- [`draw.writeList`](../layout/list.zig): a list with one selected item.
+- [`draw.writeTable`](../layout/list.zig): a table with one selected row.
+- [`draw.writeScrollbar`](../controls/scrollbar.zig): the bar for a view of your own.
+- [`draw.writeProgressBar`](../draw.zig): a bar in steps of an eighth of a cell.
+- [`draw.writeGradient`](../draw.zig): text with a colour for each cell.
+- [`draw.Gradient`](../draw.zig): the colours of a gradient.
+- [`draw.writeSparkline`](../draw.zig): a chart in one line.
+- [`draw.Spinner`](../draw.zig): frames that show that work continues.
+- [`draw.Line`](../draw.zig): a set of characters for lines, which also has an ASCII form.
+- [`draw.Fill`](../draw.zig): a set of characters for bars, which also has an ASCII form.
+- [`draw.writeRepeated`](../draw.zig): one text many times, for parts of your own.
+- [`draw.textWidth`](../../screen/glyph.zig): the number of cells of a text.
 
 ### Reports
 
@@ -64,120 +64,120 @@ These write lines at the cursor, so they work in a pipe. They also draw in a
 `Region`. Text from outside the program shows with each control character
 replaced.
 
-- [`draw.Columns`](layout/columns.zig): rows that line up, one at a time.
-- [`draw.fitWidths`](layout/columns.zig): widths that fit a space, with
+- [`draw.Columns`](../layout/columns.zig): rows that line up, one at a time.
+- [`draw.fitWidths`](../layout/columns.zig): widths that fit a space, with
   columns that go away first.
-- [`draw.writeBars`](charts/bars.zig): ranked bars with labels and values.
-- [`draw.Tree`](layout/tree.zig): the guides before each node of a tree.
-- [`draw.writeFields`](text/fields.zig): names and values in two columns.
-- [`draw.LiveLine`](live/LiveLine.zig): one line that changes in place.
-- [`draw.truncate`](text/safe.zig): a text cut at its start, middle or end.
-- [`writeSafe`](text/safe.zig): text that cannot send a code.
-- [`Lines`](../screen/wrap.zig): a text cut into lines, with a hanging indent.
-- [`Screen.writeLines`](../screen/Screen.zig): a screen as styled lines, for a
+- [`draw.writeBars`](../charts/bars.zig): ranked bars with labels and values.
+- [`draw.Tree`](../layout/tree.zig): the guides before each node of a tree.
+- [`draw.writeFields`](../text/fields.zig): names and values in two columns.
+- [`draw.LiveLine`](../live/LiveLine.zig): one line that changes in place.
+- [`draw.truncate`](../text/safe.zig): a text cut at its start, middle or end.
+- [`writeSafe`](../text/safe.zig): text that cannot send a code.
+- [`Lines`](../../screen/wrap.zig): a text cut into lines, with a hanging indent.
+- [`Screen.writeLines`](../../screen/Screen.zig): a screen as styled lines, for a
   report that uses `writeTable` or another widget of a region.
 
 ### Charts
 
-- [`draw.writeMeter` and `draw.writeStackedMeter`](charts/meter.zig): a
+- [`draw.writeMeter` and `draw.writeStackedMeter`](../charts/meter.zig): a
   row of small marks for a load, in one or more parts.
-- [`draw.writeTreemap`](charts/treemap.zig): coloured tiles whose areas
+- [`draw.writeTreemap`](../charts/treemap.zig): coloured tiles whose areas
   show values, with items inside items.
-- [`draw.writeBanner`](text/banner.zig): large block letters for a title.
+- [`draw.writeBanner`](../text/banner.zig): large block letters for a title.
 
-- [`draw.writeDivergingBar`](charts/diverging.zig): a change to the left
+- [`draw.writeDivergingBar`](../charts/diverging.zig): a change to the left
   or the right of a centre line.
-- [`draw.bin` and `draw.writeHistogram`](charts/histogram.zig): counts of
+- [`draw.bin` and `draw.writeHistogram`](../charts/histogram.zig): counts of
   samples in equal ranges.
 
 ### Keys, choices and live output
 
-- [`Binding` and `findAction`](controls/keys.zig): keys as data.
-- [`draw.writeHints` and `draw.writeKeyHelp`](controls/keys.zig): the help
+- [`Binding` and `findAction`](../controls/keys.zig): keys as data.
+- [`draw.writeHints` and `draw.writeKeyHelp`](../controls/keys.zig): the help
   of those keys.
-- [`Choices`](controls/Choices.zig): check boxes and radio buttons.
-- [`Filter`](controls/Filter.zig): a list with a filter line.
-- [`TextField`](controls/TextField.zig) draws a password with `.mask`,
+- [`Choices`](../controls/Choices.zig): check boxes and radio buttons.
+- [`Filter`](../controls/Filter.zig): a list with a filter line.
+- [`TextField`](../controls/TextField.zig) draws a password with `.mask`,
   completes with `.suggestions` and shows a `.message` below.
-- [`checks`](controls/checks.zig): checks of an email address, a number
+- [`checks`](../controls/checks.zig): checks of an email address, a number
   and a required value.
-- [`CodeField`](controls/CodeField.zig): one box for each character of a
+- [`CodeField`](../controls/CodeField.zig): one box for each character of a
   one-time password.
-- [`draw.InlineView`](live/InlineView.zig): a few rows that change in
+- [`draw.InlineView`](../live/InlineView.zig): a few rows that change in
   place at the cursor, with finished lines above. It needs no `Session`.
 
 For a question with the arrow keys and no full screen, use
-[`stdx.Io.select` and `stdx.Io.selectMany`](../../select.zig).
+[`stdx.Io.select` and `stdx.Io.selectMany`](../../../select.zig).
 
 ### Graphs
 
-- [`graph`](graph/graph.zig): node graphs and flowcharts, laid out in layers.
-- [`graph.View`](graph/View.zig): select, pan, zoom and edit a graph with keys
+- [`graph`](../graph/graph.zig): node graphs and flowcharts, laid out in layers.
+- [`graph.View`](../graph/View.zig): select, pan, zoom and edit a graph with keys
   and the mouse, with a box of controls, a map and a view only mode.
-- [`graph.Zoom`](graph/zoom.zig): the zoom levels of a view.
+- [`graph.Zoom`](../graph/zoom.zig): the zoom levels of a view.
 
 ### Line and column charts
 
-- [`draw.writeLineChart`](charts/line_chart.zig): line and scatter charts with axes and a legend.
-- [`draw.writeColumnChart`](charts/column_chart.zig): vertical bars from zero.
-- [`draw.Dots`](charts/dots.zig): a canvas of Braille dots.
+- [`draw.writeLineChart`](../charts/line_chart.zig): line and scatter charts with axes and a legend.
+- [`draw.writeColumnChart`](../charts/column_chart.zig): vertical bars from zero.
+- [`draw.Dots`](../charts/dots.zig): a canvas of Braille dots.
 
 ### Code and diffs
 
-- [`CodeBlock`](text/CodeBlock.zig): source code with colours, line numbers and marked lines.
-- [`highlight`](text/highlight.zig): the tokens of a line of Zig or JSON.
-- [`DiffView`](text/DiffView.zig): a diff in one column or side by side.
-- [`diff`](text/diff.zig): the difference between two texts, or a unified diff read from text.
-- [`Scroller`](text/Scroller.zig): the position of a view of rows.
+- [`CodeBlock`](../text/CodeBlock.zig): source code with colours, line numbers and marked lines.
+- [`highlight`](../text/highlight.zig): the tokens of a line of Zig or JSON.
+- [`DiffView`](../text/DiffView.zig): a diff in one column or side by side.
+- [`diff`](../text/diff.zig): the difference between two texts, or a unified diff read from text.
+- [`Scroller`](../text/Scroller.zig): the position of a view of rows.
 
 ### Forms and trees
 
-- [`Form`](controls/Form.zig): labelled fields with checks, submit and cancel.
-- [`Button`](controls/Button.zig): a button for Enter, Space or a click.
-- [`Toggle`](controls/Toggle.zig): an on and off switch, with a track
+- [`Form`](../controls/Form.zig): labelled fields with checks, submit and cancel.
+- [`Button`](../controls/Button.zig): a button for Enter, Space or a click.
+- [`Toggle`](../controls/Toggle.zig): an on and off switch, with a track
   and a knob.
-- [`Selection`](controls/Selection.zig): text that the user selects with
+- [`Selection`](../controls/Selection.zig): text that the user selects with
   the mouse, in any part of a screen. A program that reads the mouse stops the
   selection of the terminal, and this gives it back.
-- [`Slider`](controls/Slider.zig): a number on a track.
-- [`NumberStepper`](controls/NumberStepper.zig): a whole number that goes up and down.
-- [`Select`](controls/Select.zig): a dropdown.
-- [`TreeView`](controls/TreeView.zig): a tree that opens and closes.
+- [`Slider`](../controls/Slider.zig): a number on a track.
+- [`NumberStepper`](../controls/NumberStepper.zig): a whole number that goes up and down.
+- [`Select`](../controls/Select.zig): a dropdown.
+- [`TreeView`](../controls/TreeView.zig): a tree that opens and closes.
 
 ### Terminal panel
 
-- [`TerminalPane`](embed/TerminalPane.zig): a shell or a command in a panel.
-- [`TerminalView`](embed/TerminalView.zig): draws an emulator, with its history.
-- [`Emulator`](embed/Emulator.zig): a terminal in memory, for the output of a program.
+- [`TerminalPane`](../embed/TerminalPane.zig): a shell or a command in a panel.
+- [`TerminalView`](../embed/TerminalView.zig): draws an emulator, with its history.
+- [`Emulator`](../embed/Emulator.zig): a terminal in memory, for the output of a program.
 
 Use a `TerminalPane` for a program that the user works with. It needs
-[`stdx.os.Pty`](../../../os/Pty.zig), which works on macOS and Linux. Use an
+[`stdx.os.Pty`](../../../../os/Pty.zig), which works on macOS and Linux. Use an
 `Emulator` alone to show the output of a command that you already run. Set its
 `input` to `.piped`. No code of the program reaches the real terminal.
 
 `zig build shell` runs
-[two panels](../../../../examples/shell.zig), each with a program.
+[two panels](../../../../../examples/shell.zig), each with a program.
 
 ### Live and dashboard
 
-- [`Toasts`](live/Toasts.zig): short messages in a corner, which expire.
-- [`LogView`](live/LogView.zig): the last lines of a log, with filters.
-- [`Progress`](live/Progress.zig): a tree of jobs that any thread can change.
-- [`draw.Ring`](live/rings.zig): a large ring spinner.
-- [`draw.LinearSpinner` and `draw.BarSpinner`](live/motion.zig): a window that moves, and a wide bar.
-- [`draw.spinners`](live/presets.zig): more frames of one cell.
-- [`draw.writeStat` and `draw.writeGauge`](live/stats.zig): the tiles of a dashboard.
-- [`draw.grid` and `draw.panel`](live/panels.zig): equal tiles, and a border with a title.
+- [`Toasts`](../live/Toasts.zig): short messages in a corner, which expire.
+- [`LogView`](../live/LogView.zig): the last lines of a log, with filters.
+- [`Progress`](../live/Progress.zig): a tree of jobs that any thread can change.
+- [`draw.Ring`](../live/rings.zig): a large ring spinner.
+- [`draw.LinearSpinner` and `draw.BarSpinner`](../live/motion.zig): a window that moves, and a wide bar.
+- [`draw.spinners`](../live/presets.zig): more frames of one cell.
+- [`draw.writeStat` and `draw.writeGauge`](../live/stats.zig): the tiles of a dashboard.
+- [`draw.grid` and `draw.panel`](../live/panels.zig): equal tiles, and a border with a title.
 
 ### Examples to run
 
-`zig build gallery` shows [each widget](../../../../examples/gallery.zig), on nine
+`zig build gallery` shows [each widget](../../../../../examples/gallery.zig), on nine
 pages.
-`zig build dashboard` runs [a dashboard](../../../../examples/dashboard.zig) with
+`zig build dashboard` runs [a dashboard](../../../../../examples/dashboard.zig) with
 panels that the user resizes, a sortable table, a treemap and themes.
-`zig build browse` runs [a file browser](../../../../examples/browse.zig).
+`zig build browse` runs [a file browser](../../../../../examples/browse.zig).
 `zig build live` runs
-[a program that shows the output of a command](../../../../examples/live.zig).
+[a program that shows the output of a command](../../../../../examples/live.zig).
 
 ## Defaults
 

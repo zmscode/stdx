@@ -1,6 +1,6 @@
 //! JSON, JSONC and JSON5 into your own type.
 //!
-//! The overview of the module is in `json.md`, beside this file.
+//! The overview of the module is in `docs/json.md`, beside this file.
 //!
 //! ```zig
 //! const Settings = struct { port: u16 = 8080, name: []const u8 };

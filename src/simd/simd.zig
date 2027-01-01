@@ -1,6 +1,6 @@
 //! SIMD for work on whole slices that `std` does one item at a time.
 //!
-//! The overview of the module is in `simd.md`, beside this file.
+//! The overview of the module is in `docs/simd.md`, beside this file.
 //!
 //! ```zig
 //! // Find where the first field of a log line ends, many bytes at a time.

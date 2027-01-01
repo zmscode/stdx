@@ -28,7 +28,7 @@ A harness for benchmarks of functions.
 - `Function`: the type of a benchmark function.
 - `writeCases`: writes the list of benchmarks as ZON.
 - `writeResult`: writes one result as ZON.
-- [`runner.zig`](runner.zig): a program that lists the benchmarks, or runs one.
+- [`runner.zig`](../runner.zig): a program that lists the benchmarks, or runs one.
 
 ## Defaults
 

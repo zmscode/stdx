@@ -1,4 +1,4 @@
-//! Command line flags from a type. See flags.md.
+//! Command line flags from a type. See docs/flags.md.
 //!
 //! The fields of a struct are the flags, and a union of structs is a set of
 //! commands. The parser makes the `--help` text from the same type.

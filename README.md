@@ -9,31 +9,31 @@ API can change.
 
 | Module         | What it does                                                                                             | Notes                                  |
 | -------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `stdx.bench`   | A harness for benchmarks of functions, and the build module `bench`                                      | [bench.md](src/bench/bench.md)         |
-| `stdx.colour`  | Colours from hex text, mixing, contrast and the nearest terminal colour                                  | [colour.md](src/colour/colour.md)      |
-| `stdx.config`  | The `config.zon` file of your own settings type, and the flags on top of it                              | [config.md](src/config/config.md)      |
-| `stdx.csv`     | Read and write CSV and other delimited text, as rows or as your own struct                               | [csv.md](src/csv/csv.md)               |
-| `stdx.debug`   | Assertions with a message, checked in every build mode                                                   | [debug.md](src/debug/debug.md)         |
-| `stdx.env`     | Environment variables and `.env` files, into your own struct                                             | [env.md](src/env/env.md)               |
-| `stdx.flags`   | Flags and commands from a type, with `--help` and fish completions                                       | [flags.md](src/flags/flags.md)         |
-| `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.md](src/fmt/fmt.md)               |
-| `stdx.heap`    | Arenas, a size class pool, allocators that count, record or lock, and a dictionary of strings            | [heap.md](src/heap/heap.md)            |
-| `stdx.Io`      | Files, paths, project search, file watching, prompts, a bounded writer, file types, terminal UIs                    | [io.md](src/Io/io.md)                  |
-| `stdx.json`    | JSON, JSONC and JSON5 into your own type                                                                 | [json.md](src/json/json.md)            |
-| `stdx.log`     | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/log.md)               |
-| `stdx.math`    | Statistics, sample summaries, calculations, small matrices and quaternions                               | [math.md](src/math/math.md)            |
-| `stdx.mem`     | Handles in a slot map, byte copies, the ends of lists, lines, a whole word search and byte sizes         | [mem.md](src/mem/mem.md)               |
-| `stdx.os`      | Run and measure programs, terminal restore, window resize, program folders and open in the default app   | [os.md](src/os/os.md)                  |
-| `stdx.shell`   | Quote, split and expand shell words, for sh, bash, zsh and fish                                          | [shell.md](src/shell/shell.md)         |
-| `stdx.simd`    | Sum, dot product and byte search with SIMD                                                               | [simd.md](src/simd/simd.md)            |
-| `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.md](src/sort/sort.md)            |
-| `stdx.syntax`  | The shared parts of a parser: a cursor, sets of bytes and the place of an error                          | [syntax.md](src/syntax/syntax.md)      |
-| `stdx.testing` | Snapshot tests, random and fuzz inputs, and an allocator that finds use of freed memory                  | [testing.md](src/testing/testing.md)   |
-| `stdx.time`    | Civil dates and times, and RFC 3339 text                                                                 | [time.md](src/time/time.md)            |
-| `stdx.trace`   | Spans and counters of each thread for Perfetto, and a dump of the last events on a crash                 | [trace.md](src/trace/trace.md)         |
-| `stdx.Uuid`    | UUID versions 4 and 7, and the text of any version                                                       | [uuid.md](src/uuid/uuid.md)            |
-| `stdx.vcs`     | The commits of a git or jj repository, and a copy of the files of one commit                             | [vcs.md](src/vcs/vcs.md)               |
-| `stdx.zon`     | Read, write and edit `.zon` files, keeping comments                                                      | [zon.md](src/zon/zon.md)               |
+| `stdx.bench`   | A harness for benchmarks of functions, and the build module `bench`                                      | [bench.md](src/bench/docs/bench.md)         |
+| `stdx.colour`  | Colours from hex text, mixing, contrast and the nearest terminal colour                                  | [colour.md](src/colour/docs/colour.md)      |
+| `stdx.config`  | The `config.zon` file of your own settings type, and the flags on top of it                              | [config.md](src/config/docs/config.md)      |
+| `stdx.csv`     | Read and write CSV and other delimited text, as rows or as your own struct                               | [csv.md](src/csv/docs/csv.md)               |
+| `stdx.debug`   | Assertions with a message, checked in every build mode                                                   | [debug.md](src/debug/docs/debug.md)         |
+| `stdx.env`     | Environment variables and `.env` files, into your own struct                                             | [env.md](src/env/docs/env.md)               |
+| `stdx.flags`   | Flags and commands from a type, with `--help` and fish completions                                       | [flags.md](src/flags/docs/flags.md)         |
+| `stdx.fmt`     | Strict parsing of integers, floats, booleans, durations and byte sizes                                   | [fmt.md](src/fmt/docs/fmt.md)               |
+| `stdx.heap`    | Arenas, a size class pool, allocators that count, record or lock, and a dictionary of strings            | [heap.md](src/heap/docs/heap.md)            |
+| `stdx.Io`      | Files, paths, project search, file watching, prompts, a bounded writer, file types, terminal UIs                    | [io.md](src/Io/docs/io.md)                  |
+| `stdx.json`    | JSON, JSONC and JSON5 into your own type                                                                 | [json.md](src/json/docs/json.md)            |
+| `stdx.log`     | A `std.log` backend with time, a run time level, escaping, a file copy and a limit for lines that repeat | [log.md](src/log/docs/log.md)               |
+| `stdx.math`    | Statistics, sample summaries, calculations, small matrices and quaternions                               | [math.md](src/math/docs/math.md)            |
+| `stdx.mem`     | Handles in a slot map, byte copies, the ends of lists, lines, a whole word search and byte sizes         | [mem.md](src/mem/docs/mem.md)               |
+| `stdx.os`      | Run and measure programs, terminal restore, window resize, program folders and open in the default app   | [os.md](src/os/docs/os.md)                  |
+| `stdx.shell`   | Quote, split and expand shell words, for sh, bash, zsh and fish                                          | [shell.md](src/shell/docs/shell.md)         |
+| `stdx.simd`    | Sum, dot product and byte search with SIMD                                                               | [simd.md](src/simd/docs/simd.md)            |
+| `stdx.sort`    | Find the n-th smallest item without a full sort                                                          | [sort.md](src/sort/docs/sort.md)            |
+| `stdx.syntax`  | The shared parts of a parser: a cursor, sets of bytes and the place of an error                          | [syntax.md](src/syntax/docs/syntax.md)      |
+| `stdx.testing` | Snapshot tests, random and fuzz inputs, and an allocator that finds use of freed memory                  | [testing.md](src/testing/docs/testing.md)   |
+| `stdx.time`    | Civil dates and times, and RFC 3339 text                                                                 | [time.md](src/time/docs/time.md)            |
+| `stdx.trace`   | Spans and counters of each thread for Perfetto, and a dump of the last events on a crash                 | [trace.md](src/trace/docs/trace.md)         |
+| `stdx.Uuid`    | UUID versions 4 and 7, and the text of any version                                                       | [uuid.md](src/uuid/docs/uuid.md)            |
+| `stdx.vcs`     | The commits of a git or jj repository, and a copy of the files of one commit                             | [vcs.md](src/vcs/docs/vcs.md)               |
+| `stdx.zon`     | Read, write and edit `.zon` files, keeping comments                                                      | [zon.md](src/zon/docs/zon.md)               |
 
 ## Use it
 

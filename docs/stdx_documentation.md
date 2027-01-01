@@ -32,7 +32,7 @@ write a comment, and it does not describe what is built now.
 
 ## Module files
 
-Each module has these files in its directory. A page shows each one as a tab. A
+Each module has these files in the `docs` directory of its directory. A page shows each one as a tab. A
 module leaves out a file that has no content.
 
 | File           | Contents                                                |
