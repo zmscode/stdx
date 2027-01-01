@@ -1,64 +1,54 @@
 //! Text parsing with a fixed set of accepted forms.
 //!
-//! `parseDecimal` is more strict than `std.fmt.parseInt`:
+//! The overview of the module is in `fmt.md`, beside this file. Each parser
+//! reads the full text, and refuses some forms that `std.fmt` accepts.
 //!
-//! | Text | `std.fmt.parseInt` | `parseDecimal` |
-//! | --- | --- | --- |
-//! | `1000` | 1000 | 1000 |
-//! | `-5` for a signed type | -5 | -5 |
-//! | `+5` | 5 | `error.InvalidCharacter` |
-//! | `1_000` | 1000 | `error.InvalidCharacter` |
-//! | `-0` for an unsigned type | 0 | `error.InvalidCharacter` |
-//!
-//! `std` has no function that parses a boolean. `parseBool` accepts the spellings
-//! of `strconv.ParseBool` in Go. The `ignore_case` option also accepts forms such
-//! as `TrUe`. It is off by default, so that a loose parse is visible at the call.
-//!
-//! `std.fmt.parseFloat` accepts `nan`, `inf`, hexadecimal, `+` and `_`, and gives
-//! infinity for a number that is too large. `parseFloat` refuses all of these.
-//!
-//! `std` has no function that parses a duration. `parseDuration` accepts the
-//! syntax of `time.ParseDuration` in Go, with two differences. It refuses `+`,
-//! `.5s` and `5.s`. It also accepts `d`, `w` and `y`, so that it can read each
-//! text that `std.Io.Duration` writes.
-//!
-//! `std.fmt.parseIntSizeSuffix` reads a size, but accepts `_` and a size with no
-//! `B`, and has no fraction. `parseByteSize` returns `stdx.mem.ByteSize`.
-//!
-//! `parseValue` selects the parser from a type. `stdx.flags`, `stdx.csv` and
-//! `stdx.env` use it, so a field reads the same text in each.
-//!
-//! `stdx.flags` uses these parsers. The list indexes of `stdx.zon.Document`
-//! use `parseDecimal`.
-//!
-//! Options for leading zeros, `+` and `-0` can come from
-//! [atoi.zig](https://github.com/baskingspot/stdx/blob/main/src/fmt/atoi.zig).
-//! Add them when a project needs them.
+//! ```zig
+//! // Read three settings that arrive as text, for example from a command line.
+//! const port = try stdx.fmt.parseDecimal(u16, "8080");
+//! const timeout = try stdx.fmt.parseDuration("1m30s");
+//! const limit = try stdx.fmt.parseByteSize("64KiB");
+//! std.debug.assert(port == 8080 and timeout.nanoseconds == 90 * std.time.ns_per_s);
+//! std.debug.assert(limit.bytes == 65_536);
+//! // `std.fmt.parseInt` accepts `_`. `parseDecimal` does not.
+//! std.debug.assert(stdx.fmt.parseDecimal(u16, "8_080") == error.InvalidCharacter);
+//! ```
 
 const std = @import("std");
 const mem = @import("../mem/mem.zig");
 const colour = @import("../colour/colour.zig");
 
+/// The errors of `parseBool`.
 pub const ParseBoolError = error{
     /// The text is not one of the accepted spellings.
     InvalidCharacter,
 };
 
 /// The options of `parseBool`.
+///
+/// ```zig
+/// // Accept the answer that a person typed, with any capital letters.
+/// const agreed = try stdx.fmt.parseBool("TrUe", .{ .ignore_case = true }); // true
+/// ```
 pub const ParseBoolOptions = struct {
     /// Accepts each spelling with any mix of capital and small letters.
     ignore_case: bool = false,
 };
 
+/// The errors of `parseColour`.
 pub const ParseColourError = error{
     /// The text is not `#` and then 3 or 6 hexadecimal digits.
     InvalidColour,
 };
 
+/// The errors of `parseDecimal`, which have the names of `std.fmt.parseInt`:
+/// `error.InvalidCharacter` and `error.Overflow`.
 pub const ParseDecimalError = std.fmt.ParseIntError;
 
+/// The errors of `parseIpAddress`: `error.InvalidAddress` and `error.InvalidPort`.
 pub const ParseIpAddressError = std.Io.net.IpAddress.ParseLiteralError;
 
+/// The errors of `parseByteSize`.
 pub const ParseByteSizeError = error{
     /// The text is not a byte size. A number with no unit is also this error.
     InvalidCharacter,
@@ -66,6 +56,7 @@ pub const ParseByteSizeError = error{
     Overflow,
 };
 
+/// The errors of `parseFloat`.
 pub const ParseFloatError = error{
     /// The text is not a decimal number.
     InvalidCharacter,
@@ -73,6 +64,7 @@ pub const ParseFloatError = error{
     Overflow,
 };
 
+/// The errors of `parseDuration`.
 pub const ParseDurationError = error{
     /// The text is not a duration. A number with no unit is also this error.
     InvalidCharacter,
@@ -116,6 +108,7 @@ const duration_units = [_]struct { name: []const u8, ns: u96 }{
 pub fn parseBool(
     /// The full text, with no spaces around it.
     text: []const u8,
+    /// The permitted use of capital letters. `.{}` accepts the listed spellings only.
     options: ParseBoolOptions,
 ) ParseBoolError!bool {
     if (isOneOf(text, &true_texts, options)) return true;
@@ -124,7 +117,17 @@ pub fn parseBool(
     return error.InvalidCharacter;
 }
 
-fn isOneOf(text: []const u8, spellings: []const []const u8, options: ParseBoolOptions) bool {
+/// Tells if `text` is one of the spellings.
+///
+/// Returns `true` when one spelling is equal to `text`.
+fn isOneOf(
+    /// The text of the caller.
+    text: []const u8,
+    /// The accepted spellings.
+    spellings: []const []const u8,
+    /// Gives the permitted use of capital letters.
+    options: ParseBoolOptions,
+) bool {
     for (spellings) |spelling| {
         const is_same = if (options.ignore_case)
             std.ascii.eqlIgnoreCase(text, spelling)
@@ -251,10 +254,17 @@ pub fn parseValue(
 /// const port = try stdx.fmt.parseDecimal(u16, "8080");
 /// ```
 ///
+/// Returns the number. The build fails if `T` is not an integer type.
+///
 /// Errors, with the names of `std.fmt.parseInt`:
 /// - `error.InvalidCharacter`: any other text, and empty text.
 /// - `error.Overflow`: a number that `T` cannot hold.
-pub fn parseDecimal(comptime T: type, text: []const u8) ParseDecimalError!T {
+pub fn parseDecimal(
+    /// An integer type, signed or unsigned.
+    comptime T: type,
+    /// The full text, with no spaces around it.
+    text: []const u8,
+) ParseDecimalError!T {
     const is_signed = @typeInfo(T).int.signedness == .signed;
     const has_minus = is_signed and text.len > 0 and text[0] == '-';
     const digits = text[@intFromBool(has_minus)..];
@@ -276,10 +286,18 @@ pub fn parseDecimal(comptime T: type, text: []const u8) ParseDecimalError!T {
 /// const ratio = try stdx.fmt.parseFloat(f64, "0.5");
 /// ```
 ///
+/// Returns the number, which is always finite. The build fails if `T` is not a
+/// float type.
+///
 /// Errors:
 /// - `error.InvalidCharacter`: any other text, such as `nan`, `+1` or `.5`.
 /// - `error.Overflow`: a number that is too large for `T`.
-pub fn parseFloat(comptime T: type, text: []const u8) ParseFloatError!T {
+pub fn parseFloat(
+    /// A float type.
+    comptime T: type,
+    /// The full text, with no spaces around it.
+    text: []const u8,
+) ParseFloatError!T {
     if (!isDecimalNumber(text)) return error.InvalidCharacter;
 
     const value = std.fmt.parseFloat(T, text) catch return error.InvalidCharacter;
@@ -288,7 +306,13 @@ pub fn parseFloat(comptime T: type, text: []const u8) ParseFloatError!T {
     return value;
 }
 
-fn isDecimalNumber(text: []const u8) bool {
+/// Tells if `text` has the form that `parseFloat` accepts.
+///
+/// Returns `true` for a correct form, also when the number is too large.
+fn isDecimalNumber(
+    /// The full text.
+    text: []const u8,
+) bool {
     var rest = if (std.mem.startsWith(u8, text, "-")) text[1..] else text;
 
     rest = skipDigits(rest) orelse return false;
@@ -303,13 +327,20 @@ fn isDecimalNumber(text: []const u8) bool {
 }
 
 /// The text after the digits at the start, or null if it starts with no digit.
-fn skipDigits(text: []const u8) ?[]const u8 {
+fn skipDigits(
+    /// The text to look at.
+    text: []const u8,
+) ?[]const u8 {
     const count = digitCount(text);
 
     return if (count == 0) null else text[count..];
 }
 
-fn digitCount(text: []const u8) usize {
+/// Returns the number of digits at the start of `text`.
+fn digitCount(
+    /// The text to look at.
+    text: []const u8,
+) usize {
     for (text, 0..) |byte, index| {
         if (!std.ascii.isDigit(byte)) return index;
     }
@@ -328,10 +359,15 @@ fn digitCount(text: []const u8) usize {
 /// `w` (7 days) and `y` (365 days). The text `0` needs no unit. A fraction of a
 /// nanosecond is removed.
 ///
+/// Returns the duration. A `-` in front makes it negative.
+///
 /// Errors:
 /// - `error.InvalidCharacter`: any other text, and a number with no unit.
 /// - `error.Overflow`: the duration is too large.
-pub fn parseDuration(text: []const u8) ParseDurationError!std.Io.Duration {
+pub fn parseDuration(
+    /// The full text, with no spaces around it.
+    text: []const u8,
+) ParseDurationError!std.Io.Duration {
     const is_negative = std.mem.startsWith(u8, text, "-");
     var rest = text[@intFromBool(is_negative)..];
 
@@ -349,7 +385,14 @@ pub fn parseDuration(text: []const u8) ParseDurationError!std.Io.Duration {
 
 /// Removes one number and its unit from the start of `rest`, and returns the
 /// nanoseconds.
-fn takePart(rest: *[]const u8) ParseDurationError!u96 {
+///
+/// Errors:
+/// - `error.InvalidCharacter`: `rest` does not start with a number and a unit.
+/// - `error.Overflow`: the nanoseconds do not fit in a `u96`.
+fn takePart(
+    /// The text that is not read yet. It changes.
+    rest: *[]const u8,
+) ParseDurationError!u96 {
     const whole = rest.*[0..digitCount(rest.*)];
     if (whole.len == 0) return error.InvalidCharacter;
 
@@ -374,7 +417,14 @@ fn takePart(rest: *[]const u8) ParseDurationError!u96 {
 
 /// `unit_size` times `0.<digits>`, rounded down. It is exact for any number of
 /// digits, because it divides by 10 one digit at a time, from the last.
-fn fractionOf(unit_size: u96, digits: []const u8) u96 {
+///
+/// Returns the part of the unit.
+fn fractionOf(
+    /// The size of one unit, such as its nanoseconds or bytes.
+    unit_size: u96,
+    /// The digits after the point. They can be empty.
+    digits: []const u8,
+) u96 {
     var result: u96 = 0;
     var index = digits.len;
     while (index > 0) {
@@ -415,10 +465,15 @@ const byte_units = [_]struct { name: []const u8, unit: mem.ByteSize.Unit }{
 /// are powers of 1024. `KB` is the same as `kB`. The text `0` needs no unit. A
 /// fraction of a byte is removed.
 ///
+/// Returns the size.
+///
 /// Errors:
 /// - `error.InvalidCharacter`: any other text, such as `64K`, `1kb` or `-1B`.
 /// - `error.Overflow`: the number of bytes does not fit in a `u64`.
-pub fn parseByteSize(text: []const u8) ParseByteSizeError!mem.ByteSize {
+pub fn parseByteSize(
+    /// The full text, with no spaces.
+    text: []const u8,
+) ParseByteSizeError!mem.ByteSize {
     if (std.mem.eql(u8, text, "0")) return .{ .bytes = 0 };
 
     const whole = text[0..digitCount(text)];
