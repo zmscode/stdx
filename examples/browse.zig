@@ -127,7 +127,8 @@ pub fn main(init: std.process.Init) !void {
 
     const editor = try editorCommand(init.arena.allocator(), init.environ_map);
     app.terminal_info = try describeTerminal(init.arena.allocator(), &session.capabilities);
-    while (true) {
+    var is_open = true;
+    while (is_open) {
         try retitle(&app, session);
         if (app.wants_editor) try edit(&app, session, editor);
         load(&app);
@@ -137,8 +138,8 @@ pub fn main(init: std.process.Init) !void {
         // wheel or drag does not run behind.
         var event = try session.next(null);
         for (0..events_max) |_| {
-            if (!try update(&app, event orelse break)) return;
-            if (app.wants_editor) break;
+            is_open = try update(&app, event orelse break);
+            if (!is_open or app.wants_editor) break;
             event = try session.next(.fromNanoseconds(0));
         }
     }

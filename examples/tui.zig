@@ -81,7 +81,8 @@ pub fn main(init: std.process.Init) !void {
     // The animation follows the clock, because a moving mouse sends many events.
     const step: std.Io.Duration = .fromMilliseconds(100);
     var next_step = std.Io.Timestamp.now(init.io, .awake).addDuration(step);
-    while (true) {
+    var is_open = true;
+    while (is_open) {
         try view(try session.frame(), &state);
         try session.render();
 
@@ -95,7 +96,8 @@ pub fn main(init: std.process.Init) !void {
         // Take all events that wait before the next frame.
         var event = try session.next(left);
         for (0..events_max) |_| {
-            if (!update(&state, event orelse break)) return;
+            is_open = update(&state, event orelse break);
+            if (!is_open) break;
             event = try session.next(.fromNanoseconds(0));
         }
     }

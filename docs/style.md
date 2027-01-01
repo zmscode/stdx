@@ -219,7 +219,15 @@ python3 ~/.claude/skills/asd-ste100/scripts/ste-lint.py docs/style.md
 1. Use a maximum of 60 lines for a function.
 2. In a `switch` on a `stdx` enum, list each tag. Do not use `else`.
 3. Use a maximum of three branches in an `if` chain.
-4. Give each loop a visible limit.
+4. Give each loop a visible limit. A reader must see from the condition what
+   ends the loop.
+5. Do not write `while (true)`. Write the end in the condition instead:
+    - a range, when the number of turns has a maximum: `for (0..turns_max)`
+    - an optional, when each turn takes the next item: `while (next) |item|`
+    - the state that ends the loop: `while (is_open)`, `while (count == 0)`
+
+    This also applies to a loop that waits for the user. Do not hide the same loop
+    behind a flag that never changes.
 
 ## Tests
 

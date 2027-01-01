@@ -169,8 +169,8 @@ pub fn readCapabilities(
 }
 
 fn nextUntil(input: *Input, io: Io, deadline: ?Io.Timestamp) (NextError || error{Timeout})!?input_parser.Event {
-    // lint:allow unbounded_loops: it waits for the user. Each turn uses or adds bytes.
-    while (true) {
+    // Until the input ends and no byte of it waits. Each turn uses or adds bytes.
+    while (!input.at_end or input.start < input.end) {
         if (input.resize) |watcher| {
             if (try watcher.changed(io)) return .resize;
         }
@@ -185,10 +185,7 @@ fn nextUntil(input: *Input, io: Io, deadline: ?Io.Timestamp) (NextError || error
             if (input.end > input.start) continue;
             return .wake;
         }
-        if (input.at_end) {
-            if (rest.len == 0) return null;
-            return input.giveUp(rest);
-        }
+        if (input.at_end) return input.giveUp(rest);
         const left: ?Io.Duration = if (deadline) |end| remaining(io, end) else null;
         const filled = try input.fill(io, left);
         if (filled == .code_timeout) return input.giveUp(input.buffer[0..input.end]);
@@ -198,6 +195,14 @@ fn nextUntil(input: *Input, io: Io, deadline: ?Io.Timestamp) (NextError || error
             }
         }
     }
+
+    // News that came with the end of the input comes before the end.
+    if (input.resize) |watcher| {
+        if (try watcher.changed(io)) return .resize;
+    }
+    if (try input.woken(io)) return .wake;
+
+    return null;
 }
 
 /// Tells if there is news for the program: `true` with the flag set and no bytes

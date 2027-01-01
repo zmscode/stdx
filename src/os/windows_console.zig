@@ -136,11 +136,9 @@ pub fn read(
     if (GetNumberOfConsoleInputEvents(console, &waiting) == 0) return .not_console;
     const start: Io.Timestamp = .now(io, .awake);
 
-    // lint:allow unbounded_loops: it waits for a key, a time limit or a cancel.
-    while (true) {
-        const count = drain(console, buffer, decoder);
-        if (count > 0) return .{ .count = count };
-
+    var count = drain(console, buffer, decoder);
+    // A time limit or a cancel also ends the wait.
+    while (count == 0) : (count = drain(console, buffer, decoder)) {
         var slice_ms: u32 = slice_ms_max;
         if (timeout) |limit| {
             const left = limit.toMilliseconds() - start.untilNow(io, .awake).toMilliseconds();
@@ -151,6 +149,8 @@ pub fn read(
         _ = WaitForSingleObject(console, slice_ms);
         try io.checkCancel();
     }
+
+    return .{ .count = count };
 }
 
 /// Takes the records that are there. A record that is not a typed key is dropped.

@@ -94,12 +94,13 @@ pub const Repository = struct {
         path: []const u8,
     ) Error!Repository {
         var folder: []const u8 = try Io.Dir.cwd().realPathFileAlloc(io, path, arena);
-        // Each turn goes to the parent, so the path gets shorter.
-        const kind: Kind = while (true) {
-            if (try has(arena, io, folder, ".jj")) break .jj;
-            if (try has(arena, io, folder, ".git")) break .git;
-            folder = std.fs.path.dirname(folder) orelse return error.NotARepository;
-        };
+        // The folder and then each of its parents. The root has no parent.
+        var next: ?[]const u8 = folder;
+        const kind: Kind = while (next) |current| : (next = std.fs.path.dirname(current)) {
+            folder = current;
+            if (try has(arena, io, current, ".jj")) break .jj;
+            if (try has(arena, io, current, ".git")) break .git;
+        } else return error.NotARepository;
         const argv: []const []const u8 = switch (kind) {
             .git => &.{ "git", "-C", folder, "rev-parse", "--absolute-git-dir" },
             .jj => &.{ "jj", "--ignore-working-copy", "-R", folder, "git", "root" },

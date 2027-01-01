@@ -152,7 +152,8 @@ fn show(job: *Job, command: []const u8) !void {
     var look: Look = .{};
     var frame: usize = 0;
     try announce(job, command, frame);
-    while (true) : (frame +%= 1) {
+    var is_open = true;
+    while (is_open) : (frame +%= 1) {
         try draw(job, command, &view, theme, look, frame);
         // The spinner moves only while the command runs.
         const limit: ?Io.Duration = if (job.end == null) .fromMilliseconds(100) else null;
@@ -165,7 +166,7 @@ fn show(job: *Job, command: []const u8) !void {
             },
             .colour_scheme => |scheme| theme = .of(scheme),
             .key => |key| {
-                if (key.is(.char('q')) or key.is(.ctrl('c'))) return;
+                if (key.is(.char('q')) or key.is(.ctrl('c'))) is_open = false;
                 if (key.is(.char('c'))) job.stop();
                 if (key.is(.char('w'))) look.wrap = !look.wrap;
                 if (key.is(.char('e'))) {
