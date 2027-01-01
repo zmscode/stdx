@@ -1,0 +1,127 @@
+//! Which part of a screen gets the keys. Tab moves to the next part, Shift-Tab to
+//! the one before, and a click picks a part.
+//!
+//! ```zig
+//! var focus: stdx.Io.Terminal.Focus(enum { files, preview }) = .{};
+//! // For each event:
+//! if (focus.handle(event)) continue;
+//! if (focus.is(.files)) _ = list.handle(key, count);
+//! // In each frame:
+//! if (focus.is(.files)) border_style = .{ .foreground = .{ .basic = .cyan } };
+//! ```
+
+const std = @import("std");
+const input_parser = @import("input_parser.zig");
+const Region = @import("Region.zig");
+
+/// Makes the focus for the parts that `Id` names, in the order of `Id`.
+///
+/// ```zig
+/// const Focused = stdx.Io.Terminal.Focus(enum { filter, files, preview });
+/// var focus: Focused = .{ .current = .files };
+/// ```
+///
+/// Returns the type.
+pub fn Focus(
+    /// An enum with one name for each part.
+    comptime Id: type,
+) type {
+    return struct {
+        /// The part that has the focus.
+        current: Id = ids[0],
+
+        const Self = @This();
+        const ids = std.enums.values(Id);
+
+        /// Tells if a part has the focus.
+        ///
+        /// ```zig
+        /// const is_active = focus.is(.files);
+        /// ```
+        ///
+        /// Returns `true` for the current part.
+        pub fn is(
+            /// The focus.
+            focus: Self,
+            /// The part.
+            id: Id,
+        ) bool {
+            return focus.current == id;
+        }
+
+        /// Moves to the next part, and from the last one to the first.
+        ///
+        /// ```zig
+        /// focus.next();
+        /// ```
+        pub fn next(
+            /// The focus.
+            focus: *Self,
+        ) void {
+            focus.step(1);
+        }
+
+        /// Moves to the part before, and from the first one to the last.
+        ///
+        /// ```zig
+        /// focus.previous();
+        /// ```
+        pub fn previous(
+            /// The focus.
+            focus: *Self,
+        ) void {
+            focus.step(ids.len - 1);
+        }
+
+        /// Moves with Tab and Shift-Tab.
+        ///
+        /// ```zig
+        /// if (focus.handle(event)) return;
+        /// ```
+        ///
+        /// Returns `true` when the event was one of these keys.
+        pub fn handle(
+            /// The focus.
+            focus: *Self,
+            /// The event.
+            event: input_parser.Event,
+        ) bool {
+            const key = switch (event) {
+                .key => |key| key,
+                .mouse, .resize, .focus, .colour_scheme, .text, .unknown => return false,
+            };
+            if (key.code != .tab or key.mods.ctrl or key.mods.alt or key.mods.super) return false;
+            if (key.mods.shift) focus.previous() else focus.next();
+
+            return true;
+        }
+
+        /// Gives the focus to a part when the mouse goes down in it. The part then
+        /// still gets the click.
+        ///
+        /// ```zig
+        /// focus.clicked(event, .files, files_area);
+        /// ```
+        pub fn clicked(
+            /// The focus.
+            focus: *Self,
+            /// The event.
+            event: input_parser.Event,
+            /// The part.
+            id: Id,
+            /// Where the part is.
+            area: Region,
+        ) void {
+            const mouse = switch (event) {
+                .mouse => |mouse| mouse,
+                .key, .resize, .focus, .colour_scheme, .text, .unknown => return,
+            };
+            if (mouse.action == .press and area.locate(mouse.position) != null) focus.current = id;
+        }
+
+        fn step(focus: *Self, by: usize) void {
+            const at = std.mem.findScalar(Id, ids, focus.current).?;
+            focus.current = ids[(at + by) % ids.len];
+        }
+    };
+}

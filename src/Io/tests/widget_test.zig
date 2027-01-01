@@ -56,6 +56,24 @@ test "a text view that follows stays at the end" {
     try testing.expectEqual(0, view.total);
 }
 
+test "focus moves with Tab and with a click" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 2, .columns = 8 });
+    defer screen.deinit(testing.allocator);
+    var focus: terminal.Focus(enum { filter, files, preview }) = .{};
+
+    try testing.expect(focus.handle(key(.tab)));
+    try testing.expect(focus.is(.files));
+    const back = key(.with(.tab, .{ .shift = true }));
+    try testing.expect(focus.handle(back));
+    try testing.expect(focus.handle(back));
+    try testing.expect(focus.is(.preview));
+    try testing.expect(!focus.handle(key(.enter)));
+    focus.clicked(press(1, 2), .files, screen.area());
+    try testing.expect(focus.is(.files));
+    focus.clicked(press(9, 2), .filter, screen.area());
+    try testing.expect(focus.is(.files));
+}
+
 test "fuzz a text view with any text" {
     try testing.fuzz({}, fuzzView, .{});
 }

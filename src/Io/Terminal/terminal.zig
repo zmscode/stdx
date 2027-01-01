@@ -29,6 +29,7 @@ pub const Pointer = @import("pointer.zig").Pointer;
 pub const Feature = @import("feature.zig").Feature;
 pub const Splitter = @import("Splitter.zig");
 pub const TextView = @import("TextView.zig");
+pub const Focus = @import("focus.zig").Focus;
 pub const ColourScheme = input_parser.ColourScheme;
 pub const TextField = @import("TextField.zig");
 pub const Length = @import("../../math/layout.zig").Length;
