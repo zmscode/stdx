@@ -84,10 +84,16 @@ pub fn main(init: std.process.Init) !void {
             next_step = now.addDuration(step);
             continue;
         }
-        const event = try session.next(left) orelse continue;
-        if (!update(&state, event)) break;
+        // Take all events that wait before the next frame.
+        var event = try session.next(left);
+        for (0..events_max) |_| {
+            if (!update(&state, event orelse break)) return;
+            event = try session.next(.fromNanoseconds(0));
+        }
     }
 }
+
+const events_max = 64;
 
 /// Moves the animation by one step.
 fn advance(state: *State) void {

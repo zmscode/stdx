@@ -37,6 +37,78 @@ pub const TableOptions = struct {
     gap: u16 = 1,
 };
 
+/// One line of a list for the program to fill.
+pub const Row = struct {
+    /// The item.
+    index: usize,
+    /// The line to write into. A selected line has its background already.
+    line: Region,
+    /// The style for the text of this line.
+    style: Style,
+    /// `true` for the selected item.
+    is_selected: bool,
+};
+
+/// Gives the lines of a list one at a time.
+pub const Rows = struct {
+    area: Region,
+    options: ListOptions,
+    selected: usize,
+    index: usize,
+    start: usize,
+    end: usize,
+
+    /// Gives the next line.
+    ///
+    /// Returns the line, or `null` after the last one that fits.
+    pub fn next(
+        /// The lines.
+        rows: *Rows,
+    ) ?Row {
+        if (rows.index >= rows.end) return null;
+        const line = rows.area.row(@intCast(rows.index - rows.start));
+        const is_selected = rows.index == rows.selected;
+        const style = if (is_selected) rows.options.selected_style else rows.options.style;
+        if (is_selected) line.fill(" ", style);
+        defer rows.index += 1;
+
+        return .{ .index = rows.index, .line = line, .style = style, .is_selected = is_selected };
+    }
+};
+
+/// Gives the visible lines of a list, for items that are not plain text: a record,
+/// an icon or two colours. It moves the view as `writeList` does.
+///
+/// ```zig
+/// var rows = stdx.Io.Terminal.draw.listRows(area, files.len, &state, .{});
+/// while (rows.next()) |row| {
+///     row.line.print(files[row.index].name, row.style);
+/// }
+/// ```
+///
+/// Returns the lines. The marker of the options is not written.
+pub fn listRows(
+    /// Where to write.
+    area: Region,
+    /// The number of items.
+    count: usize,
+    /// Which item is selected.
+    state: *ListState,
+    /// The styles.
+    options: ListOptions,
+) Rows {
+    const range = state.view(count, area.rows);
+
+    return .{
+        .area = area,
+        .options = options,
+        .selected = state.selected,
+        .index = range.start,
+        .start = range.start,
+        .end = range.end,
+    };
+}
+
 /// Writes the items that fit, one on each line, and moves the view to show the
 /// selected one. It does not clear the other lines of the region.
 ///
@@ -53,19 +125,14 @@ pub fn writeList(
     /// The styles.
     options: ListOptions,
 ) void {
-    const range = state.view(items.len, area.rows);
-    for (items[range.start..range.end], range.start..) |item, index| {
-        const line = area.row(@intCast(index - range.start));
-        const chosen = index == state.selected;
-        const style = if (chosen) options.selected_style else options.style;
-        if (chosen) line.fill(" ", style);
+    var rows = listRows(area, items.len, state, options);
+    while (rows.next()) |row| {
         var column: u16 = 0;
         if (options.marker.len > 0) {
-            const marker = line.sub(.{ .row = 0, .column = 0 }, .{ .rows = 1, .columns = line.columns });
-            column = marker.printAt(.{}, options.marker, style);
-            if (!chosen) marker.sub(.{}, .{ .rows = 1, .columns = column }).fill(" ", style);
+            column = row.line.printAt(.{}, options.marker, row.style);
+            if (!row.is_selected) row.line.sub(.{}, .{ .rows = 1, .columns = column }).fill(" ", row.style);
         }
-        _ = line.printAt(.{ .column = column }, item, style);
+        _ = row.line.printAt(.{ .column = column }, items[row.index], row.style);
     }
 }
 

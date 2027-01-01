@@ -120,6 +120,85 @@ test "a theme gives the settings of each part" {
     try testing.expect(!std.meta.eql(theme.selected, terminal.Theme.dark.selected));
 }
 
+test "a text view expands tabs, and keeps its place in a long text" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 2, .columns = 12 });
+    defer screen.deinit(testing.allocator);
+    var view: terminal.TextView = .{};
+    view.draw(screen.area(), "\ta\nbb\tc", .{});
+    try expectText(&screen, "    a\nbb  c\n");
+
+    // More lines than the view keeps starts for.
+    var text: [1000 * 4]u8 = undefined;
+    for (0..1000) |line| _ = std.fmt.bufPrint(text[line * 4 ..][0..4], "{d:0>3}\n", .{line}) catch unreachable;
+    view.offset = 777;
+    screen.clear();
+    view.draw(screen.area(), &text, .{ .scrollbar = null });
+    try expectText(&screen, "777\n778\n");
+    try testing.expectEqual(1000, view.total);
+
+    // The same bytes in the same buffer, and then changed in place.
+    text[777 * 4] = 'x';
+    screen.clear();
+    view.draw(screen.area(), &text, .{ .scrollbar = null });
+    try expectText(&screen, "x77\n778\n");
+}
+
+test "a press on the thumb does not move a text view" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 4, .columns = 4 });
+    defer screen.deinit(testing.allocator);
+    var view: terminal.TextView = .{ .offset = 4 };
+    view.draw(screen.area(), "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl", .{});
+
+    try testing.expect(view.handle(press(1, 3)));
+    try testing.expectEqual(4, view.offset);
+    try testing.expect(view.handle(.{ .mouse = .{ .position = .{ .row = 3, .column = 3 }, .action = .drag, .button = .left } }));
+    try testing.expectEqual(8, view.offset);
+}
+
+test "a list keeps items in sight around the selected one" {
+    var state: terminal.ListState = .{ .padding = 1 };
+    try testing.expectEqual(0, state.view(10, 4).start);
+    state.select(3, 10);
+    try testing.expectEqual(1, state.view(10, 4).start);
+    state.select(9, 10);
+    try testing.expectEqual(6, state.view(10, 4).start);
+    state.select(6, 10);
+    try testing.expectEqual(5, state.view(10, 4).start);
+}
+
+test "list rows let the program write each item" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 2, .columns = 8 });
+    defer screen.deinit(testing.allocator);
+    var state: terminal.ListState = .{ .selected = 2 };
+    var rows = draw.listRows(screen.area(), 3, &state, .{});
+    while (rows.next()) |row| _ = row.line.printAt(.{ .column = @intCast(row.index) }, "x", row.style);
+
+    try expectText(&screen, " x\n  x\n");
+}
+
+test "the mouse goes to the part on top, and a drag stays with it" {
+    var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 5, .columns = 10 });
+    defer screen.deinit(testing.allocator);
+    var hits: terminal.Hits(enum { under, popup }) = .{};
+    hits.add(.under, screen.area());
+    hits.add(.popup, screen.area().sub(.{ .row = 1, .column = 1 }, .{ .rows = 2, .columns = 4 }));
+
+    const down = press(2, 3).mouse;
+    const hit = hits.route(down).?;
+    try testing.expectEqual(.popup, hit.id);
+    try testing.expectEqualDeep(terminal.Position{ .row = 1, .column = 2 }, hit.cell.?);
+    const away: terminal.Mouse = .{ .position = .{ .row = 4, .column = 9 }, .action = .drag, .button = .left };
+    try testing.expectEqual(.popup, hits.route(away).?.id);
+    try testing.expectEqual(null, hits.route(away).?.cell);
+    var up = away;
+    up.action = .release;
+    try testing.expectEqual(.popup, hits.route(up).?.id);
+    try testing.expectEqual(null, hits.route(away));
+    var wheel = away;
+    wheel.action = .scroll_down;
+    try testing.expectEqual(.under, hits.route(wheel).?.id);
+}
+
 test "fuzz a text view with any text" {
     try testing.fuzz({}, fuzzView, .{});
 }

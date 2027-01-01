@@ -302,7 +302,8 @@ test "nextTimeout gives up, and then reads what comes" {
 
     try testing.expectError(error.Timeout, input.nextTimeout(testing.io, .fromMilliseconds(10)));
     try write_end.writeStreamingAll(testing.io, "x");
-    const event = try input.nextTimeout(testing.io, .fromSeconds(5));
+    // No wait is necessary for bytes that are there.
+    const event = try input.nextTimeout(testing.io, .fromNanoseconds(0));
     write_end.close(testing.io);
 
     try testing.expect(event.?.key.is(.char('x')));

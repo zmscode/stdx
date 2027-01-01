@@ -9,6 +9,14 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `stdx.Io.Terminal.TextView` wraps the text only when the text or the width
+  changes, so a scroll in a long text is much faster.
+- The wheel moves a `TextView` one line for each step, not three. Set
+  `wheel_lines` to change it. A press on the thumb of its bar no longer moves the
+  view, and the bar of `draw.writeScrollbar` moves in half rows.
+- A `TextView` shows tabs up to the next tab stop, four cells apart.
+- `zig build demo` and `zig build browse` handle all events that wait before the
+  next frame.
 - The files of `stdx.Io.Terminal` are in the folders `input`, `screen`, `draw`,
   `widgets` and `escape`. The names that you import do not change.
 - `stdx.flags` describes each flag with one `Flag` in `pub const flags`, and
@@ -66,6 +74,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `draw.writeScrollbar`.
 - `stdx.Io.Terminal.Focus`, which moves the keys from part to part.
 - `stdx.Io.Terminal.Tabs` and `Dialog`.
+- `stdx.Io.Terminal.Hits`, which gives the part of the screen that a mouse event
+  is for, and `draw.listRows`, for a list of items that are not plain text.
+- `ListState.padding`, which keeps items in sight around the selected one.
 - `zig build browse`, a file browser that shows these parts together.
 - `stdx.Io.Terminal.Theme`, dark and light styles for each part.
 - `stdx.Io.Terminal.Splitter`, two parts with a border that the mouse drags.

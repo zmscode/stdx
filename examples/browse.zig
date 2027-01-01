@@ -23,6 +23,8 @@ const Entry = struct {
 
 const Focused = Terminal.Focus(enum { files, preview, filter });
 
+const Part = enum { files, tabs, preview };
+
 const App = struct {
     io: Io,
     /// Holds the names of one folder.
@@ -44,7 +46,7 @@ const App = struct {
     theme: Terminal.Theme = .dark,
     /// Open while the program asks to quit.
     dialog: ?Terminal.Dialog = null,
-    list_area: ?Terminal.Region = null,
+    hits: Terminal.Hits(Part) = .{},
     pointer_at: ?Terminal.Position = null,
 
     /// The entry that `preview` shows.
@@ -52,8 +54,6 @@ const App = struct {
     preview: []const u8 = "",
     info: []const u8 = "",
     preview_buffer: []u8,
-    /// The file as it was read, before the tabs become spaces.
-    raw_buffer: []u8,
     info_buffer: [512]u8 = undefined,
 
     fn path(app: *const App) []const u8 {
@@ -67,8 +67,7 @@ pub fn main(init: std.process.Init) !void {
         .io = init.io,
         .arena = .init(init.gpa),
         .filter = .init(&filter_buffer),
-        .preview_buffer = try init.arena.allocator().alloc(u8, preview_max * 4),
-        .raw_buffer = try init.arena.allocator().alloc(u8, preview_max),
+        .preview_buffer = try init.arena.allocator().alloc(u8, preview_max),
     };
     defer app.arena.deinit();
 
@@ -89,10 +88,17 @@ pub fn main(init: std.process.Init) !void {
         load(&app);
         try view(&app, try session.frame());
         try session.render();
-        const event = try session.next(null) orelse continue;
-        if (!try update(&app, event)) break;
+        // Take all events that wait before the next frame, so that a quick
+        // wheel or drag does not run behind.
+        var event = try session.next(null);
+        for (0..events_max) |_| {
+            if (!try update(&app, event orelse break)) return;
+            event = try session.next(.fromNanoseconds(0));
+        }
     }
 }
+
+const events_max = 64;
 
 /// Reads the folder at `app.path`.
 fn open(app: *App) !void {
@@ -168,26 +174,13 @@ fn read(app: *App, entry: Entry) !void {
 
     var file = try dir.openFile(app.io, entry.name, .{});
     defer file.close(app.io);
-    const count = try file.readPositionalAll(app.io, app.raw_buffer, 0);
-    const bytes = app.raw_buffer[0..count];
+    const count = try file.readPositionalAll(app.io, app.preview_buffer, 0);
+    const bytes = app.preview_buffer[0..count];
     if (std.mem.findScalar(u8, bytes, 0) != null) {
         app.preview = "A binary file.";
         return;
     }
-    app.preview = expandTabs(bytes, app.preview_buffer);
-}
-
-/// A terminal cell holds one character, so a tab becomes 4 spaces.
-fn expandTabs(bytes: []const u8, buffer: []u8) []const u8 {
-    var len: usize = 0;
-    for (bytes) |byte| {
-        const text: []const u8 = if (byte == '\t') "    " else &.{byte};
-        if (len + text.len > buffer.len) break;
-        @memcpy(buffer[len..][0..text.len], text);
-        len += text.len;
-    }
-
-    return buffer[0..len];
+    app.preview = bytes;
 }
 
 /// Opens the selected folder, or gives the preview the focus.
@@ -288,25 +281,23 @@ fn onKey(app: *App, key: Terminal.Key) !void {
 }
 
 fn onMouse(app: *App, mouse: Terminal.Mouse) !void {
-    const event: Terminal.Event = .{ .mouse = mouse };
     if (app.split.handle(mouse)) return;
-    if (app.tabs.handle(event)) {
-        app.view = .{};
-        app.focus.current = .preview;
-        return;
-    }
-    if (app.view.handle(event)) {
-        if (mouse.action == .press) app.focus.current = .preview;
-        return;
-    }
-    const list = app.list_area orelse return;
-    const cell = list.locate(mouse.position) orelse {
-        // A press elsewhere in the right panel gives it the focus.
-        if (mouse.action == .press and mouse.position.column > list.position.column + list.columns) {
+    const hit = app.hits.route(mouse) orelse return;
+    const event: Terminal.Event = .{ .mouse = mouse };
+    switch (hit.id) {
+        .files => try onFiles(app, mouse, hit.cell orelse return),
+        .tabs => if (app.tabs.handle(event)) {
+            app.view = .{};
             app.focus.current = .preview;
-        }
-        return;
-    };
+        },
+        .preview => {
+            if (mouse.action == .press) app.focus.current = .preview;
+            _ = app.view.handle(event);
+        },
+    }
+}
+
+fn onFiles(app: *App, mouse: Terminal.Mouse, cell: Terminal.Position) !void {
     switch (mouse.action) {
         .scroll_up => app.list.select(app.list.selected -| 1, app.count),
         .scroll_down => app.list.select(app.list.selected + 1, app.count),
@@ -324,6 +315,7 @@ fn onMouse(app: *App, mouse: Terminal.Mouse) !void {
 /// Draws one frame.
 fn view(app: *App, area: Terminal.Region) !void {
     const header, const body, const footer = area.splitRows(.{ .{ .fixed = 1 }, .fill, .{ .fixed = 1 } });
+    app.hits.clear();
     header.print(app.path(), app.theme.header);
     const left, const right = app.split.areas(body);
     try drawFiles(app, left);
@@ -341,15 +333,11 @@ fn drawFiles(app: *App, area: Terminal.Region) !void {
     const filter, const list = area.inset(1).splitRows(.{ .{ .fixed = 2 }, .fill });
     app.filter.draw(filter, .{ .placeholder = "/ to filter", .focused = app.focus.is(.filter) and app.dialog == null });
 
-    // The names of the matches, in the order of the list.
-    const range = app.list.view(app.count, list.rows);
-    for (range.start..range.end) |index| {
-        const line = list.row(@intCast(index - range.start));
-        const style = if (index == app.list.selected) app.theme.selected else app.theme.text;
-        if (index == app.list.selected) line.fill(" ", style);
-        _ = line.printAt(.{ .column = 1 }, app.names[app.matches[index]], style);
+    var rows = draw.listRows(list, app.count, &app.list, app.theme.list());
+    while (rows.next()) |row| {
+        _ = row.line.printAt(.{ .column = 1 }, app.names[app.matches[row.index]], row.style);
     }
-    app.list_area = list;
+    app.hits.add(.files, list);
 }
 
 fn drawPreview(app: *App, area: Terminal.Region) !void {
@@ -357,6 +345,8 @@ fn drawPreview(app: *App, area: Terminal.Region) !void {
     const titles, _, const text = area.inset(1).splitRows(.{ .{ .fixed = 1 }, .{ .fixed = 1 }, .fill });
     app.tabs.draw(titles, &.{ "Preview", "Info" }, app.theme.tabs());
     app.view.draw(text, if (app.tabs.selected == 0) app.preview else app.info, app.theme.textView());
+    app.hits.add(.preview, area);
+    app.hits.add(.tabs, titles);
 }
 
 /// Gives the pointer a shape for the thing below it.
@@ -367,6 +357,6 @@ fn point(app: *const App, area: Terminal.Region) void {
         app.split.highlight(area, app.theme.border_focused);
         return;
     }
-    const list = app.list_area orelse return;
-    if (list.locate(at) != null) area.screen.pointer = .pointer;
+    const hit = app.hits.at(at) orelse return;
+    if (hit.id == .files or hit.id == .tabs) area.screen.pointer = .pointer;
 }

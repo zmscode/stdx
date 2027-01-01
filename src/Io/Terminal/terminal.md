@@ -44,7 +44,12 @@ window size of a terminal. These are parts for a terminal program, not a framewo
   [`Length`](../../math/layout.zig) values.
 - Each `draw` function takes a `Region` in the place of a terminal.
 - [`ListState`](widgets/ListState.zig): which item of a list or a table is selected, and
-  where the view starts. `draw.writeList` and `draw.writeTable` use it.
+  where the view starts. `draw.writeList` and `draw.writeTable` use it. Set
+  `padding` to keep items in sight around the selected one.
+- [`draw.listRows`](draw/list.zig): the visible lines of a list, one at a time, for
+  items that are not plain text.
+- [`Hits`](widgets/hits.zig): which part the mouse is on. Name each part as you
+  draw it. A drag stays with the part where the button went down.
 - [`TextField`](widgets/TextField.zig): one line of text that the user edits.
 - `Region.locate` finds the cell of a mouse click, and `Region.centred` gives the
   place of a popup.
@@ -59,8 +64,8 @@ window size of a terminal. These are parts for a terminal program, not a framewo
   and grapheme clustering, with `enableFeature`. A `Session` asks for the last two
   itself, and for the first two with `.focus` and `.colour_scheme`.
 - [`TextView`](widgets/TextView.zig): long text that wraps at words and scrolls, with a
-  scrollbar and a mode that follows a log. `draw.writeScrollbar` draws the bar for
-  a view of your own.
+  scrollbar and a mode that follows a log. It shows tabs up to the next tab stop.
+  `draw.writeScrollbar` draws the bar for a view of your own.
 - [`Focus`](widgets/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
 - [`Tabs`](widgets/Tabs.zig): a row of titles, and [`Dialog`](widgets/Dialog.zig): a question
   with buttons over the screen.
@@ -69,6 +74,10 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
   one call. `zig build demo` runs [a small program](../../../examples/tui.zig), and
   `zig build browse` runs [a file browser](../../../examples/browse.zig).
+
+A fast wheel or drag sends many events. To keep up, handle all events that wait
+before the next frame: call `session.next(.fromNanoseconds(0))` until it gives
+`null`, as the two examples do.
 
 ```zig
 const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{});

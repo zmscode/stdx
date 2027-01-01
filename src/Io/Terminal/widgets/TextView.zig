@@ -31,20 +31,34 @@ bounds: ?Region.Rect = null,
 bar: ?Region.Rect = null,
 /// `true` while the user drags the bar.
 dragging: bool = false,
+/// The lines that one step of the wheel moves. A trackpad sends many steps.
+wheel_lines: u8 = 1,
+/// The half rows from the top of the thumb to the place that the user holds.
+grip: usize = 0,
+/// The text and the widths that `starts` is for.
+key: ?Key = null,
+/// Where each `stride`th line starts in the text, so that a draw does not read
+/// all of the text before the view.
+starts: [starts_max]usize = undefined,
+starts_len: usize = 0,
+stride: usize = 1,
 
-/// The lines that one step of the wheel moves.
-const wheel_lines = 3;
+const starts_max = 128;
+
+const Key = struct { hash: u64, len: usize, width: u16, tab_width: u8 };
 
 /// The settings of `draw`.
 pub const DrawOptions = struct {
     /// The style of the text.
     style: terminal_module.Style = .{},
+    /// The cells between two tab stops. 0 shows a tab as one space.
+    tab_width: u8 = 4,
     /// Shows a bar at the right side when the text does not fit.
     scrollbar: ?scrollbar.ScrollbarOptions = .{},
 };
 
-/// Writes the part of `text` that the view shows. Each call reads all of the text
-/// to count its lines, so keep it below some megabytes.
+/// Writes the part of `text` that the view shows. It wraps all of the text only
+/// when the text or the width changed, so a scroll stays fast for a long text.
 ///
 /// ```zig
 /// view.draw(area, file_text, .{ .style = .{ .dim = true } });
@@ -56,34 +70,88 @@ pub fn draw(
     area: Region,
     /// UTF-8 text.
     text: []const u8,
-    /// The style and the bar.
+    /// The style, the tabs and the bar.
     options: DrawOptions,
 ) void {
-    var width = area.columns;
-    var total = count(text, width);
-    const has_bar = options.scrollbar != null and total > area.rows and width > 1;
-    if (has_bar) {
-        width -= 1;
-        total = count(text, width);
-    }
-    view.total = total;
+    // The bar takes a column only when the text is taller than the view.
+    const has_bar = options.scrollbar != null and area.columns > 1 and
+        isTaller(text, area, options.tab_width);
+    const width = area.columns - @intFromBool(has_bar);
+    view.index(text, width, options.tab_width);
     view.page = area.rows;
-    const end = total -| view.page;
+    const end = view.total -| view.page;
     view.offset = if (view.follow) end else @min(view.offset, end);
     view.bounds = area.rect();
     view.bar = null;
 
-    var lines: Lines = .{ .text = text, .width = width };
-    var index: usize = 0;
-    while (lines.next()) |line| : (index += 1) {
-        if (index < view.offset) continue;
-        if (index - view.offset >= area.rows) break;
-        area.row(@intCast(index - view.offset)).print(line, options.style);
-    }
+    view.drawLines(area, text, width, options);
     if (has_bar) {
         const bar = area.sub(.{ .column = width }, .{ .rows = area.rows, .columns = 1 });
         view.bar = bar.rect();
         scrollbar.writeScrollbar(bar, view.scroll(), options.scrollbar.?);
+    }
+}
+
+fn isTaller(text: []const u8, area: Region, tab_width: u8) bool {
+    var lines: Lines = .{ .text = text, .width = area.columns, .tab_width = tab_width };
+    for (0..area.rows) |_| {
+        if (lines.next() == null) return false;
+    }
+
+    return lines.next() != null;
+}
+
+/// Counts the lines, and keeps where some of them start.
+fn index(view: *TextView, text: []const u8, width: u16, tab_width: u8) void {
+    const key: Key = .{ .hash = std.hash.Wyhash.hash(0, text), .len = text.len, .width = width, .tab_width = tab_width };
+    if (view.key) |old| {
+        if (std.meta.eql(old, key)) return;
+    }
+    view.key = key;
+    view.total = 0;
+    view.stride = 1;
+    view.starts_len = 0;
+    var lines: Lines = .{ .text = text, .width = width, .tab_width = tab_width };
+    var start: usize = 0;
+    while (lines.next()) |_| : (view.total += 1) {
+        if (view.total % view.stride == 0) view.keep(start);
+        start = text.len - lines.text.len;
+    }
+}
+
+/// Adds a start. When the list is full, it keeps each second one.
+fn keep(view: *TextView, start: usize) void {
+    if (view.starts_len == starts_max) {
+        for (0..starts_max / 2) |at| view.starts[at] = view.starts[at * 2];
+        view.starts_len = starts_max / 2;
+        view.stride *= 2;
+    }
+    view.starts[view.starts_len] = start;
+    view.starts_len += 1;
+}
+
+fn drawLines(view: *const TextView, area: Region, text: []const u8, width: u16, options: DrawOptions) void {
+    if (view.total == 0) return;
+    const from = view.offset / view.stride;
+    var lines: Lines = .{ .text = text[view.starts[from]..], .width = width, .tab_width = options.tab_width };
+    var number = from * view.stride;
+    while (lines.next()) |line| : (number += 1) {
+        if (number < view.offset) continue;
+        if (number - view.offset >= area.rows) break;
+        const row = area.row(@intCast(number - view.offset));
+        drawLine(row.sub(.{}, .{ .rows = 1, .columns = width }), line, options);
+    }
+}
+
+/// Writes one line, with each tab up to the next tab stop.
+fn drawLine(row: Region, line: []const u8, options: DrawOptions) void {
+    if (options.tab_width == 0) return row.print(line, options.style);
+    var column: u16 = 0;
+    var parts = std.mem.splitScalar(u8, line, '\t');
+    while (parts.next()) |part| {
+        column = row.printAt(.{ .column = column }, part, options.style);
+        if (parts.index == null) break;
+        column +|= options.tab_width - column % options.tab_width;
     }
 }
 
@@ -166,12 +234,13 @@ fn handleMouse(view: *TextView, mouse: input_parser.Mouse) bool {
     switch (mouse.action) {
         .scroll_up, .scroll_down => {
             if (!is_over) return false;
-            view.move(if (mouse.action == .scroll_up) -wheel_lines else wheel_lines);
+            const lines: isize = view.wheel_lines;
+            view.move(if (mouse.action == .scroll_up) -lines else lines);
         },
         .press => {
             view.dragging = if (view.bar) |bar| bar.contains(point) else false;
             if (!view.dragging) return false;
-            view.seek(mouse.position.row);
+            view.press(mouse.position.row);
         },
         .drag => {
             if (!view.dragging) return false;
@@ -188,21 +257,36 @@ fn handleMouse(view: *TextView, mouse: input_parser.Mouse) bool {
     return true;
 }
 
-/// Moves the view to the place of `row` on the bar.
-fn seek(view: *TextView, row: u16) void {
+/// Takes hold of the thumb. A press on the thumb does not move the view. A press
+/// on the line moves the middle of the thumb there.
+fn press(view: *TextView, row: u16) void {
     const bar = view.bar orelse return;
-    const height: usize = @intCast(bar.size.height);
-    if (height < 2) return;
-    const inside: usize = @intCast(std.math.clamp(@as(i32, row) - bar.origin.y, 0, bar.size.height - 1));
-    const end = view.total -| view.page;
-    view.follow = false;
-    view.offset = inside * end / (height - 1);
+    const place = scrollbar.thumb(@intCast(bar.size.height), view.scroll()) orelse return;
+    const half = halfRow(bar, row);
+    // The thumb is on this cell when it covers one of its halves.
+    if (half >= place.start and half - 1 < place.start + place.len) {
+        view.grip = half - place.start;
+        return;
+    }
+    view.grip = place.len / 2;
+    view.seek(row);
 }
 
-fn count(text: []const u8, width: u16) usize {
-    var lines: Lines = .{ .text = text, .width = width };
-    var total: usize = 0;
-    while (lines.next()) |_| total += 1;
+/// Moves the view so that the thumb stays under the pointer.
+fn seek(view: *TextView, row: u16) void {
+    const bar = view.bar orelse return;
+    const rows: usize = @intCast(bar.size.height);
+    const place = scrollbar.thumb(rows, view.scroll()) orelse return;
+    const room = rows * 2 - place.len;
+    if (room == 0) return;
+    const start = @min(halfRow(bar, row) -| view.grip, room);
+    view.follow = false;
+    view.offset = (start * (view.total - view.page) + room / 2) / room;
+}
 
-    return total;
+/// The half row of the middle of a cell of the bar.
+fn halfRow(bar: Region.Rect, row: u16) usize {
+    const inside: usize = @intCast(std.math.clamp(@as(i32, row) - bar.origin.y, 0, bar.size.height - 1));
+
+    return inside * 2 + 1;
 }

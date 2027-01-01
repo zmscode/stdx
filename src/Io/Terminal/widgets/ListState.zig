@@ -20,6 +20,9 @@ selected: usize = 0,
 offset: usize = 0,
 /// The number of rows of the last view, for the page keys.
 page: usize = 1,
+/// The items to keep in sight above and below the selected one, so that the view
+/// moves before the selection reaches the edge.
+padding: usize = 0,
 
 /// The items that fit in a view: from `start`, and not `end`.
 pub const Range = struct {
@@ -100,8 +103,12 @@ pub fn view(
     state.select(state.selected, count);
     // A list that became shorter, or a view that became taller, leaves no gap.
     state.offset = @min(state.offset, count -| rows);
-    if (state.selected < state.offset) state.offset = state.selected;
-    if (rows > 0 and state.selected >= state.offset + rows) state.offset = state.selected - rows + 1;
+    // A small view cannot have the full padding at both sides.
+    const padding = @min(state.padding, (rows -| 1) / 2);
+    if (state.selected < state.offset + padding) state.offset = state.selected -| padding;
+    if (rows > 0 and state.selected + padding >= state.offset + rows) {
+        state.offset = @min(state.selected + padding + 1, count) -| rows;
+    }
 
     return .{ .start = state.offset, .end = @min(state.offset + rows, count) };
 }

@@ -1,5 +1,6 @@
 //! A bar that shows which part of a long text or list is on the screen.
 
+const std = @import("std");
 const terminal_module = @import("../terminal.zig");
 const Region = @import("../screen/Region.zig");
 
@@ -23,6 +24,42 @@ pub const Scroll = struct {
     total: usize,
 };
 
+/// The part of a bar that the thumb covers, in half rows from the top.
+pub const Thumb = struct {
+    /// The first half row.
+    start: usize,
+    /// The number of half rows, at least 2.
+    len: usize,
+};
+
+/// Gives the place of the thumb in a bar of `rows` rows. Each row has two halves,
+/// so the thumb moves in smaller steps.
+///
+/// ```zig
+/// const place = thumb(10, .{ .offset = 20, .page = 10, .total = 90 });
+/// ```
+///
+/// Returns the thumb, or `null` when all of the content fits.
+pub fn thumb(
+    /// The rows of the bar.
+    rows: usize,
+    /// Where the view is.
+    scroll: Scroll,
+) ?Thumb {
+    if (rows == 0 or scroll.total <= scroll.page) return null;
+    const halves = rows * 2;
+    const len = std.math.clamp(rounded(halves, scroll.page, scroll.total), 2, halves);
+    const last = scroll.total - scroll.page;
+    const start = rounded(halves - len, @min(scroll.offset, last), last);
+
+    return .{ .start = start, .len = len };
+}
+
+/// Gives `scale * part / whole`, to the nearest whole number.
+fn rounded(scale: usize, part: usize, whole: usize) usize {
+    return (scale * part + whole / 2) / whole;
+}
+
 /// Writes a vertical bar into the first column of `area`. When all of the content
 /// fits, it writes nothing.
 ///
@@ -37,17 +74,17 @@ pub fn writeScrollbar(
     /// The styles.
     options: ScrollbarOptions,
 ) void {
-    const rows: usize = area.rows;
-    if (rows == 0 or scroll.total <= scroll.page) return;
-    const length = @max(rows * scroll.page / scroll.total, 1);
-    const last = scroll.total - scroll.page;
-    const start = @min(scroll.offset, last) * (rows - @min(length, rows)) / last;
-    for (0..rows) |row| {
-        const is_thumb = row >= start and row < start + length;
+    const place = thumb(area.rows, scroll) orelse return;
+    for (0..area.rows) |row| {
+        const top = row * 2 >= place.start and row * 2 < place.start + place.len;
+        const bottom = row * 2 + 1 >= place.start and row * 2 + 1 < place.start + place.len;
+        // A thin line, a thick line, or half of each.
+        const glyphs = [2][2][]const u8{ .{ "│", "╽" }, .{ "╿", "┃" } };
+        const glyph = glyphs[@intFromBool(top)][@intFromBool(bottom)];
         _ = area.printAt(
             .{ .row = @intCast(row) },
-            if (is_thumb) "┃" else "│",
-            if (is_thumb) options.thumb_style else options.track_style,
+            glyph,
+            if (top or bottom) options.thumb_style else options.track_style,
         );
     }
 }
