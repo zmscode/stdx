@@ -37,14 +37,7 @@
 
 ### `stdx.flags`
 
-- [ ] expand on functionality and ease of use
-    - [ ] make a Command type that lets you declare the name (short, long), whether it is positional or not,
-    - [ ] if a command is misspelt, find the closest and go ahead (if it's consequential, e.g. changes many files etc, it will ask a clarification "{s} assumed to be the {s} command, is that correct? Y/N")
-    - [ ] (?) add constraints on outcome types of cli args
 - [ ] stronger types (standardised form for Commands / Flags possibly)
-- [ ] (?) more config support
-- [ ] (?) flag chaining
-- [ ] (?) allow for '' / "" / `` in config for declaring variables (after the separator?)
 
 ### `stdx.math`
 
@@ -233,6 +226,22 @@
     - from: `stdx.shell`
     - `quote`, `word` and `expand`. No SIMD, `$$` or `$-`
     - done: 2027-01-01 11:27 +1100, commit `ed132309`
+- [x] if a command is misspelt, find the closest and go ahead
+    - from: `stdx.flags`, "expand on functionality and ease of use"
+    - `stdx.flags.Settings.closest`, from `config.zon`, and `confirm` for the commands that change things
+    - done: 2027-01-01 11:48 +1100, commit `eea29637`
+- [x] (?) add constraints on outcome types of cli args
+    - from: `stdx.flags`, "expand on functionality and ease of use"
+    - `stdx.math.Bounded`, `Percent` and each type with `parse`
+    - done: 2027-01-01 11:37 +1100, commit `661f127f`
+- [x] (?) more config support
+    - from: `stdx.flags`
+    - `config.override`, and the `config.zon` section `stdx.flags.Settings`
+    - done: 2027-01-01 11:48 +1100, commit `eea29637`
+- [x] (?) flag chaining
+    - from: `stdx.flags`
+    - `-vx`, for flags without a value, with `group_short` in `config.zon`
+    - done: 2027-01-01 11:48 +1100, commit `eea29637`
 
 ## rejected
 
@@ -285,3 +294,9 @@
 - (?)(*) an expression calculator or calculation engine
     - from: `stdx.math`
     - no project needs one
+- a `Command` type that declares its names and whether it is positional
+    - from: `stdx.flags`, "expand on functionality and ease of use"
+    - the struct already says this, with `short` and `positional`
+- (?) allow for quotes in config for declaring variables
+    - from: `stdx.flags`
+    - the shell removes the quotes before the program starts
