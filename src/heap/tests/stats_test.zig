@@ -134,6 +134,9 @@ noinline fn secondCaller(gpa: Allocator) ![]u8 {
 }
 
 test "more frames tell two callers of one function apart" {
+    // A build without debug info, as in `toolsx mutate`, reads no stack traces.
+    if (!std.options.allow_stack_tracing) return error.SkipZigTest;
+
     var stats: StatsAllocator = .init(testing.allocator, testing.allocator, io, .{ .stack_depth = 4 });
     defer stats.deinit();
     const gpa = stats.allocator();
@@ -170,6 +173,9 @@ noinline fn reportLarge(gpa: Allocator) ![]u8 {
 }
 
 test "the report has the figures and the source line of each site" {
+    // A build without debug info, as in `toolsx mutate`, reads no stack traces.
+    if (!std.options.allow_stack_tracing) return error.SkipZigTest;
+
     var stats: StatsAllocator = .init(testing.allocator, testing.allocator, io, .{ .stack_depth = 4 });
     defer stats.deinit();
     const gpa = stats.allocator();

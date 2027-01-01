@@ -450,6 +450,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `toolsx mutate` runs on `stdx`: two `StatsAllocator` tests now skip in a build
+  that reads no stack traces.
 - `stdx.json`: in JSON5, a `//` comment now ends at U+2028 and U+2029.
 - `stdx.flags` compiles a type with many flags or commands. Before, about 40
   flags passed the limit of backwards branches of the compiler.
