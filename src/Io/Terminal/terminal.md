@@ -171,6 +171,8 @@ for the other features with `.focus` and `.colour_scheme`.
 ### System
 
 - [`copyToClipboard`](terminal.zig): asks the terminal to copy some bytes.
+- [`requestClipboard`](terminal.zig): asks the terminal for the text of the
+  clipboard. It comes as `.text` events, as a paste does.
 - [`windowSize`](terminal.zig): the rows and columns, or `null`.
 - [`windowSizeOr`](terminal.zig): the same, with a size for a pipe.
 - [`setTitle`](terminal.zig): changes the title of the window.
@@ -353,6 +355,22 @@ program.
 
 A full terminal interface does not belong in `stdx`. The parts to make one do.
 
+## The clipboard
+
+`session.copyToClipboard` writes to it, and `session.requestClipboard` asks for
+its text. Both use OSC 52, which also works through SSH.
+
+```zig
+try session.requestClipboard();
+switch (try session.next(null) orelse return) {
+    .text => |text| field.insert(text),
+    else => {},
+}
+```
+
+The call does not wait, and the terminal can send other events first. A program
+cannot tell this text from a paste.
+
 ## Limits
 
 - A cell holds at most 14 bytes of one character. A longer one is cut between code
@@ -379,7 +397,8 @@ A full terminal interface does not belong in `stdx`. The parts to make one do.
 - `writeStyled` and `writeHyperlink` do not remove escape codes from your text.
 - The old Windows console shows the basic foreground colour, bold or dim only, and
   no links. The screen functions write nothing to it.
-- The module cannot read the clipboard.
+- A terminal can refuse to give the clipboard, or ask the user first. Then
+  `requestClipboard` gets no answer.
 - The module cannot change the size of text.
 - Without extended keys, Ctrl-I is Tab, Ctrl-M is Enter, and Super does not come.
 - The system and the terminal take many shortcuts with Super.

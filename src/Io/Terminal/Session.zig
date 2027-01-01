@@ -520,6 +520,65 @@ pub fn notify(
     try control.writer.flush();
 }
 
+/// Asks the terminal to put `text` on the clipboard, also through SSH. It works
+/// with `NO_COLOR` too, and does nothing while the session is paused.
+///
+/// ```zig
+/// try session.copyToClipboard(field.text());
+/// ```
+///
+/// Errors:
+/// - `error.TooLong`: `text` is longer than `clipboard_size_max`.
+/// - `error.WriteFailed`: the writer failed.
+pub fn copyToClipboard(
+    /// The session.
+    session: *Session,
+    /// Any bytes.
+    text: []const u8,
+) (Io.Writer.Error || error{TooLong})!void {
+    if (session.is_paused) return;
+    const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
+    terminal_module.copyToClipboard(control, text) catch |err| switch (err) {
+        // The mode is `escape_codes`.
+        error.NotSupported => unreachable,
+        error.TooLong => return error.TooLong,
+        error.WriteFailed => return error.WriteFailed,
+    };
+    try control.writer.flush();
+}
+
+/// Asks for the text of the clipboard. It does not wait. The text comes later
+/// from `next`, as `.text` events, in the same way as a paste. A terminal can
+/// refuse, or ask the user first, and then no event comes. It does nothing while
+/// the session is paused.
+///
+/// A long text comes in more than one event.
+///
+/// ```zig
+/// try session.requestClipboard();
+/// switch (try session.next(null) orelse return) {
+///     .text => |text| field.insert(text),
+///     else => {},
+/// }
+/// ```
+///
+/// Errors:
+/// - `error.WriteFailed`: the writer failed.
+pub fn requestClipboard(
+    /// The session.
+    session: *Session,
+) Io.Writer.Error!void {
+    if (session.is_paused) return;
+    session.input.parser.expectClipboard();
+    const control: Io.Terminal = .{ .writer = &session.writer.interface, .mode = .escape_codes };
+    terminal_module.requestClipboard(control) catch |err| switch (err) {
+        // The mode is `escape_codes`.
+        error.NotSupported => unreachable,
+        error.WriteFailed => return error.WriteFailed,
+    };
+    try control.writer.flush();
+}
+
 /// Starts a frame. It gives the screen the size of the window, and empties it.
 ///
 /// ```zig

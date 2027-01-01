@@ -598,6 +598,28 @@ pub fn copyToClipboard(
     try terminal.writer.writeByte(0x07);
 }
 
+/// Asks the terminal for the text of the clipboard, with the OSC 52 escape code.
+/// Flush the writer to send it. With `Session`, use `Session.requestClipboard`,
+/// which also tells the parser to expect the answer.
+///
+/// A terminal can refuse, or ask the user first. Then no answer comes.
+///
+/// ```zig
+/// input.parser.expectClipboard();
+/// try stdx.Io.Terminal.requestClipboard(terminal);
+/// ```
+///
+/// Errors:
+/// - `error.NotSupported`: the mode of `terminal` is not `escape_codes`.
+/// - `error.WriteFailed`: the writer failed.
+pub fn requestClipboard(
+    /// Gets the request.
+    terminal: Io.Terminal,
+) (Io.Writer.Error || error{NotSupported})!void {
+    if (terminal.mode != .escape_codes) return error.NotSupported;
+    try terminal.writer.writeAll("\x1b]52;c;?\x07");
+}
+
 /// Moves the cursor to a cell. As each function for the screen, it writes nothing
 /// when the mode of `terminal` is not `escape_codes`.
 ///

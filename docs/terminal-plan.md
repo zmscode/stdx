@@ -8,14 +8,14 @@ When you complete an item, tick it here. Record each change in the changelog.
 
 ## Phases
 
-| Phase | What | State |
-| --- | --- | --- |
-| 1 | Fix the 14 bugs | Done |
-| 2 | Review for missed problems, and tidy | Done |
-| 3 | Clipboard reading, then text size | Open |
-| 4 | Harden, and review again | Open |
-| 5 | Confirm that phases 1 to 4 leave nothing | Open |
-| 6 | Write the plan for kitty graphics, and delete this plan | Open |
+| Phase | What                                                    | State |
+| ----- | ------------------------------------------------------- | ----- |
+| 1     | Fix the 14 bugs                                         | Done  |
+| 2     | Review for missed problems, and tidy                    | Done  |
+| 3     | Clipboard reading, then text size                       | Open  |
+| 4     | Harden, and review again                                | Open  |
+| 5     | Confirm that phases 1 to 4 leave nothing                | Open  |
+| 6     | Write the plan for kitty graphics, and delete this plan | Open  |
 
 The headings below that say "Step" are the parts of the phases: steps 1 to 3 are
 phase 1, and steps 4 and 5 are phase 3. Step 6 becomes the new plan in phase 6.
@@ -182,10 +182,10 @@ iTerm2, Warp and others. Some have only a part of it.
 
 The protocol has two ways to place an image:
 
-| Way | How | Good | Bad |
-| --- | --- | --- | --- |
-| A placement at the cursor | `Session` writes it after each change | More terminals | `Screen` does not know about the image |
-| Unicode placeholders | Cells hold `U+10EEEE` and marks | The diff, popups and scroll work as for text | kitty 0.28 or later. Check other terminals |
+| Way                       | How                                   | Good                                         | Bad                                        |
+| ------------------------- | ------------------------------------- | -------------------------------------------- | ------------------------------------------ |
+| A placement at the cursor | `Session` writes it after each change | More terminals                               | `Screen` does not know about the image     |
+| Unicode placeholders      | Cells hold `U+10EEEE` and marks       | The diff, popups and scroll work as for text | kitty 0.28 or later. Check other terminals |
 
 Recommendation: placeholders, if Ghostty supports them. Check that first.
 

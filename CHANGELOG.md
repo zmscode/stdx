@@ -37,6 +37,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.Io.Terminal` reads the clipboard: `Session.requestClipboard`,
+  `requestClipboard` and `Parser.expectClipboard`. The text comes as `.text`
+  events. `Session.copyToClipboard` writes it. In `browse`, Ctrl-V pastes into
+  the filter.
 - `docs/terminal-plan.md`, the plan for the open bugs and features of
   `stdx.Io.Terminal`. These items left `docs/ideas.md`.
 - `stdx.bench` reports a byte throughput: `Bench.setIterationBytes` and

@@ -291,8 +291,9 @@ pub const Event = union(enum) {
     /// The colours of the terminal are light or dark, after `enableFeature` with
     /// `.colour_scheme`. It comes at once, and again at each change.
     colour_scheme: ColourScheme,
-    /// A part of a paste, after `enablePaste`. It can end in the middle of a
-    /// UTF-8 character. The slice points into the bytes that the parser read.
+    /// A part of a paste, after `enablePaste`, or of the clipboard, after
+    /// `expectClipboard`. A part does not split a UTF-8 character. The slice is
+    /// valid until the parser reads again.
     text: []const u8,
     /// An escape code or a byte that the parser does not know. The slice points
     /// into the bytes that the parser read.
@@ -321,7 +322,17 @@ pub const sequence_len_max = 32;
 /// The escape code that a terminal sends after pasted text.
 const paste_end = "\x1b[201~";
 
-/// Reads one event at a time. It keeps only the state of a paste.
+/// The start of the answer of a terminal that gives its clipboard.
+const clipboard_start = "\x1b]52;";
+
+/// The longest start of such an answer, up to its data.
+const clipboard_header_len_max = 16;
+
+/// The most base64 bytes of the clipboard in one event. It is a multiple of 4.
+const clipboard_chunk_len_max = 256;
+
+/// Reads one event at a time. It keeps only the state of a paste and of the
+/// clipboard.
 ///
 /// ```zig
 /// var parser: stdx.Io.Terminal.Parser = .{};
@@ -330,6 +341,32 @@ const paste_end = "\x1b[201~";
 pub const Parser = struct {
     /// `true` between the start and the end of a paste.
     in_paste: bool = false,
+    /// `true` from `expectClipboard` until the answer starts.
+    clipboard_pending: bool = false,
+    /// `true` in the data of the answer.
+    in_clipboard: bool = false,
+    /// `true` when the data is not base64. The rest of the answer is dropped.
+    clipboard_bad: bool = false,
+    /// Holds the text of the last `.text` event of the clipboard, and the start of
+    /// a character that the next one completes.
+    decoded: [clipboard_chunk_len_max / 4 * 3 + 3]u8 = undefined,
+    /// The part of `decoded` that the next event starts with.
+    carried_start: u16 = 0,
+    carried_len: u16 = 0,
+
+    /// Tells the parser that the program asked for the clipboard. Only then is
+    /// `ESC ] 52 ;` an answer, and not Alt with `]`. Its text comes as `.text`
+    /// events, as a paste does.
+    ///
+    /// ```zig
+    /// parser.expectClipboard();
+    /// ```
+    pub fn expectClipboard(
+        /// The parser.
+        parser: *Parser,
+    ) void {
+        parser.clipboard_pending = true;
+    }
 
     /// Reads the first event of `bytes`.
     ///
@@ -347,11 +384,13 @@ pub const Parser = struct {
     ) ?Parsed {
         if (bytes.len == 0) return null;
         if (parser.in_paste) return parser.paste(bytes);
+        if (parser.in_clipboard) return parser.clipboard(bytes);
         if (bytes[0] != 0x1b) return plain(bytes);
         if (bytes.len == 1) return null;
 
         return switch (bytes[1]) {
             '[' => parser.control(bytes),
+            ']' => if (parser.clipboard_pending) parser.clipboardStart(bytes) else withAlt(bytes),
             'O' => single(bytes),
             'P' => deviceString(bytes),
             // Two presses of Escape.
@@ -377,11 +416,108 @@ pub const Parser = struct {
     ) Parsed {
         std.debug.assert(bytes.len > 0);
         if (parser.in_paste) return .{ .event = .{ .text = bytes }, .len = bytes.len };
+        // The answer stopped in the middle.
+        if (parser.in_clipboard) {
+            parser.in_clipboard = false;
+
+            return unknown(bytes, bytes.len);
+        }
         if (bytes.len == 1 and bytes[0] == 0x1b) return keyEvent(.escape, 1);
         // Alt with `[` or `O` looks like the start of an escape code.
         if (bytes.len == 2 and bytes[0] == 0x1b and bytes[1] < 0x80) return keyEvent(.alt(bytes[1]), 2);
 
         return unknown(bytes, bytes.len);
+    }
+
+    /// Reads the start of the answer with the clipboard, such as `ESC ] 52 ; c ;`.
+    fn clipboardStart(
+        /// The parser, which expects the answer.
+        parser: *Parser,
+        /// The bytes from the ESC byte. At least 2.
+        bytes: []const u8,
+    ) ?Parsed {
+        const len = @min(bytes.len, clipboard_start.len);
+        if (!std.mem.eql(u8, bytes[0..len], clipboard_start[0..len])) return withAlt(bytes);
+        const limit = @min(bytes.len, clipboard_header_len_max);
+        const end = if (len < clipboard_start.len) null else std.mem.findScalarPos(u8, bytes[0..limit], len, ';');
+        const at = end orelse return if (bytes.len < clipboard_header_len_max) null else unknown(bytes, limit);
+
+        parser.clipboard_pending = false;
+        parser.in_clipboard = true;
+        parser.clipboard_bad = false;
+        parser.carried_len = 0;
+
+        return .{ .event = null, .len = at + 1 };
+    }
+
+    /// Reads the data of the clipboard in base64, up to `BEL` or `ESC \`. It
+    /// returns `null` when it needs more bytes.
+    fn clipboard(
+        /// The parser, in an answer.
+        parser: *Parser,
+        /// The bytes that are not read yet. Not empty.
+        bytes: []const u8,
+    ) ?Parsed {
+        const limit = @min(bytes.len, clipboard_chunk_len_max);
+        const end = for (bytes[0..limit], 0..) |byte, index| {
+            if (byte == 0x07 or byte == 0x1b) break index;
+        } else null;
+
+        if (end == 0) {
+            if (bytes[0] == 0x1b and bytes.len < 2) return null;
+            const len: usize = if (bytes[0] == 0x07) 1 else if (bytes[1] == '\\') 2 else 0;
+            // Bytes that are still carried are not a whole character, so they go.
+            parser.in_clipboard = false;
+            // Another code cut the answer. It is read as usual.
+            if (len == 0) return parser.parse(bytes);
+
+            return .{ .event = null, .len = len };
+        }
+
+        // Without an end yet, take whole groups of 4 bytes only.
+        const len = end orelse limit - limit % 4;
+        if (len == 0) return null;
+
+        return parser.decode(bytes[0..len]);
+    }
+
+    /// Decodes a part of the data into a `.text` event.
+    fn decode(
+        /// The parser.
+        parser: *Parser,
+        /// Base64, at most `clipboard_chunk_len_max` bytes.
+        data: []const u8,
+    ) Parsed {
+        const nothing: Parsed = .{ .event = null, .len = data.len };
+        if (parser.clipboard_bad) return nothing;
+
+        const carried = parser.carried_len;
+        @memmove(parser.decoded[0..carried], parser.decoded[parser.carried_start..][0..carried]);
+        const decoder = std.base64.standard_no_pad.Decoder;
+        const source = std.mem.trimEnd(u8, data, "=");
+        const size = decoder.calcSizeForSlice(source) catch return parser.spoil(nothing);
+        decoder.decode(parser.decoded[carried..][0..size], source) catch return parser.spoil(nothing);
+
+        const total = carried + size;
+        const whole = wholeLen(parser.decoded[0..total]);
+        parser.carried_start = @intCast(whole);
+        parser.carried_len = @intCast(total - whole);
+        if (whole == 0) return nothing;
+
+        return .{ .event = .{ .text = parser.decoded[0..whole] }, .len = data.len };
+    }
+
+    /// Drops the rest of an answer that is not base64.
+    fn spoil(
+        /// The parser.
+        parser: *Parser,
+        /// What to return.
+        parsed: Parsed,
+    ) Parsed {
+        parser.clipboard_bad = true;
+        parser.carried_len = 0;
+
+        return parsed;
     }
 
     /// Reads pasted text, up to the end code of the paste. It returns `null` when

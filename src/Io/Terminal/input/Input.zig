@@ -303,7 +303,7 @@ fn fill(
     std.debug.assert(len < input.buffer.len);
 
     // A paste can stop in the middle, so only an escape code has a time limit.
-    const is_waiting_for_code = len > 0 and !input.parser.in_paste;
+    const is_waiting_for_code = len > 0 and !input.parser.in_paste and !input.parser.in_clipboard;
     var timeout: ?Io.Duration = null;
     if (input.resize != null) timeout = resize_interval;
     if (input.wake_flag != null) timeout = wake_interval;

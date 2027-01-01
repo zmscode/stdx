@@ -79,6 +79,8 @@ const App = struct {
     terminal_info: []const u8 = "",
     /// Set to give the terminal to the editor before the next frame.
     wants_editor: bool = false,
+    /// Set to ask for the clipboard before the next frame.
+    wants_paste: bool = false,
     hits: Terminal.Hits(Part) = .{},
     pointer_at: ?Terminal.Position = null,
 
@@ -131,6 +133,10 @@ pub fn main(init: std.process.Init) !void {
     while (is_open) {
         try retitle(&app, session);
         if (app.wants_editor) try edit(&app, session, editor);
+        if (app.wants_paste) {
+            app.wants_paste = false;
+            try session.requestClipboard();
+        }
         load(&app);
         try view(&app, try session.frame());
         try session.render();
@@ -370,6 +376,12 @@ fn update(app: *App, event: Terminal.Event) !bool {
             .cancelled => app.dialog = null,
             .used, .ignored => {},
         }
+        return true;
+    }
+    // The text of the clipboard comes later, and goes to the filter as a paste.
+    if (event == .key and event.key.is(.ctrl('v'))) {
+        app.focus.current = .filter;
+        app.wants_paste = true;
         return true;
     }
     if (app.focus.handle(event)) return true;
