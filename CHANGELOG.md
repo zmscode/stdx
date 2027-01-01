@@ -41,6 +41,13 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `stdx.Io.Terminal.ColourDepth`. A `Session` with `.environ` writes the nearest
+  of the 256 or 16 colours on a terminal with no 24-bit colour.
+- `stdx.Io.Terminal.Theme.fromPalette` and `Theme.Palette.parse`, which make a
+  theme from hex text, and `Theme.check`, which finds a part with too little
+  contrast. `zig build browse -- . <text> <background> <accent>` shows them.
+- `stdx.fmt.parseColour`, which `stdx.colour.Rgb.parse` now uses.
+- `stdx.Io.Terminal.Dialog.DrawOptions.text_style`.
 - `stdx.csv`: `Reader` and `Writer` for CSV and other delimited text, with no
   allocation. `Reader.records` and `Writer.writeRecord` use your own struct.
 - `stdx.colour`: `Rgb` with hex text, OKLab mixing, contrast and the nearest of

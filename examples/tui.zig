@@ -65,7 +65,12 @@ const State = struct {
 };
 
 pub fn main(init: std.process.Init) !void {
-    const session = Terminal.Session.start(init.io, init.gpa, .{ .hover = true, .focus = true, .colour_scheme = true }) catch |err| switch (err) {
+    const session = Terminal.Session.start(init.io, init.gpa, .{
+        .hover = true,
+        .focus = true,
+        .colour_scheme = true,
+        .environ = init.environ_map,
+    }) catch |err| switch (err) {
         error.NotATerminal => return std.log.err("the demo needs a terminal", .{}),
         else => |other| return other,
     };

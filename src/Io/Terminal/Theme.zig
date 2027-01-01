@@ -21,6 +21,71 @@ const Region = @import("screen/Region.zig");
 
 const Theme = @This();
 const Style = terminal_module.Style;
+const Rgb = terminal_module.Rgb;
+const Colour = terminal_module.Colour;
+
+/// The colours of a theme of your own.
+pub const Palette = struct {
+    /// Usual text.
+    text: Rgb,
+    /// Behind all text.
+    background: Rgb,
+    /// The focus and the selection.
+    accent: Rgb,
+    /// Text that matters less. `null` mixes it from `text` and `background`.
+    muted: ?Rgb = null,
+    /// A border. `null` mixes it from `text` and `background`.
+    border: ?Rgb = null,
+
+    /// A palette as a person writes it, such as in a `config.zon` file.
+    pub const Hex = struct {
+        /// See `Palette.text`.
+        text: []const u8,
+        /// See `Palette.background`.
+        background: []const u8,
+        /// See `Palette.accent`.
+        accent: []const u8,
+        /// See `Palette.muted`.
+        muted: ?[]const u8 = null,
+        /// See `Palette.border`.
+        border: ?[]const u8 = null,
+    };
+
+    /// Reads colours such as `#ff8800` and `#f80`.
+    ///
+    /// ```zig
+    /// const palette: stdx.Io.Terminal.Theme.Palette = try .parse(.{
+    ///     .text = "#e0e0e0",
+    ///     .background = "#101418",
+    ///     .accent = "#f80",
+    /// });
+    /// ```
+    ///
+    /// Returns the palette.
+    ///
+    /// Errors:
+    /// - `error.InvalidColour`: one text is not a colour.
+    pub fn parse(
+        /// The text of each colour.
+        hex: Hex,
+    ) Rgb.ParseError!Palette {
+        return .{
+            .text = try .parse(hex.text),
+            .background = try .parse(hex.background),
+            .accent = try .parse(hex.accent),
+            .muted = if (hex.muted) |text| try .parse(text) else null,
+            .border = if (hex.border) |text| try .parse(text) else null,
+        };
+    }
+};
+
+/// A part of a theme that a person can have trouble to read.
+pub const Problem = struct {
+    /// The name of the field, such as `"muted"`.
+    part: []const u8,
+    /// The contrast of its two colours, from 1 to 21.
+    contrast: f32,
+};
 
 /// Usual text.
 text: Style = .{},
@@ -54,6 +119,96 @@ pub const light: Theme = .{
     .selected = .{ .bold = true, .foreground = .{ .basic = .white }, .background = .{ .basic = .blue } },
     .button = .{ .foreground = .{ .basic = .white }, .background = .{ .basic = .black } },
 };
+
+/// Makes a theme from your colours. Each style has the background of the palette,
+/// so fill the screen with `text` before you draw.
+///
+/// ```zig
+/// const theme: stdx.Io.Terminal.Theme = .fromPalette(palette);
+/// screen.area().fill(" ", theme.text);
+/// ```
+///
+/// Returns the theme.
+pub fn fromPalette(
+    /// The colours.
+    palette: Palette,
+) Theme {
+    const background = palette.background;
+    const muted = palette.muted orelse Rgb.mix(palette.text, background, 0.3);
+    const border = palette.border orelse Rgb.mix(palette.text, background, 0.55);
+    const text = coloured(palette.text, background);
+    var selected = coloured(readableOn(palette.accent, palette), palette.accent);
+    selected.bold = true;
+    var header = text;
+    header.bold = true;
+    header.underline = true;
+
+    return .{
+        .text = text,
+        .muted = coloured(muted, background),
+        .accent = coloured(palette.accent, background),
+        .border = coloured(border, background),
+        .border_focused = coloured(palette.accent, background),
+        .selected = selected,
+        .button = coloured(background, palette.text),
+        .header = header,
+    };
+}
+
+/// Finds the first part with too little contrast. Use it in a test, or when a user
+/// gives a theme. It checks RGB and indexed colours only, because the user of a
+/// terminal chooses how the others look. It does not check `border`, which is not
+/// text.
+///
+/// ```zig
+/// if (theme.check(4.5)) |problem| std.log.warn("{s} is hard to read", .{problem.part});
+/// ```
+///
+/// Returns the problem, or `null` when all parts have the contrast.
+pub fn check(
+    /// The theme.
+    theme: Theme,
+    /// WCAG asks for 4.5 for usual text, and 3 for large text.
+    minimum: f32,
+) ?Problem {
+    const parts = [_][]const u8{ "text", "muted", "accent", "border_focused", "selected", "button", "header" };
+    inline for (parts) |part| {
+        const style = @field(theme, part);
+        if (rgbOf(style.foreground)) |foreground| {
+            if (rgbOf(style.background)) |background| {
+                const contrast = foreground.contrast(background);
+                if (contrast < minimum) return .{ .part = part, .contrast = contrast };
+            }
+        }
+    }
+
+    return null;
+}
+
+fn coloured(foreground: Rgb, background: Rgb) Style {
+    return .{ .foreground = .{ .rgb = foreground }, .background = .{ .rgb = background } };
+}
+
+/// Gives the colour of text on `behind`: one of the palette if it has enough
+/// contrast, else black or white.
+fn readableOn(behind: Rgb, palette: Palette) Rgb {
+    const own = higher(behind, palette.background, palette.text);
+    if (own.contrast(behind) >= 4.5) return own;
+
+    return higher(behind, .black, .white);
+}
+
+fn higher(behind: Rgb, one: Rgb, two: Rgb) Rgb {
+    return if (one.contrast(behind) >= two.contrast(behind)) one else two;
+}
+
+fn rgbOf(colour: Colour) ?Rgb {
+    return switch (colour) {
+        .default, .basic => null,
+        .indexed => |index| if (index < 16) null else .fromIndexed(index),
+        .rgb => |rgb| rgb,
+    };
+}
 
 /// Gives the theme for the colours of the terminal.
 ///
@@ -90,12 +245,14 @@ pub fn box(
     /// Picks `border_focused`.
     is_focused: bool,
 ) draw_module.Error!void {
+    var title_style = theme.text;
+    title_style.bold = is_focused;
     try draw_module.writeBox(area, &.{}, .{
         .title = title,
         .width = area.columns,
         .height = area.rows,
         .style = if (is_focused) theme.border_focused else theme.border,
-        .title_style = .{ .bold = is_focused },
+        .title_style = title_style,
     });
 }
 
@@ -187,6 +344,7 @@ pub fn dialog(
         .message = message,
         .buttons = buttons,
         .style = theme.border_focused,
+        .text_style = theme.text,
         .selected_style = theme.selected,
         .button_style = theme.button,
     };

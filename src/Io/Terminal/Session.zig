@@ -48,6 +48,12 @@ pub const Options = struct {
     colour_scheme: bool = false,
     /// Makes the terminal count a joined emoji as 2 cells, as the screen does.
     graphemes: bool = true,
+    /// The environment of the program, such as `init.environ_map`. With it, a
+    /// terminal with fewer colours gets the nearest ones.
+    environ: ?*const std.process.Environ.Map = null,
+    /// The colours of the terminal. `null` reads them from `environ`, and means
+    /// all colours without it.
+    colour_depth: ?terminal_module.ColourDepth = null,
     /// What Ctrl-C does. With `.bytes`, the program reads it and must end itself.
     interrupt_keys: RawMode.InterruptKeys = .bytes,
     /// Gives the keys.
@@ -140,6 +146,11 @@ pub fn start(
     session.mode = try terminal_module.detectMode(io, options.output);
     session.screen = try .init(gpa, try windowSize(io, options.output));
     errdefer session.screen.deinit(gpa);
+    if (options.colour_depth) |depth| {
+        session.screen.colour_depth = depth;
+    } else if (options.environ) |environ| {
+        session.screen.colour_depth = .detect(environ);
+    }
     try session.setUp();
 
     return session;

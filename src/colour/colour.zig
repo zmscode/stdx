@@ -12,6 +12,7 @@
 
 const std = @import("std");
 const Io = std.Io;
+const fmt = @import("../fmt/fmt.zig");
 
 /// One of the 16 colours that each colour terminal has. The user selects how each
 /// one looks.
@@ -103,24 +104,7 @@ pub const Rgb = struct {
         /// The full text, with no spaces.
         text: []const u8,
     ) ParseError!Rgb {
-        if (text.len != 4 and text.len != 7) return error.InvalidColour;
-        if (text[0] != '#') return error.InvalidColour;
-
-        var digits: [6]u8 = undefined;
-        for (text[1..], 0..) |byte, index| {
-            digits[index] = std.fmt.charToDigit(byte, 16) catch return error.InvalidColour;
-        }
-        // In the short form, each digit occurs two times: `#f80` is `#ff8800`.
-        if (text.len == 4) return .{
-            .r = digits[0] * 17,
-            .g = digits[1] * 17,
-            .b = digits[2] * 17,
-        };
-        return .{
-            .r = digits[0] * 16 + digits[1],
-            .g = digits[2] * 16 + digits[3],
-            .b = digits[4] * 16 + digits[5],
-        };
+        return fmt.parseColour(text);
     }
 
     /// Writes the colour as `#rrggbb`. Use it with `{f}`.

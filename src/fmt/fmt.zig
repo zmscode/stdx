@@ -34,6 +34,7 @@
 
 const std = @import("std");
 const mem = @import("../mem/mem.zig");
+const colour = @import("../colour/colour.zig");
 
 pub const ParseBoolError = error{
     /// The text is not one of the accepted spellings.
@@ -44,6 +45,11 @@ pub const ParseBoolError = error{
 pub const ParseBoolOptions = struct {
     /// Accepts each spelling with any mix of capital and small letters.
     ignore_case: bool = false,
+};
+
+pub const ParseColourError = error{
+    /// The text is not `#` and then 3 or 6 hexadecimal digits.
+    InvalidColour,
 };
 
 pub const ParseDecimalError = std.fmt.ParseIntError;
@@ -123,6 +129,36 @@ fn isOneOf(text: []const u8, spellings: []const []const u8, options: ParseBoolOp
     }
 
     return false;
+}
+
+/// Reads a colour in the form `#rgb` or `#rrggbb`. Each letter can be small or
+/// capital. `stdx.colour.Rgb.parse` does the same.
+///
+/// ```zig
+/// const orange = try stdx.fmt.parseColour("#f80"); // as #ff8800
+/// ```
+///
+/// Errors:
+/// - `error.InvalidColour`: the text has a different form.
+pub fn parseColour(
+    /// The full text, with no spaces.
+    text: []const u8,
+) ParseColourError!colour.Rgb {
+    if (text.len != 4 and text.len != 7) return error.InvalidColour;
+    if (text[0] != '#') return error.InvalidColour;
+
+    var digits: [6]u8 = undefined;
+    for (text[1..], 0..) |byte, index| {
+        digits[index] = std.fmt.charToDigit(byte, 16) catch return error.InvalidColour;
+    }
+    // In the short form, each digit occurs two times: `#f80` is `#ff8800`.
+    if (text.len == 4) return .{ .r = digits[0] * 17, .g = digits[1] * 17, .b = digits[2] * 17 };
+
+    return .{
+        .r = digits[0] * 16 + digits[1],
+        .g = digits[2] * 16 + digits[3],
+        .b = digits[4] * 16 + digits[5],
+    };
 }
 
 /// Parses a base 10 integer. The text is digits, with one `-` in front for a

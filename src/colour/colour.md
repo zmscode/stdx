@@ -45,7 +45,8 @@ and HSL are not here, because no program needs them yet.
 
 ## Limits
 
-- The terminal does not change an `.rgb` colour by itself. Call `toIndexed` or
-  `toBasic` when your terminal needs it.
+- A `stdx.Io.Terminal.Screen` changes a colour to one that the terminal shows.
+  The functions that write to a `std.Io.Terminal` do not. There, use
+  `stdx.Io.Terminal.ColourDepth.reduce`.
 - The 16 basic colours are different on each computer. The values are those of
   xterm.

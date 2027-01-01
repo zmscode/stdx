@@ -288,3 +288,14 @@ fn fuzzByteSize(_: void, smith: *testing.Smith) !void {
     var buffer: [32]u8 = undefined;
     _ = parseByteSize(buffer[0..smith.slice(&buffer)]) catch return;
 }
+
+test "parseColour reads the short and the long form" {
+    const short = try fmt.parseColour("#F80");
+    try testing.expectEqual(0xff, short.r);
+    try testing.expectEqual(0x88, short.g);
+    try testing.expectEqual(0, short.b);
+    try testing.expectEqualDeep(short, try fmt.parseColour("#ff8800"));
+    for ([_][]const u8{ "", "ff8800", "#ff88", "#gg8800", "#ff880000" }) |text| {
+        try testing.expectError(error.InvalidColour, fmt.parseColour(text));
+    }
+}

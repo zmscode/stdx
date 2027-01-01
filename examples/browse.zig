@@ -47,6 +47,8 @@ const App = struct {
     focus: Focused = .{},
     split: Terminal.Splitter = .{ .percent = 32, .min = 16, .rest_min = 30 },
     theme: Terminal.Theme = .dark,
+    /// `true` when the user gave the colours, so the terminal does not change them.
+    is_own_theme: bool = false,
     /// Open while the program asks to quit.
     dialog: ?Terminal.Dialog = null,
     hits: Terminal.Hits(Part) = .{},
@@ -77,10 +79,18 @@ pub fn main(init: std.process.Init) !void {
     var args = try init.minimal.args.iterateAllocator(init.arena.allocator());
     _ = args.skip();
     const start = args.next() orelse ".";
+    if (args.next()) |text| {
+        app.theme = ownTheme(text, args.next(), args.next()) catch return;
+        app.is_own_theme = true;
+    }
     app.path_len = try Io.Dir.cwd().realPathFile(init.io, start, &app.path_buffer);
     try open(&app);
 
-    const options: Terminal.Session.Options = .{ .hover = true, .colour_scheme = true };
+    const options: Terminal.Session.Options = .{
+        .hover = true,
+        .colour_scheme = true,
+        .environ = init.environ_map,
+    };
     const session = Terminal.Session.start(init.io, init.gpa, options) catch |err| switch (err) {
         error.NotATerminal => return std.log.err("the browser needs a terminal", .{}),
         else => |other| return other,
@@ -102,6 +112,25 @@ pub fn main(init: std.process.Init) !void {
 }
 
 const events_max = 64;
+
+/// Makes a theme from three colours, and refuses one that is hard to read.
+fn ownTheme(text: []const u8, background: ?[]const u8, accent: ?[]const u8) !Terminal.Theme {
+    const palette = Terminal.Theme.Palette.parse(.{
+        .text = text,
+        .background = background orelse "",
+        .accent = accent orelse "",
+    }) catch |err| {
+        std.log.err("give three colours, such as '#e0e0e0' '#101418' '#ff8800'", .{});
+        return err;
+    };
+    const theme: Terminal.Theme = .fromPalette(palette);
+    if (theme.check(4.5)) |problem| {
+        std.log.err("'{s}' is hard to read: contrast {d:.1}, and 4.5 is necessary", .{ problem.part, problem.contrast });
+        return error.LowContrast;
+    }
+
+    return theme;
+}
 
 /// Reads the folder at `app.path`.
 fn open(app: *App) !void {
@@ -224,7 +253,7 @@ fn change(app: *App, target: []const u8) !void {
 
 /// Changes the state for an event. Returns `false` to end the program.
 fn update(app: *App, event: Terminal.Event) !bool {
-    if (event == .colour_scheme) app.theme = .of(event.colour_scheme);
+    if (event == .colour_scheme and !app.is_own_theme) app.theme = .of(event.colour_scheme);
     if (event == .mouse) app.pointer_at = event.mouse.position;
     if (event == .key and event.key.is(.ctrl('c'))) return false;
     // The dialog is on top, so it comes first.
@@ -319,6 +348,7 @@ fn onFiles(app: *App, mouse: Terminal.Mouse, cell: Terminal.Position) !void {
 fn view(app: *App, area: Terminal.Region) !void {
     const header, const body, const footer = area.splitRows(.{ .{ .fixed = 1 }, .fill, .{ .fixed = 1 } });
     app.hits.clear();
+    area.fill(" ", app.theme.text);
     header.print(app.path(), app.theme.header);
     const left, const right = app.split.areas(body);
     try drawFiles(app, left);
@@ -334,7 +364,7 @@ fn drawFiles(app: *App, area: Terminal.Region) !void {
     const is_focused = app.focus.is(.files) or app.focus.is(.filter);
     try app.theme.box(area, "Files", is_focused);
     const filter, const list = area.inset(1).splitRows(.{ .{ .fixed = 2 }, .fill });
-    app.filter.draw(filter, .{ .placeholder = "/ to filter", .focused = app.focus.is(.filter) and app.dialog == null });
+    app.filter.draw(filter, .{ .style = app.theme.text, .placeholder = "/ to filter", .focused = app.focus.is(.filter) and app.dialog == null });
 
     var rows = draw.listRows(list, app.count, &app.list, app.theme.list());
     while (rows.next()) |row| {

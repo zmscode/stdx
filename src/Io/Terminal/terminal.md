@@ -70,7 +70,11 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Tabs`](widgets/Tabs.zig): a row of titles, and [`Dialog`](widgets/Dialog.zig): a question
   with buttons over the screen.
 - [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of
-  each part.
+  each part. `fromPalette` makes one from your colours, which `Theme.Palette.parse`
+  reads from hex text. `check` finds a part that is hard to read.
+- [`ColourDepth`](escape/colour_depth.zig): how many colours a terminal shows. Give
+  a `Session` the environment, and it writes the nearest colour that the terminal
+  shows.
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
   one call. `zig build demo` runs [a small program](../../../examples/tui.zig), and
   `zig build browse` runs [a file browser](../../../examples/browse.zig).
@@ -87,7 +91,7 @@ pub const panic = stdx.Io.Terminal.panic;
 ```
 
 ```zig
-const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{});
+const session: *stdx.Io.Terminal.Session = try .start(io, gpa, .{ .environ = init.environ_map });
 defer session.stop();
 
 while (true) {

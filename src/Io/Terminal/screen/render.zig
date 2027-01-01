@@ -10,6 +10,7 @@ const cell_module = @import("cell.zig");
 const Cell = cell_module.Cell;
 const Attributes = cell_module.Attributes;
 const Position = terminal_module.Position;
+const ColourDepth = terminal_module.ColourDepth;
 
 /// Starts a frame: synchronized output, a hidden cursor and no style.
 const frame_start = "\x1b[?2026h\x1b[?25l\x1b[0m";
@@ -20,6 +21,7 @@ const frame_end = "\x1b[?2026l";
 const Pen = struct {
     out: *Io.Writer,
     colours: bool,
+    depth: ColourDepth,
     /// The cell of the cursor, or `null` when it is not certain.
     cursor: ?Position = null,
     attributes: Attributes = .{},
@@ -52,7 +54,11 @@ pub fn render(
     const all = screen.stale;
     // A write that fails leaves the screen stale.
     screen.stale = true;
-    var pen: Pen = .{ .out = terminal.writer, .colours = terminal.mode == .escape_codes };
+    var pen: Pen = .{
+        .out = terminal.writer,
+        .colours = terminal.mode == .escape_codes,
+        .depth = screen.colour_depth,
+    };
 
     try writeCells(screen, &pen, all);
     try finish(screen, &pen, all);
@@ -160,8 +166,8 @@ fn writeMove(out: *Io.Writer, position: Position) Io.Writer.Error!void {
 
 /// Writes the parts of the style of `cell` that the terminal does not have.
 fn writeStyle(pen: *Pen, cell: *const Cell) Io.Writer.Error!void {
-    const foreground = if (pen.colours) cell.foreground else 0;
-    const background = if (pen.colours) cell.background else 0;
+    const foreground = if (pen.colours) shownColour(pen.depth, cell.foreground) else 0;
+    const background = if (pen.colours) shownColour(pen.depth, cell.background) else 0;
     const old: u8 = @bitCast(pen.attributes);
     const new: u8 = @bitCast(cell.attributes);
     if (old == new and foreground == pen.foreground and background == pen.background) return;
@@ -185,6 +191,20 @@ fn writeStyle(pen: *Pen, cell: *const Cell) Io.Writer.Error!void {
     pen.foreground = foreground;
     pen.background = background;
     try pen.out.writeAll(code.bytes[0..code.len]);
+}
+
+/// Gives the colour of a cell as the terminal can show it. Both are from
+/// `packColour`.
+fn shownColour(depth: ColourDepth, bits: u32) u32 {
+    const kind = bits >> 24;
+    // The default and the basic colours are on each terminal.
+    if (depth == .full or kind < 2) return bits;
+    const colour: terminal_module.Colour = if (kind == 2)
+        .{ .indexed = @truncate(bits) }
+    else
+        .{ .rgb = .{ .r = @truncate(bits >> 16), .g = @truncate(bits >> 8), .b = @truncate(bits) } };
+
+    return cell_module.packColour(depth.reduce(colour));
 }
 
 /// Adds the numbers of the attributes in `bits`.

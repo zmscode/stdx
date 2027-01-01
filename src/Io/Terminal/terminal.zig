@@ -30,6 +30,7 @@ pub const panic = @import("../../os/TerminalGuard.zig").panic;
 pub const ListState = @import("widgets/ListState.zig");
 pub const Pointer = @import("escape/pointer.zig").Pointer;
 pub const Feature = @import("escape/feature.zig").Feature;
+pub const ColourDepth = @import("escape/colour_depth.zig").ColourDepth;
 pub const Splitter = @import("widgets/Splitter.zig");
 pub const TextView = @import("widgets/TextView.zig");
 pub const Focus = @import("widgets/focus.zig").Focus;

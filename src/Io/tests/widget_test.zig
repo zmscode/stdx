@@ -199,6 +199,49 @@ test "the mouse goes to the part on top, and a drag stays with it" {
     try testing.expectEqual(.under, hits.route(wheel).?.id);
 }
 
+test "a palette from hex text makes a theme that a person can read" {
+    const palette: terminal.Theme.Palette = try .parse(.{ .text = "#e0e0e0", .background = "#101418", .accent = "#f80" });
+    const theme: terminal.Theme = .fromPalette(palette);
+    try testing.expectEqual(null, theme.check(4.5));
+    try testing.expectEqualDeep(terminal.Colour{ .rgb = palette.background }, theme.selected.foreground);
+
+    const grey: terminal.Theme = .fromPalette(try .parse(.{ .text = "#777", .background = "#666", .accent = "#f80" }));
+    try testing.expectEqualStrings("text", grey.check(4.5).?.part);
+    try testing.expectError(error.InvalidColour, terminal.Theme.Palette.parse(.{ .text = "red", .background = "#000", .accent = "#fff" }));
+    // The built-in themes use the colours that the user of the terminal chose.
+    try testing.expectEqual(null, terminal.Theme.dark.check(21));
+}
+
+test "a terminal gets the nearest colour that it shows" {
+    var environ: std.process.Environ.Map = .init(testing.allocator);
+    defer environ.deinit();
+    try testing.expectEqual(.full, terminal.ColourDepth.detect(&environ));
+    try environ.put("TERM", "xterm");
+    try testing.expectEqual(.basic, terminal.ColourDepth.detect(&environ));
+    try environ.put("TERM", "xterm-256color");
+    try testing.expectEqual(.indexed, terminal.ColourDepth.detect(&environ));
+    try environ.put("COLORTERM", "truecolor");
+    try testing.expectEqual(.full, terminal.ColourDepth.detect(&environ));
+
+    const orange: terminal.Colour = .{ .rgb = .{ .r = 255, .g = 135, .b = 0 } };
+    const expected = [_]struct { terminal.ColourDepth, []const u8 }{
+        .{ .full, "38;2;255;135;0" },
+        .{ .indexed, "38;5;208" },
+        // The nearest of the 16 to this orange is bright red.
+        .{ .basic, "91" },
+    };
+    for (expected) |case| {
+        var screen: terminal.Screen = try .init(testing.allocator, .{ .rows = 1, .columns = 2 });
+        defer screen.deinit(testing.allocator);
+        screen.colour_depth = case[0];
+        screen.area().print("a", .{ .foreground = orange });
+        var buffer: [256]u8 = undefined;
+        var out: std.Io.Writer = .fixed(&buffer);
+        try screen.render(.{ .writer = &out, .mode = .escape_codes });
+        try testing.expect(std.mem.find(u8, out.buffered(), case[1]) != null);
+    }
+}
+
 test "fuzz a text view with any text" {
     try testing.fuzz({}, fuzzView, .{});
 }

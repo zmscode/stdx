@@ -46,6 +46,8 @@ pub const DrawOptions = struct {
     width: u16 = 48,
     /// The style of the border.
     style: Style = .{},
+    /// The style of the title, the message and the space in the box.
+    text_style: Style = .{},
     /// The style of the selected button.
     selected_style: Style = .{ .bold = true, .foreground = .{ .basic = .black }, .background = .{ .basic = .cyan } },
     /// The style of the other buttons.
@@ -89,17 +91,18 @@ pub fn draw(
 
     // The borders, an empty line above and below the message, and the buttons.
     const box = area.centred(.{ .rows = rows +| 5, .columns = width });
-    box.clear();
+    box.fill(" ", options.text_style);
     try draw_module.writeBox(box, &.{}, .{
         .title = options.title,
         .width = box.columns,
         .height = box.rows,
         .style = options.style,
+        .title_style = options.text_style,
     });
     const inside = box.inset(1).sub(.{ .column = 1 }, .{ .rows = box.rows, .columns = box.columns -| 4 });
     lines = .{ .text = options.message, .width = inside.columns };
     var row: u16 = 0;
-    while (lines.next()) |line| : (row +|= 1) inside.row(row +| 1).print(line, .{});
+    while (lines.next()) |line| : (row +|= 1) inside.row(row +| 1).print(line, options.text_style);
     dialog.drawButtons(inside.row(rows +| 2), options);
 }
 

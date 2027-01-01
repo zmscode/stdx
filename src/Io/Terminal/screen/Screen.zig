@@ -53,6 +53,9 @@ shown_cursor: ?Position = null,
 pointer: Pointer = .default,
 /// The shape that the terminal has.
 shown_pointer: Pointer = .default,
+/// The colours of the terminal. `render` writes the nearest colour that it shows.
+/// Call `invalidate` if you change it after a `render`.
+colour_depth: terminal_module.ColourDepth = .full,
 /// `true` when the terminal can show something other than `shown`.
 stale: bool = true,
 
@@ -121,6 +124,7 @@ pub fn resize(
     new.cursor = screen.cursor;
     new.pointer = screen.pointer;
     new.shown_pointer = screen.shown_pointer;
+    new.colour_depth = screen.colour_depth;
     screen.deinit(gpa);
     screen.* = new;
 }
