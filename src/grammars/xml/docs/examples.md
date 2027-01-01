@@ -38,3 +38,35 @@ pub fn main(init: std.process.Init) !void {
     };
 }
 ```
+
+## Write a document
+
+The writer escapes each text. `finish` checks that each element ended.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+pub fn main(init: std.process.Init) !void {
+    var buffer: [1024]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+
+    var open: [8]stdx.grammars.xml.Writer.Open = undefined;
+    var names: [8][]const u8 = undefined;
+    var writer: stdx.grammars.xml.Writer = .init(
+        &stdout.interface,
+        .{ .open = &open, .attributes = &names },
+        .{ .indent = 2 },
+    );
+
+    try writer.declaration();
+    try writer.start("library");
+    try writer.start("book");
+    try writer.attribute("year", "1969");
+    try writer.text("Ubik & others");
+    try writer.end();
+    try writer.end();
+    try writer.finish();
+    try stdout.interface.flush();
+}
+```

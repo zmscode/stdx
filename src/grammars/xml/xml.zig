@@ -27,3 +27,5 @@ pub const Decoding = decoding.Decoding;
 pub const Element = tag.Element;
 /// Reads an XML text, one event at a time.
 pub const Reader = @import("Reader.zig");
+/// Writes XML as it goes.
+pub const Writer = @import("Writer.zig");

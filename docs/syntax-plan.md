@@ -362,7 +362,7 @@ try writer.finish();
 - `attributeBegin`, `attributeValue` and `attributeEnd` write one long value in
   parts, with no buffer.
 - Errors: `InvalidName`, `InvalidCharacter`, `InvalidComment`,
-  `DuplicateAttribute`, `LateAttribute`, `Unbalanced`, `TooDeep`,
+  `InvalidCData`, `DuplicateAttribute`, `LateAttribute`, `Unbalanced`, `TooDeep`,
   `TooManyAttributes` and `WriteFailed`.
 - `indent` is 0 unless the caller sets it, which adds no line breaks. An element
   with text gets no indent, because the spaces would change its text.
@@ -518,7 +518,7 @@ A move and a change are in different commits, so that the review is easy.
 
 - [x] 14. Add `Tree`.
 - [x] 15. Add `xml.Reader`.
-- [ ] 16. Add `xml.Writer`.
+- [x] 16. Add `xml.Writer`.
 - [ ] 17. Add `xml.Document`, with `write`.
 
 ### Phase 5: SVG

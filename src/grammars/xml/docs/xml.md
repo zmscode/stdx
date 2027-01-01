@@ -1,10 +1,11 @@
 # stdx.grammars.xml
 
-XML, as far as SVG and most data files use it.
+XML, as far as SVG and most data files use it, to read and to write.
 
 ## When to use it
 
 - You read SVG, a configuration or a data file that is XML.
+- You write XML, and want its text escaped for you.
 - You want the line and the column of a wrong part.
 
 The module is not a full XML processor. Read [Limits](#limits) first.
@@ -18,11 +19,19 @@ The module is not a full XML processor. Read [Limits](#limits) first.
 - `decode` and `decodeAlloc`: the text that a part of the file stands for.
 - `Decoding` and `DecodeError`: where the text is, and why it cannot be decoded.
 
+### Write
+
+- `Writer`: elements, attributes, text, CDATA and comments, as you go.
+- `Writer.Buffers`, `Writer.Options` and `Writer.Open`: your memory and the
+  indent.
+- `Writer.Error`: why the writer refused a call.
+
 ## Defaults
 
 - `Reader.Options.diagnostic`: `null`, so the caller gets no place of an error.
 - `Reader.Options.attributes_max`: 256 for each element.
 - The largest depth is the length of `Reader.Buffers.open`, which you give.
+- `Writer.Options.indent`: 0, which adds no line ends and no spaces.
 
 ## Behaviour
 
@@ -39,7 +48,14 @@ The module is not a full XML processor. Read [Limits](#limits) first.
 - A `\r\n` and a lone `\r` decode to `\n`. In a value of an attribute, each line end
   and tab decodes to a space.
 - `decodeAlloc` gives your input back when nothing changes. Use an arena.
-- The reader keeps no state outside itself.
+- The writer does not allocate. It keeps the names that you give until their
+  element ends, so keep them.
+- The writer checks each input before it writes. A refused call writes nothing.
+- The writer escapes the text and the values. Give it plain text.
+- With an indent, an element with text gets no line ends, because they would
+  change the text. Write the text before the first child.
+- The writer does not flush.
+- The module keeps no state outside a reader or a writer.
 
 ## Design
 
@@ -51,6 +67,8 @@ attacks in which a short file grows to gigabytes.
 
 A diagnostic holds no text of the input.
 
+The writer streams, so a large document needs no memory for its tree.
+
 ## Limits
 
 - UTF-8 only.
@@ -60,3 +78,5 @@ A diagnostic holds no text of the input.
   `error.UnknownEntity`. Some drawing programs write such files.
 - It accepts each character that is not ASCII in a name. XML refuses some of them.
 - It does not read the inside of a `<!DOCTYPE>`, and accepts some wrong ones.
+- A reader refuses more than 256 attributes of one element, unless you permit
+  more. The writer permits as many as your buffer holds.
