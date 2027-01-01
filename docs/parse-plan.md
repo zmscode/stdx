@@ -7,10 +7,11 @@ When you complete a step, tick it here. Record each change in the changelog.
 
 ## Goal
 
-One collection holds each text format of `stdx`, on a shared core:
+One collection holds the text formats of `stdx`, on a shared core:
 
 - Each format uses only the layers that it needs.
-- Each format reports an error in the same way: kind, line and column.
+- Each format in the collection reports an error in the same way: kind, line and
+  column.
 - A person can use the core to write a parser for their own format.
 - The API does not have to match `std`.
 
@@ -19,36 +20,38 @@ Mermaid. Each one is a large project. Decide on them after the core is stable.
 
 ## Names
 
-The collection is `stdx.parse`. The core is at the top, and each format is a
-namespace in it:
+`stdx.parse` is a working name, which the review can change. The core is at the
+top, and the formats are in `formats`:
 
 ```text
-stdx.parse.Cursor        core
-stdx.parse.Diagnostic    core
-stdx.parse.Lexer         core
-stdx.parse.csv           format: Reader, Writer, Records
-stdx.parse.json          format
-stdx.parse.zon           format
-stdx.parse.xml           format, new
-stdx.parse.svg           format, new, uses xml
+stdx.parse.Cursor         core
+stdx.parse.Diagnostic     core
+stdx.parse.Lexer          core
+stdx.parse.formats.csv    format: Reader, Writer, Records
+stdx.parse.formats.env    format: .env files and environment variables
+stdx.parse.formats.xml    format, new
+stdx.parse.formats.svg    format, new, uses xml
 ```
 
 A format joins the collection when it is complete. The collection also holds the
 writers of a format, such as `csv.Writer`.
 
-This removes `stdx.csv`, `stdx.json` and `stdx.zon`. Each program that uses them
-must change, and this includes `toolsx`. `stdx` has no released version, so the
-plan makes one change and keeps no aliases.
+`stdx.json` and `stdx.zon` stay where they are, because each one is the parallel
+of a part of `std`. This plan does not change them.
+
+The plan removes `stdx.csv` and `stdx.env`. Each program that uses them must
+change. `toolsx` uses neither. `stdx` has no released version, so the plan makes
+one change and keeps no aliases.
 
 ## Layers
 
-| Layer  | Gives                                              | Allocates  |
-| ------ | -------------------------------------------------- | ---------- |
-| Source | `Cursor`, `Span`, line and column, `Diagnostic`    | No         |
-| Scan   | The next byte from a set, many bytes at a time     | No         |
-| Lexer  | Tokens, from rules that are known at `comptime`     | No         |
-| Parser | `peek`, `accept`, `expect`, a depth limit, recovery | No         |
-| Tree   | Tokens and nodes in `std.MultiArrayList`            | Yes        |
+| Layer  | Gives                                               | Allocates |
+| ------ | --------------------------------------------------- | --------- |
+| Source | `Cursor`, `Span`, line and column, `Diagnostic`     | No        |
+| Scan   | The next byte from a set, many bytes at a time      | No        |
+| Lexer  | Tokens, from rules that are known at `comptime`     | No        |
+| Parser | `peek`, `accept`, `expect`, a depth limit, recovery | No        |
+| Tree   | Tokens and nodes in `std.MultiArrayList`            | Yes       |
 
 You write a parser as recursive descent on top of the layers. There are no parser
 combinators: Zig has no closures, and their errors are hard to read.
@@ -87,17 +90,16 @@ A `u32` offset limits a tree to text below 4 GiB. A longer text is an error.
 
 ## Formats
 
-| Format   | Layers                     | Work                                                |
-| -------- | -------------------------- | --------------------------------------------------- |
-| CSV      | Source, Scan               | Move it. Replace the loop that reads one byte       |
-| JSON     | Source, Scan               | Move it. Use the shared `Diagnostic`                |
-| ZON      | Source                     | Move it. Use the shared `Diagnostic`                |
-| XML      | All                        | New: a pull reader, then a tree                     |
-| SVG      | XML, and Lexer for paths   | New                                                 |
-| TOML, INI | Lexer, Parser             | Later                                               |
+| Format    | Layers                   | Work                                          |
+| --------- | ------------------------ | --------------------------------------------- |
+| CSV       | Source, Scan             | Move it. Replace the loop that reads one byte |
+| env       | Source, Scan             | Move it. Use the shared `Diagnostic`          |
+| XML       | All                      | New: a pull reader, then a tree               |
+| SVG       | XML, and Lexer for paths | New                                           |
+| TOML, INI | Lexer, Parser            | Later                                         |
 
-Do not rewrite the fast parsers of JSON and ZON to use the Lexer. They are fast
-because each one is written for its format.
+The values of a `.env` file are often secrets. Thus the shared `Diagnostic` never
+holds text from the input.
 
 ### XML
 
@@ -117,42 +119,40 @@ because each one is written for its format.
 
 - [ ] 1. Write `Cursor`, `Span`, `Diagnostic` and the scan functions, with tests.
 - [ ] 2. Measure the speed of `csv.Reader`.
-- [ ] 3. Move CSV to `stdx.parse.csv` on the core. All its tests pass, and it is not
-      slower.
-- [ ] 4. Write the Lexer and the Parser, with the XML pull reader.
-- [ ] 5. Add the XML tree with `MultiArrayList`.
-- [ ] 6. Add SVG.
-- [ ] 7. Move JSON and ZON into the collection.
+- [ ] 3. Move CSV to `stdx.parse.formats.csv` on the core. All its tests pass, and it
+      is not slower.
+- [ ] 4. Move `env` to `stdx.parse.formats.env` on the core. All its tests pass.
+- [ ] 5. Write the Lexer and the Parser, with the XML pull reader.
+- [ ] 6. Add the XML tree with `MultiArrayList`.
+- [ ] 7. Add SVG.
 - [ ] 8. Add the CSV columns.
 
-The API of the core is not stable until step 4 is complete. CSV and XML are very
+The API of the core is not stable until step 5 is complete. CSV and XML are very
 different, so the two of them test it.
 
 ## Risks
 
-| Risk                                      | What to do                                   |
-| ----------------------------------------- | -------------------------------------------- |
-| A shared layer makes a parser slower      | Measure before and after each move           |
-| The core fits only the first format       | Keep it unstable until XML works             |
-| The move breaks programs that use `stdx`  | Do each move in one commit, with a changelog |
-| The scope grows                           | Add a format only when a program needs it    |
+| Risk                                     | What to do                                   |
+| ---------------------------------------- | -------------------------------------------- |
+| A shared layer makes a parser slower     | Measure before and after each move           |
+| The core fits only the first format      | Keep it unstable until XML works             |
+| The move breaks programs that use `stdx` | Do each move in one commit, with a changelog |
+| The scope grows                          | Add a format only when a program needs it    |
 
 ## Sources
 
-| Source                                                         | Idea to take                                |
-| -------------------------------------------------------------- | ------------------------------------------- |
-| [lexy](https://github.com/foonathan/lexy)                      | Explicit lookahead and good errors          |
-| [parser-toolkit](https://github.com/ikskuh/parser-toolkit)     | A tokenizer apart from the parser core      |
-| [re2c](https://github.com/skvadrik/re2c)                       | Rules become direct branches, at `comptime`  |
-| [participle](https://github.com/alecthomas/participle)         | A grammar on the fields of a struct, later  |
-| [nom](https://github.com/rust-bakery/nom)                      | Small parts that work on slices             |
+| Source                                                     | Idea to take                                |
+| ---------------------------------------------------------- | ------------------------------------------- |
+| [lexy](https://github.com/foonathan/lexy)                  | Explicit lookahead and good errors          |
+| [parser-toolkit](https://github.com/ikskuh/parser-toolkit) | A tokenizer apart from the parser core      |
+| [re2c](https://github.com/skvadrik/re2c)                   | Rules become direct branches, at `comptime` |
+| [participle](https://github.com/alecthomas/participle)     | A grammar on the fields of a struct, later  |
+| [nom](https://github.com/rust-bakery/nom)                  | Small parts that work on slices             |
 
 Check the licence of each source before you copy code, and record the code in
 [THIRD_PARTY.md](../THIRD_PARTY.md).
 
 ## Questions for the review
 
-1. Is `stdx.parse` the right name, when the collection also holds writers? The
-   other name is `stdx.formats`.
-2. Does `env` also give its dotenv reader to the collection?
-3. Do JSON and ZON move, or only the new formats and CSV? The proposal moves them.
+1. What is the name of the collection? The choices are `syntax`, `text`, `codec`,
+   `data`, `grammar` and `parse`.
