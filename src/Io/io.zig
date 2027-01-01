@@ -1,4 +1,5 @@
-//! Writers, paths, file types and terminals that `std.Io` does not have. See io.md.
+//! Writers, paths, file watching, prompts, file types and terminals that
+//! `std.Io` does not have. See io.md.
 //!
 //! ```zig
 //! // Keep at most 4 KiB of a message in memory.
@@ -10,6 +11,28 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ByteSize = @import("../mem/mem.zig").ByteSize;
+const prompt = @import("prompt.zig");
+const files = @import("files.zig");
+const Io = std.Io;
+
+pub const Watcher = @import("Watcher.zig");
+/// A file or a folder that `Path.list` found.
+pub const Entry = files.Entry;
+/// The result of `Path.list`.
+pub const Listing = files.Listing;
+/// The options of `Path.list`.
+pub const ListOptions = files.ListOptions;
+
+pub const PromptError = prompt.PromptError;
+pub const PasswordError = prompt.PasswordError;
+/// Asks for one line of text.
+pub const ask = prompt.ask;
+/// Asks for yes or no.
+pub const confirm = prompt.confirm;
+/// Asks for one item of a list.
+pub const choose = prompt.choose;
+/// Asks for a secret, and does not show it.
+pub const password = prompt.password;
 
 pub const Path = @import("Path.zig");
 pub const FileType = @import("FileType.zig").FileType;
@@ -44,4 +67,54 @@ pub fn allocPrint(
     try out.print(format, args);
 
     return out.toOwnedSlice();
+}
+
+/// Prints a line or more to stdout, and sends it at once. One call is enough: it
+/// needs no buffer, writer or flush of yours.
+///
+/// ```zig
+/// try stdx.Io.print(io, "found {d} files\n", .{count});
+/// ```
+///
+/// Each call is one or more writes to the system. For many lines in a loop, make
+/// one writer and flush it at the end. Calls from two tasks at the same time can
+/// mix their text.
+///
+/// Errors:
+/// - `error.WriteFailed`: stdout cannot take the text, such as a closed pipe.
+pub fn print(
+    /// Does the write.
+    io: Io,
+    /// As for `std.Io.Writer.print`. It adds no line end.
+    comptime format: []const u8,
+    /// The values that `format` names.
+    args: anytype,
+) Io.Writer.Error!void {
+    return printFile(io, .stdout(), format, args);
+}
+
+/// As `print`, to a file that you give, such as `.stderr()`.
+///
+/// ```zig
+/// try stdx.Io.printFile(io, .stderr(), "warning: {s}\n", .{message});
+/// ```
+///
+/// It writes at the position of the file, as a stream does.
+///
+/// Errors:
+/// - `error.WriteFailed`: the file cannot take the text.
+pub fn printFile(
+    /// Does the write.
+    io: Io,
+    /// Gets the text.
+    file: Io.File,
+    /// As for `std.Io.Writer.print`.
+    comptime format: []const u8,
+    /// The values that `format` names.
+    args: anytype,
+) Io.Writer.Error!void {
+    var buffer: [1024]u8 = undefined;
+    var out = file.writerStreaming(io, &buffer);
+    try out.interface.print(format, args);
+    try out.interface.flush();
 }

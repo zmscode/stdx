@@ -56,9 +56,7 @@
 ### `stdx.Io`
 
 - [ ] some Io functions to reduce boilerplate when using readers/writers
-- [ ] (?) a bounded reader, similar to `stdx.Io.BoundedWriter`
 - [ ] add some functionality for making async io easier
-    - [ ] (?) may need to implement some Promise/Future types
 
 ### `stdx.Io.Terminal`
 
@@ -316,3 +314,9 @@
     - retries and time limits need a number, and `std.http.Client` has the other options
 - (?) potentially add an `Owned(T)`/`Borrowed(T)` type system
     - from: `stdx.mem`
+- (?) a bounded reader, similar to `stdx.Io.BoundedWriter`
+    - from: `stdx.Io`
+    - `std.Io.Reader.limited` does this work
+- (?) Promise/Future types
+    - from: `stdx.Io`, "add some functionality for making async io easier"
+    - `std.Io` has futures, groups and queues

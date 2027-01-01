@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- `stdx.Io.Path.writeFile` replaces a file in one step, so a crash leaves the
+  old contents or the new ones. It keeps the permissions and a link.
 - `stdx.json.parse` is faster for small texts: about 1.6 times for 2 million
   documents of one line each, and for a small config. Numbers with an exponent
   are about 1.8 times as fast.
@@ -53,6 +55,13 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 #### Added
 
 - `zig build json-speed` measures `stdx.json` against `std.json`.
+- `stdx.Io.Path` has `appendFile`, `replaceInFile`, `list`, `copy`, `move`,
+  `deleteDir` and `deleteTree`.
+- `stdx.Io.Watcher` and `paths.watch`, which tell when files are created,
+  modified or removed.
+- `stdx.Io.print` and `printFile`, to write formatted text with one call.
+- `stdx.Io.ask`, `confirm`, `choose` and `password`, to ask the person at the
+  terminal.
 - `stdx.json.parseBorrowed`: `parse` without the copy of the text. Strings of
   the result point into the text.
 - `stdx.Io.Path.stat`: the size, kind, permissions and times of a path.

@@ -1,11 +1,15 @@
 # stdx.Io
 
-Writers, paths, file types and terminals that `std.Io` does not have.
+Writers, paths, file watching, prompts, file types and terminals that `std.Io`
+does not have.
 
 ## When to use it
 
 - You collect output in memory, and another program controls how much there is.
 - A person writes a path, such as `~/notes`, that must work on each system.
+- You add, change, copy or remove files and folders.
+- A program must act when a file changes.
+- You print one line, or ask the person a question.
 - You have a file, and want its type, its category or its media type.
 - You want styles, links or the clipboard of a terminal.
 - You want the size of the terminal window.
@@ -27,12 +31,40 @@ Writers, paths, file types and terminals that `std.Io` does not have.
   `appPath` finds the folder of your program on each system, and `findUp` finds
   the top of a project from a folder inside it. `stat` gives the size, kind,
   permissions and times of a file.
+- `writeFile` replaces a file in one step. `appendFile` and `replaceInFile`
+  change one.
+- `list`, `copy`, `move`, `deleteFile`, `deleteDir` and `deleteTree`: the
+  other work with files and folders.
 
 ```zig
 const paths: stdx.Io.Path = .init(io, init.environ_map);
 const file = try paths.appPath(gpa, .config, "notes", "settings.zon");
 defer gpa.free(file);
 if (!try paths.exists(file)) try paths.writeFile(file, ".{}");
+```
+
+### Watching
+
+- [`Watcher`](Watcher.zig): tells you about each new, changed and removed file.
+  `paths.watch` makes one.
+
+```zig
+var watcher = try paths.watch(gpa, &.{ "src", "config.zon" }, .{});
+defer watcher.deinit();
+// Wait at most one second.
+if (try watcher.next(.fromSeconds(1))) |change| try reload(change.path);
+```
+
+### Printing and questions
+
+- [`print` and `printFile`](io.zig): formatted text to stdout or a file, with
+  no writer of your own.
+- [`ask`, `confirm`, `choose` and `password`](prompt.zig): questions on the
+  terminal. They need no `Session`.
+
+```zig
+try stdx.Io.print(io, "found {d} files\n", .{count});
+if (try stdx.Io.confirm(io, "Delete them?", .no)) try paths.deleteTree(gpa, "build");
 ```
 
 ### File types
@@ -90,6 +122,23 @@ because a part of a value cannot be read.
 failure. Code that takes a `*std.Io.Writer` uses the `writer` field. `std` permits
 only `error.WriteFailed` there, so the `err` field holds the cause.
 
+`print` makes a buffer, writes and flushes in each call. Thus nothing stays in a
+buffer when the program ends, and `stdx` keeps no global writer.
+
+The questions go to stderr, so that stdout stays free for the output. They read
+one byte at a time, and thus lose no answer to a later question.
+
+`writeFile` writes a new file, syncs it and then gives it the name of the old
+one.
+
+`deleteTree` refuses the root, the home folder, the current folder and their
+parents. A typed path such as `~` or `..` is too easy to give by mistake.
+
+`Watcher` reads the folders again and again. The system calls for file events
+are different on each system, and network drives do not send them. One simple
+way that works everywhere was the better start. The API permits a faster one
+later.
+
 `FileType` has the common types only, because a full list has no end. Add a
 type when a project needs it. It is an enum, so a `switch` on it shows each
 place that a new type changes. Each type has one category. A fact that cuts
@@ -106,3 +155,9 @@ across categories, such as `isText`, is a function.
 - A reader that streams into a full writer can return `error.WriteFailed` before
   it finds its own end. This also occurs when `on_full` is `.truncate`.
 - There is no bounded reader. `std.Io.Reader.limited` does that work.
+- `Watcher` sees a change after at most one `interval`. A file that appears and
+  goes between two looks gives no change. A large tree costs processor time.
+- `writeFile` gives the file a new identity, so a hard link keeps the old
+  contents. `appendFile` is not safe from two writers at the same time.
+- `copy` is not one step. After a failure, a part of the copy can stay.
+- The tests of these functions did not run on Windows or Linux.

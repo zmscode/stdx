@@ -27,6 +27,10 @@ const Allocator = std.mem.Allocator;
 const Environ = std.process.Environ;
 const ByteSize = @import("../mem/mem.zig").ByteSize;
 const folders = @import("../os/folders.zig");
+const zon = @import("../zon/zon.zig");
+const assert = @import("../debug/debug.zig").assert;
+const files = @import("files.zig");
+const Watcher = @import("Watcher.zig");
 
 const Path = @This();
 
@@ -219,19 +223,19 @@ pub fn join(
     /// The parts.
     parts: []const []const u8,
 ) (Allocator.Error || ResolveError)![]u8 {
-    var list: std.ArrayList(u8) = .empty;
-    defer list.deinit(gpa);
+    var joined: std.ArrayList(u8) = .empty;
+    defer joined.deinit(gpa);
 
     for (parts) |part| {
-        const name = if (list.items.len == 0) part else std.mem.trimStart(u8, part, "/\\");
+        const name = if (joined.items.len == 0) part else std.mem.trimStart(u8, part, "/\\");
         if (name.len == 0) continue;
-        if (list.items.len > 0 and !isSeparator(list.items[list.items.len - 1])) {
-            try list.append(gpa, '/');
+        if (joined.items.len > 0 and !isSeparator(joined.items[joined.items.len - 1])) {
+            try joined.append(gpa, '/');
         }
-        try list.appendSlice(gpa, name);
+        try joined.appendSlice(gpa, name);
     }
 
-    return paths.expand(gpa, list.items);
+    return paths.expand(gpa, joined.items);
 }
 
 /// Gives a path in the folder where this system keeps the files of a program. Thus
@@ -379,13 +383,16 @@ pub fn readFileAlloc(
     return paths.dir.readFileAlloc(paths.io, path, gpa, limit);
 }
 
-/// Writes a whole file, and makes the folders that it needs.
+/// Writes a whole file, and makes the folders that it needs. The change is one
+/// step: after a crash or a full disk, the file has the old contents or the new
+/// ones, and never a part. An old file keeps its permissions, and a link stays a
+/// link.
 ///
 /// ```zig
 /// try paths.writeFile("~/notes/today.txt", "hello");
 /// ```
 ///
-/// Errors: see `createFile` and `std.Io.File.writeStreamingAll`.
+/// Errors: see `ResolveError` and `stdx.zon.writeBytes`.
 pub fn writeFile(
     /// The handler.
     paths: Path,
@@ -393,11 +400,190 @@ pub fn writeFile(
     text: []const u8,
     /// The new contents.
     data: []const u8,
-) (ResolveError || Io.Dir.CreateDirPathError || Io.File.OpenError || Io.File.Writer.Error)!void {
-    const file = try paths.createFile(text);
-    defer file.close(paths.io);
-    try file.writeStreamingAll(paths.io, data);
+) WriteFileError!void {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    var target: [Io.Dir.max_path_bytes]u8 = undefined;
+    var path: []const u8 = try paths.resolve(&buffer, text);
+    const found = paths.dir.statFile(paths.io, path, .{ .follow_symlinks = false }) catch |err| switch (err) {
+        error.FileNotFound => null,
+        // lint:allow switch_else: each other error goes to the caller.
+        else => |other| return other,
+    };
+    // A new file in place of a link would leave the file that it names as it was.
+    if (found != null and found.?.kind == .sym_link) {
+        path = target[0..try paths.dir.realPathFile(paths.io, path, &target)];
+    }
+
+    try zon.writeBytes(paths.io, paths.dir, path, data);
 }
+
+/// Why `writeFile` failed.
+pub const WriteFileError = ResolveError || zon.WriteError || Io.Dir.StatFileError ||
+    Io.Dir.RealPathFileError;
+
+/// Adds to the end of a file. It makes the file and its folders if they are not
+/// there. Two programs that add at the same time can lose text.
+///
+/// ```zig
+/// try paths.appendFile("~/notes/log.txt", "one more line\n");
+/// ```
+///
+/// Errors: see `ResolveError`, `std.Io.Dir.createFile` and
+/// `std.Io.File.writePositionalAll`.
+pub fn appendFile(
+    /// The handler.
+    paths: Path,
+    /// The path as a person wrote it.
+    text: []const u8,
+    /// The bytes to add.
+    data: []const u8,
+) AppendError!void {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try paths.resolve(&buffer, text);
+    if (std.fs.path.dirname(path)) |parent| try paths.dir.createDirPath(paths.io, parent);
+    const file = try paths.dir.createFile(paths.io, path, .{ .truncate = false });
+    defer file.close(paths.io);
+
+    const end = (try file.stat(paths.io)).size;
+    try file.writePositionalAll(paths.io, data, end);
+}
+
+/// Why `appendFile` failed.
+pub const AppendError = ResolveError || Io.Dir.CreateDirPathError || Io.File.OpenError ||
+    Io.File.StatError || Io.File.WritePositionalError;
+
+/// Replaces each `old` text in a file with `new`. It writes as `writeFile` does,
+/// and does not write when `old` is not there.
+///
+/// ```zig
+/// const count = try paths.replaceInFile(gpa, "app.zon", "8080", "9090", .mib(1));
+/// ```
+///
+/// Returns the number of places that changed.
+///
+/// Errors:
+/// - `error.StreamTooLong`: the file is longer than `size_max`.
+/// - The errors of `readFileAlloc` and `writeFile`.
+pub fn replaceInFile(
+    /// The handler.
+    paths: Path,
+    /// For the old and the new contents.
+    gpa: Allocator,
+    /// The path as a person wrote it.
+    text: []const u8,
+    /// The text to find. It must not be empty.
+    old: []const u8,
+    /// The text to put in its place.
+    new: []const u8,
+    /// The most bytes of the file before the change.
+    size_max: ByteSize,
+) (Io.Dir.ReadFileAllocError || WriteFileError)!usize {
+    assert(old.len > 0, "replaceInFile needs a text to find", .{});
+    const before = try paths.readFileAlloc(gpa, text, size_max);
+    defer gpa.free(before);
+    const count = std.mem.count(u8, before, old);
+    if (count == 0) return 0;
+
+    const after = try std.mem.replaceOwned(u8, gpa, before, old, new);
+    defer gpa.free(after);
+    try paths.writeFile(text, after);
+
+    return count;
+}
+
+/// Lists what is in a folder, in the order of the paths.
+///
+/// ```zig
+/// var listing = try paths.list(gpa, "~/notes", .{ .recursive = true });
+/// defer listing.deinit();
+/// for (listing.entries) |entry| try stdx.Io.print(io, "{s}\n", .{entry.path});
+/// ```
+///
+/// Returns the listing. Call `deinit` on it.
+///
+/// Errors: see `ResolveError` and `ListError`.
+pub fn list(
+    /// The handler.
+    paths: Path,
+    /// Owns the listing.
+    gpa: Allocator,
+    /// The folder, as a person wrote it.
+    text: []const u8,
+    /// What to list.
+    options: files.ListOptions,
+) (ResolveError || files.ListError)!files.Listing {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+
+    return files.list(gpa, paths.io, paths.dir, try paths.resolve(&buffer, text), options);
+}
+
+/// Copies a file, or a folder with all that is in it. `to` is the new path, and
+/// not the folder to put the copy in. A file that is there is replaced, and a
+/// folder that is there also keeps its own files.
+///
+/// ```zig
+/// try paths.copy(gpa, "~/notes", "~/backup/notes");
+/// ```
+///
+/// Errors: see `ResolveError` and `CopyError`.
+pub fn copy(
+    /// The handler.
+    paths: Path,
+    /// For the list of the files.
+    gpa: Allocator,
+    /// The source, as a person wrote it.
+    from: []const u8,
+    /// The new path, as a person wrote it.
+    to: []const u8,
+) (ResolveError || files.CopyError)!void {
+    var from_buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    var to_buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    const source = try paths.resolve(&from_buffer, from);
+    const target = try paths.resolve(&to_buffer, to);
+
+    try files.copyTree(gpa, paths.io, paths.dir, source, target);
+}
+
+/// Gives a file or a folder a new path, and makes the folders that it needs. A
+/// file at the new path is replaced. To a different drive, it copies and then
+/// removes the source.
+///
+/// ```zig
+/// try paths.move(gpa, "draft.txt", "~/notes/done.txt");
+/// ```
+///
+/// Errors: see `ResolveError`, `std.Io.Dir.rename` and `copy`.
+pub fn move(
+    /// The handler.
+    paths: Path,
+    /// For the list of the files, when a copy is necessary.
+    gpa: Allocator,
+    /// The source, as a person wrote it.
+    from: []const u8,
+    /// The new path, as a person wrote it.
+    to: []const u8,
+) MoveError!void {
+    var from_buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    var to_buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    const source = try paths.resolve(&from_buffer, from);
+    const target = try paths.resolve(&to_buffer, to);
+    // Without this, a source that is not there would still make folders.
+    _ = try paths.dir.statFile(paths.io, source, .{ .follow_symlinks = false });
+    if (std.fs.path.dirname(target)) |parent| try paths.dir.createDirPath(paths.io, parent);
+
+    paths.dir.rename(source, paths.dir, target, paths.io) catch |err| switch (err) {
+        error.CrossDevice => {
+            try files.copyTree(gpa, paths.io, paths.dir, source, target);
+            try paths.dir.deleteTree(paths.io, source);
+        },
+        // lint:allow switch_else: each other error goes to the caller.
+        else => |other| return other,
+    };
+}
+
+/// Why `move` failed.
+pub const MoveError = ResolveError || Io.Dir.RenameError || files.CopyError ||
+    Io.Dir.DeleteTreeError;
 
 /// Makes a folder, and the folders before it. A folder that is there is not an
 /// error.
@@ -462,6 +648,105 @@ pub fn stat(
     var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
 
     return paths.dir.statFile(paths.io, try paths.resolve(&buffer, text), .{});
+}
+
+/// Removes a folder that is empty.
+///
+/// ```zig
+/// try paths.deleteDir("~/notes/old");
+/// ```
+///
+/// Errors: see `ResolveError` and `std.Io.Dir.deleteDir`, such as
+/// `error.DirNotEmpty`.
+pub fn deleteDir(
+    /// The handler.
+    paths: Path,
+    /// The path as a person wrote it.
+    text: []const u8,
+) (ResolveError || Io.Dir.DeleteDirError)!void {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+
+    return paths.dir.deleteDir(paths.io, try paths.resolve(&buffer, text));
+}
+
+/// Removes a folder with all that is in it, or a file. A path that is not there
+/// is not an error. It removes a link, and not what the link names.
+///
+/// To prevent a large mistake, it refuses the root, the home folder, the current
+/// folder, and each folder that holds one of these.
+///
+/// ```zig
+/// try paths.deleteTree(gpa, "~/notes/old");
+/// ```
+///
+/// Errors:
+/// - `error.ProtectedPath`: the path is one that it refuses.
+/// - See `ResolveError` and `std.Io.Dir.deleteTree`.
+pub fn deleteTree(
+    /// The handler.
+    paths: Path,
+    /// For the full paths that it compares.
+    gpa: Allocator,
+    /// The path as a person wrote it.
+    text: []const u8,
+) DeleteTreeError!void {
+    var buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try paths.resolve(&buffer, text);
+    const found = paths.dir.statFile(paths.io, path, .{ .follow_symlinks = false }) catch |err| switch (err) {
+        error.FileNotFound => return,
+        // lint:allow switch_else: each other error goes to the caller.
+        else => |other| return other,
+    };
+    if (found.kind != .directory) return paths.dir.deleteFile(paths.io, path);
+    if (try paths.isProtected(gpa, path)) return error.ProtectedPath;
+
+    try paths.dir.deleteTree(paths.io, path);
+}
+
+/// Why `deleteTree` failed.
+pub const DeleteTreeError = ResolveError || Io.Dir.DeleteTreeError || Io.Dir.DeleteFileError ||
+    Io.Dir.StatFileError || Io.Dir.RealPathFileAllocError || error{ProtectedPath};
+
+fn isProtected(paths: Path, gpa: Allocator, path: []const u8) DeleteTreeError!bool {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    const full = try paths.dir.realPathFileAlloc(paths.io, path, arena);
+    var kept: std.ArrayList([]const u8) = .empty;
+    for ([_]?[]const u8{ ".", paths.homeFolder() }) |name| {
+        const other = paths.dir.realPathFileAlloc(paths.io, name orelse continue, arena) catch |err| switch (err) {
+            error.FileNotFound => continue,
+            // lint:allow switch_else: each other error goes to the caller.
+            else => |failure| return failure,
+        };
+        try kept.append(arena, other);
+    }
+
+    return files.isProtected(full, kept.items);
+}
+
+/// Watches files and folders for changes. See `stdx.Io.Watcher`.
+///
+/// ```zig
+/// var watcher = try paths.watch(gpa, &.{ "src", "config.zon" }, .{});
+/// defer watcher.deinit();
+/// ```
+///
+/// Returns the watcher. Call `deinit` on it.
+///
+/// Errors: see `Watcher.init`.
+pub fn watch(
+    /// The handler.
+    paths: Path,
+    /// Owns the memory of the watcher.
+    gpa: Allocator,
+    /// Files and folders, as a person wrote them.
+    texts: []const []const u8,
+    /// How to watch.
+    options: Watcher.Options,
+) Watcher.InitError!Watcher {
+    return .init(gpa, paths, texts, options);
 }
 
 /// Removes a file. It does not remove a folder.
