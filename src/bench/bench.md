@@ -1,0 +1,78 @@
+# stdx.bench
+
+A harness for benchmarks of functions.
+
+## When to use it
+
+- You want the time and the allocations of one function, at some sizes.
+- A tool must find the benchmarks of a project and run them.
+
+## What is in it
+
+### A benchmark
+
+- `Bench`: what the function gets. `loop` times the work, `keep` stops the
+  compiler from removing it, `gpa` counts allocations, and `size` is the size.
+
+### A tool
+
+- `run`, `Options` and `Result`: run one function and get its samples.
+- `cases`, `Case` and `Function`: find each `pub fn bench*` of a root file.
+- `writeCases` and `writeResult`: the ZON text that the runner writes.
+- [`runner.zig`](runner.zig): a program that lists the benchmarks, or runs one.
+
+## Example
+
+Add the module to the benchmark files of your project, so that your editor can
+complete the names:
+
+```zig
+// build.zig
+module.addImport("bench", b.dependency("stdx", .{}).module("bench"));
+```
+
+A benchmark file then needs only this:
+
+```zig
+const std = @import("std");
+const Bench = @import("bench").Bench;
+
+pub const sizes = [_]usize{ 1_000, 10_000 }; // optional
+
+pub fn benchHash(b: *Bench) !void {
+    const bytes = try b.gpa.alloc(u8, b.size); // setup, not timed
+    defer b.gpa.free(bytes);
+    @memset(bytes, 'a');
+    while (b.loop()) b.keep(std.hash.Wyhash.hash(0, bytes));
+}
+```
+
+## Design
+
+The function runs one time, and `loop` does all the work of the harness. Thus the
+setup runs one time, and it needs no functions of its own.
+
+`loop` is a counter until a sample ends. The clock is read one time for each
+sample, so its cost does not count for each iteration. The harness first
+multiplies the iterations until two samples in a row take `sample_time_min`. One
+slow first iteration thus cannot stop this early. It does not keep those
+samples, which also warm the caches.
+
+`bench.zig` and `runner.zig` import only `std` and each other. A tool can embed
+the two files and build them with the files of a project. For this reason the
+module has its own small counter, and does not use `stdx.heap.CountingAllocator`.
+
+The runner has no statistics. A tool that reads the samples can use
+`stdx.math.MeanInterval` and `stdx.math.Comparison` on the time of one iteration,
+which is `samples_ns` divided by `iterations`.
+
+A file that uses `stdx` must import `bench` as a module, and `stdx.bench` is that
+module. A file cannot be in two modules of one build.
+
+## Limits
+
+- A benchmark that takes less than about 1 ns can show the cost of the loop only.
+- `keep` cannot stop the compiler from a calculation with constants only.
+- `bytes` counts the bytes that were asked for, not the memory that was in use.
+- `gpa` does not count allocations that use a different allocator.
+- A panic in one benchmark ends the runner.

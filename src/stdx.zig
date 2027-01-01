@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+/// The build module "bench", which depends only on `std`.
+pub const bench = @import("bench");
 pub const colour = @import("colour/colour.zig");
 pub const config = @import("config/config.zig");
 pub const csv = @import("csv/csv.zig");
@@ -25,6 +27,7 @@ pub const zon = @import("zon/zon.zig");
 test {
     std.testing.refAllDecls(@This());
 
+    _ = @import("bench/tests/bench_test.zig");
     _ = @import("colour/tests/colour_test.zig");
     _ = @import("config/tests/config_test.zig");
     _ = @import("csv/tests/csv_test.zig");

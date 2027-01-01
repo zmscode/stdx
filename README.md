@@ -9,6 +9,7 @@ API can change.
 
 | Module         | What it does                                                                                             | Notes                                  |
 | -------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `stdx.bench`   | A harness for benchmarks of functions, and the build module `bench`                                      | [bench.md](src/bench/bench.md)         |
 | `stdx.colour`  | Colours from hex text, mixing, contrast and the nearest terminal colour                                  | [colour.md](src/colour/colour.md)      |
 | `stdx.config`  | The `config.zon` file of your own settings type, and the flags on top of it                              | [config.md](src/config/config.md)      |
 | `stdx.csv`     | Read and write CSV and other delimited text, as rows or as your own struct                               | [csv.md](src/csv/csv.md)               |
