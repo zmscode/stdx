@@ -94,14 +94,7 @@
 
 ### custom `stdx` modules
 
-- [ ] (?)(*) `stdx.colour`
-    - [ ] handle rgb, rgba, oklab, hsv etc
-    - [ ] conversions between them all
-    - [ ] potentially update this to a conversions module and add temperature, distances etc (likely will go partially into `stdx.math` however)
-- [ ] (?)(*) `stdx.db`
-    - [ ] sql, postgres, mysql etc support
 - [ ] (?)(*) `stdx.data`
-    - [ ] csv/tsv support
     - [ ] toml support
     - [ ] xml support
 
@@ -242,6 +235,14 @@
     - from: `stdx.flags`
     - `stdx.flags.Flag` and `CommandInfo`, in `flags` and `commands`
     - done: 2027-01-01 11:55 +1100, commit `66af0047`
+- [x] (?)(*) `stdx.colour`: rgb, rgba, oklab and conversions
+    - from: custom `stdx` modules
+    - `Rgb`, `Rgba`, `BasicColour` and `Oklab`. No HSV, because nothing needs it yet
+    - done: 2027-01-01 12:25 +1100, commits `81b6df7d` and `b929aa56`
+- [x] csv/tsv support
+    - from: custom `stdx` modules, `stdx.data`
+    - the result is `stdx.csv`
+    - done: 2027-01-01 12:25 +1100, commit `fe0e69bd`
 
 ## rejected
 
@@ -300,3 +301,9 @@
 - (?) allow for quotes in config for declaring variables
     - from: `stdx.flags`
     - the shell removes the quotes before the program starts
+- `stdx.db`: sql, postgres, mysql etc support
+    - from: custom `stdx` modules
+    - SQLite needs a C library, and each server protocol is large. It would be a separate project
+- a general conversions module in `stdx.colour`
+    - from: custom `stdx` modules, `stdx.colour`
+    - it has no clear limit. Units belong with their types
