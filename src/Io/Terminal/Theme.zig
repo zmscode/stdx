@@ -10,14 +10,14 @@
 //! ```
 
 const terminal_module = @import("terminal.zig");
-const input_parser = @import("input_parser.zig");
+const input_parser = @import("input/input_parser.zig");
 const layout = @import("../../math/layout.zig");
-const draw_module = @import("draw.zig");
-const list_module = @import("list.zig");
-const TextView = @import("TextView.zig");
-const Tabs = @import("Tabs.zig");
-const Dialog = @import("Dialog.zig");
-const Region = @import("Region.zig");
+const draw_module = @import("draw/draw.zig");
+const list_module = @import("draw/list.zig");
+const TextView = @import("widgets/TextView.zig");
+const Tabs = @import("widgets/Tabs.zig");
+const Dialog = @import("widgets/Dialog.zig");
+const Region = @import("screen/Region.zig");
 
 const Theme = @This();
 const Style = terminal_module.Style;

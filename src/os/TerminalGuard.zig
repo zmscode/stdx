@@ -12,7 +12,7 @@
 const builtin = @import("builtin");
 const std = @import("std");
 const Io = std.Io;
-const RawMode = @import("../Io/Terminal/RawMode.zig");
+const RawMode = @import("../Io/Terminal/input/RawMode.zig");
 const windows_console = @import("windows_console.zig");
 
 const TerminalGuard = @This();

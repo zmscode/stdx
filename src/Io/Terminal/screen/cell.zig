@@ -1,7 +1,7 @@
 //! One cell of a `Screen`.
 
 const std = @import("std");
-const terminal_module = @import("terminal.zig");
+const terminal_module = @import("../terminal.zig");
 
 const Style = terminal_module.Style;
 const Colour = terminal_module.Colour;

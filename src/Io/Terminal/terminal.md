@@ -22,47 +22,47 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 
 ### Drawing
 
-- [`writeWithoutEscapes`](strip.zig): text without its colour and other codes.
-- [`draw.writeRule`](draw.zig): a line across the output, with an optional title.
-- [`draw.writeBox` and `draw.Box`](draw.zig): a box around rows of text, all at
+- [`writeWithoutEscapes`](escape/strip.zig): text without its colour and other codes.
+- [`draw.writeRule`](draw/draw.zig): a line across the output, with an optional title.
+- [`draw.writeBox` and `draw.Box`](draw/draw.zig): a box around rows of text, all at
   once or one row at a time.
-- [`draw.writeProgressBar`](draw.zig): a bar in steps of an eighth of a cell.
-- [`draw.writeGradient` and `draw.Gradient`](draw.zig): a colour for each cell.
-- [`draw.writeSparkline`](draw.zig): a chart in one line.
-- [`draw.Spinner`](draw.zig): frames that show that work continues.
-- [`draw.Line` and `draw.Fill`](draw.zig): the sets of characters, each with an
+- [`draw.writeProgressBar`](draw/draw.zig): a bar in steps of an eighth of a cell.
+- [`draw.writeGradient` and `draw.Gradient`](draw/draw.zig): a colour for each cell.
+- [`draw.writeSparkline`](draw/draw.zig): a chart in one line.
+- [`draw.Spinner`](draw/draw.zig): frames that show that work continues.
+- [`draw.Line` and `draw.Fill`](draw/draw.zig): the sets of characters, each with an
   ASCII form.
-- [`draw.writeRepeated` and `draw.textWidth`](draw.zig): parts to make your own.
+- [`draw.writeRepeated` and `draw.textWidth`](draw/draw.zig): parts to make your own.
 
 ### Full screen
 
-- [`Screen`](Screen.zig): a frame in memory. `render` writes only the cells that
+- [`Screen`](screen/Screen.zig): a frame in memory. `render` writes only the cells that
   changed.
-- [`Region`](Region.zig): a rectangle of a screen, with `print`, `printAt`,
+- [`Region`](screen/Region.zig): a rectangle of a screen, with `print`, `printAt`,
   `fill`, `row`, `sub` and `inset`.
-- [`splitRows` and `splitColumns`](Region.zig): panels from a list of
+- [`splitRows` and `splitColumns`](screen/Region.zig): panels from a list of
   [`Length`](../../math/layout.zig) values.
 - Each `draw` function takes a `Region` in the place of a terminal.
-- [`ListState`](ListState.zig): which item of a list or a table is selected, and
+- [`ListState`](widgets/ListState.zig): which item of a list or a table is selected, and
   where the view starts. `draw.writeList` and `draw.writeTable` use it.
-- [`TextField`](TextField.zig): one line of text that the user edits.
+- [`TextField`](widgets/TextField.zig): one line of text that the user edits.
 - `Region.locate` finds the cell of a mouse click, and `Region.centred` gives the
   place of a popup.
-- [`Pointer`](pointer.zig): the shape of the mouse pointer, such as a hand above a
+- [`Pointer`](escape/pointer.zig): the shape of the mouse pointer, such as a hand above a
   button. With `.hover = true`, a `Session` also gives `.move` events. Set
   `session.screen.pointer` in each frame. A terminal without OSC 22 keeps its
   usual shape, so show the hover in the cells too.
-- [`Splitter`](Splitter.zig): a region in two parts, with a border that the user
+- [`Splitter`](widgets/Splitter.zig): a region in two parts, with a border that the user
   drags. `areas` gives the parts, `handle` takes the mouse events, and `pointer`
   gives the shape for the border.
-- [`Feature`](feature.zig): focus events, light or dark reports, resize reports
+- [`Feature`](escape/feature.zig): focus events, light or dark reports, resize reports
   and grapheme clustering, with `enableFeature`. A `Session` asks for the last two
   itself, and for the first two with `.focus` and `.colour_scheme`.
-- [`TextView`](TextView.zig): long text that wraps at words and scrolls, with a
+- [`TextView`](widgets/TextView.zig): long text that wraps at words and scrolls, with a
   scrollbar and a mode that follows a log. `draw.writeScrollbar` draws the bar for
   a view of your own.
-- [`Focus`](focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
-- [`Tabs`](Tabs.zig): a row of titles, and [`Dialog`](Dialog.zig): a question
+- [`Focus`](widgets/focus.zig): which part gets the keys, with Tab, Shift-Tab and clicks.
+- [`Tabs`](widgets/Tabs.zig): a row of titles, and [`Dialog`](widgets/Dialog.zig): a question
   with buttons over the screen.
 - [`Theme`](Theme.zig): one set of styles, dark and light, with the settings of
   each part.
@@ -114,12 +114,12 @@ try screen.render(terminal);
 
 ### Input
 
-- [`RawMode`](RawMode.zig): each key at once, with no echo.
-- [`Input`](Input.zig): waits for keys, mouse actions and pasted text, with or
+- [`RawMode`](input/RawMode.zig): each key at once, with no echo.
+- [`Input`](input/Input.zig): waits for keys, mouse actions and pasted text, with or
   without a time limit.
-- [`Key` and `Modifiers`](input_parser.zig): a key with Shift, Alt, Ctrl and
+- [`Key` and `Modifiers`](input/input_parser.zig): a key with Shift, Alt, Ctrl and
   Super.
-- [`Parser`](input_parser.zig): reads events from bytes, with no system calls.
+- [`Parser`](input/input_parser.zig): reads events from bytes, with no system calls.
 - [`enableMouse` and `disableMouse`](terminal.zig).
 - [`enablePaste` and `disablePaste`](terminal.zig): pasted text is not keys.
 - [`enableExtendedKeys` and `disableExtendedKeys`](terminal.zig): the kitty

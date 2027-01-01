@@ -8,12 +8,12 @@
 //! ```
 
 const std = @import("std");
-const terminal_module = @import("terminal.zig");
+const terminal_module = @import("../terminal.zig");
 const Screen = @import("Screen.zig");
 const cell_module = @import("cell.zig");
 const glyph_module = @import("glyph.zig");
-const layout_module = @import("../../math/layout.zig");
-const geometry = @import("../../math/geometry.zig");
+const layout_module = @import("../../../math/layout.zig");
+const geometry = @import("../../../math/geometry.zig");
 
 const Cell = cell_module.Cell;
 const Style = terminal_module.Style;

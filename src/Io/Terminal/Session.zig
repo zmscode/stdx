@@ -19,11 +19,11 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const terminal_module = @import("terminal.zig");
-const RawMode = @import("RawMode.zig");
-const Input = @import("Input.zig");
-const Screen = @import("Screen.zig");
-const Region = @import("Region.zig");
-const input_parser = @import("input_parser.zig");
+const RawMode = @import("input/RawMode.zig");
+const Input = @import("input/Input.zig");
+const Screen = @import("screen/Screen.zig");
+const Region = @import("screen/Region.zig");
+const input_parser = @import("input/input_parser.zig");
 const TerminalGuard = @import("../../os/TerminalGuard.zig");
 const ResizeWatcher = @import("../../os/ResizeWatcher.zig");
 
@@ -180,7 +180,7 @@ fn enterScreen(session: *Session) Io.Writer.Error!void {
     try control.writer.flush();
 }
 
-const Feature = @import("feature.zig").Feature;
+const Feature = @import("escape/feature.zig").Feature;
 
 fn wants(options: Options, feature: Feature) bool {
     return switch (feature) {

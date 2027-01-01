@@ -19,8 +19,8 @@
 
 const std = @import("std");
 const Io = std.Io;
-const terminal_module = @import("terminal.zig");
-const Region = @import("Region.zig");
+const terminal_module = @import("../terminal.zig");
+const Region = @import("../screen/Region.zig");
 const list_module = @import("list.zig");
 const scrollbar_module = @import("scrollbar.zig");
 const Canvas = @import("canvas.zig").Canvas;
@@ -271,7 +271,7 @@ pub const Spinner = struct {
     }
 };
 
-const glyph_module = @import("glyph.zig");
+const glyph_module = @import("../screen/glyph.zig");
 const nextGlyph = glyph_module.next;
 pub const textWidth = glyph_module.textWidth;
 

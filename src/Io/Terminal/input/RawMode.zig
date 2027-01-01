@@ -11,7 +11,7 @@ const builtin = @import("builtin");
 const std = @import("std");
 const Io = std.Io;
 const windows = std.os.windows;
-const windows_console = @import("../../os/windows_console.zig");
+const windows_console = @import("../../../os/windows_console.zig");
 
 const RawMode = @This();
 

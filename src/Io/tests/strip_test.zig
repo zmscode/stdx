@@ -1,5 +1,5 @@
 const std = @import("std");
-const strip = @import("../Terminal/strip.zig");
+const strip = @import("../Terminal/escape/strip.zig");
 
 const testing = std.testing;
 

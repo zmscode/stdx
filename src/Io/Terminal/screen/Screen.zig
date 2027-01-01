@@ -13,11 +13,11 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
-const terminal_module = @import("terminal.zig");
+const terminal_module = @import("../terminal.zig");
 const Region = @import("Region.zig");
 const Cell = @import("cell.zig").Cell;
 const render_module = @import("render.zig");
-const Pointer = @import("pointer.zig").Pointer;
+const Pointer = @import("../escape/pointer.zig").Pointer;
 
 const Size = terminal_module.Size;
 const Position = terminal_module.Position;

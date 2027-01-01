@@ -11,8 +11,8 @@
 //! ```
 
 const std = @import("std");
-const input_parser = @import("input_parser.zig");
-const Region = @import("Region.zig");
+const input_parser = @import("../input/input_parser.zig");
+const Region = @import("../screen/Region.zig");
 
 /// Makes the focus for the parts that `Id` names, in the order of `Id`.
 ///

@@ -9,7 +9,7 @@
 //! ```
 
 const std = @import("std");
-const Position = @import("terminal.zig").Position;
+const Position = @import("../terminal.zig").Position;
 
 /// The keys that were down with a key or a mouse button. The order of the bits is
 /// that of the escape codes.

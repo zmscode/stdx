@@ -16,8 +16,8 @@ const std = @import("std");
 const Io = std.Io;
 const input_parser = @import("input_parser.zig");
 const builtin = @import("builtin");
-const ResizeWatcher = @import("../../os/ResizeWatcher.zig");
-const windows_console = @import("../../os/windows_console.zig");
+const ResizeWatcher = @import("../../../os/ResizeWatcher.zig");
+const windows_console = @import("../../../os/windows_console.zig");
 
 const Input = @This();
 

@@ -9,10 +9,10 @@
 //! ```
 
 const std = @import("std");
-const input_parser = @import("input_parser.zig");
-const terminal_module = @import("terminal.zig");
-const Region = @import("Region.zig");
-const Pointer = @import("pointer.zig").Pointer;
+const input_parser = @import("../input/input_parser.zig");
+const terminal_module = @import("../terminal.zig");
+const Region = @import("../screen/Region.zig");
+const Pointer = @import("../escape/pointer.zig").Pointer;
 
 const Position = terminal_module.Position;
 const Splitter = @This();

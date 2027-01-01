@@ -9,11 +9,11 @@
 //! ```
 
 const std = @import("std");
-const terminal_module = @import("terminal.zig");
-const input_parser = @import("input_parser.zig");
-const scrollbar = @import("scrollbar.zig");
-const Region = @import("Region.zig");
-const Lines = @import("wrap.zig").Lines;
+const terminal_module = @import("../terminal.zig");
+const input_parser = @import("../input/input_parser.zig");
+const scrollbar = @import("../draw/scrollbar.zig");
+const Region = @import("../screen/Region.zig");
+const Lines = @import("../screen/wrap.zig").Lines;
 
 const TextView = @This();
 

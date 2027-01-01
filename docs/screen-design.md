@@ -247,17 +247,17 @@ is the first thing to improve if a program needs more speed.
 
 | File                           | Holds                              |
 | ------------------------------ | ---------------------------------- |
-| `src/Io/Terminal/Screen.zig`   | The two grids                      |
-| `src/Io/Terminal/render.zig`   | The codes of a frame               |
-| `src/Io/Terminal/cell.zig`     | The 24 bytes of a cell             |
-| `src/Io/Terminal/glyph.zig`    | Characters and their widths        |
-| `src/Io/Terminal/Region.zig`   | Cells, text, rectangles and splits |
-| `src/Io/Terminal/draw.zig`     | The drawing functions              |
-| `src/Io/Terminal/canvas.zig`   | The two targets of `draw`          |
+| `src/Io/Terminal/screen/Screen.zig`   | The two grids                      |
+| `src/Io/Terminal/screen/render.zig`   | The codes of a frame               |
+| `src/Io/Terminal/screen/cell.zig`     | The 24 bytes of a cell             |
+| `src/Io/Terminal/screen/glyph.zig`    | Characters and their widths        |
+| `src/Io/Terminal/screen/Region.zig`   | Cells, text, rectangles and splits |
+| `src/Io/Terminal/draw/draw.zig`     | The drawing functions              |
+| `src/Io/Terminal/draw/canvas.zig`   | The two targets of `draw`          |
 | `src/math/layout.zig`          | `Length` and the sizes of a split  |
-| `src/Io/Terminal/ListState.zig` | The selected item and the view    |
-| `src/Io/Terminal/list.zig`     | Lists and tables                   |
-| `src/Io/Terminal/TextField.zig` | A line that the user edits        |
+| `src/Io/Terminal/widgets/ListState.zig` | The selected item and the view    |
+| `src/Io/Terminal/draw/list.zig`     | Lists and tables                   |
+| `src/Io/Terminal/widgets/TextField.zig` | A line that the user edits        |
 | `src/Io/tests/screen_test.zig` | Tests                              |
 
 [THIRD_PARTY.md](../THIRD_PARTY.md) records what we took from ratatui.

@@ -1,7 +1,7 @@
 //! A bar that shows which part of a long text or list is on the screen.
 
-const terminal_module = @import("terminal.zig");
-const Region = @import("Region.zig");
+const terminal_module = @import("../terminal.zig");
+const Region = @import("../screen/Region.zig");
 
 const Style = terminal_module.Style;
 

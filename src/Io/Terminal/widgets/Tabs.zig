@@ -10,10 +10,10 @@
 //! ```
 
 const std = @import("std");
-const terminal_module = @import("terminal.zig");
-const input_parser = @import("input_parser.zig");
-const glyph_module = @import("glyph.zig");
-const Region = @import("Region.zig");
+const terminal_module = @import("../terminal.zig");
+const input_parser = @import("../input/input_parser.zig");
+const glyph_module = @import("../screen/glyph.zig");
+const Region = @import("../screen/Region.zig");
 
 const Tabs = @This();
 const Style = terminal_module.Style;

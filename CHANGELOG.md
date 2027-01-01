@@ -9,6 +9,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Changed
 
+- The files of `stdx.Io.Terminal` are in the folders `input`, `screen`, `draw`,
+  `widgets` and `escape`. The names that you import do not change.
 - `stdx.flags` describes each flag with one `Flag` in `pub const flags`, and
   each command with a `CommandInfo` in `pub const commands`. They replace
   `short`, `help` and `confirm`, which now stop the build.

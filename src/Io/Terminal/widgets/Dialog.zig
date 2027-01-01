@@ -14,12 +14,12 @@
 //! ```
 
 const std = @import("std");
-const terminal_module = @import("terminal.zig");
-const input_parser = @import("input_parser.zig");
-const glyph_module = @import("glyph.zig");
-const draw_module = @import("draw.zig");
-const Region = @import("Region.zig");
-const Lines = @import("wrap.zig").Lines;
+const terminal_module = @import("../terminal.zig");
+const input_parser = @import("../input/input_parser.zig");
+const glyph_module = @import("../screen/glyph.zig");
+const draw_module = @import("../draw/draw.zig");
+const Region = @import("../screen/Region.zig");
+const Lines = @import("../screen/wrap.zig").Lines;
 
 const Dialog = @This();
 const Style = terminal_module.Style;

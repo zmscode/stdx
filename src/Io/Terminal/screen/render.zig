@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const Io = std.Io;
-const terminal_module = @import("terminal.zig");
+const terminal_module = @import("../terminal.zig");
 const Screen = @import("Screen.zig");
 const cell_module = @import("cell.zig");
 
