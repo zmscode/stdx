@@ -1,15 +1,22 @@
 # stdx.grammars.svg
 
-The values that SVG keeps in its attributes, to read and to write.
+SVG files as a tree, and the values that SVG keeps in its attributes.
 
 ## When to use it
 
 - You draw or change the paths, colours and transforms of an SVG file.
 - You have a `d`, `transform`, `viewBox` or `fill` value as text.
 
-To read the elements of the file, use `stdx.grammars.xml`.
+To read or write the XML of a file yourself, use `stdx.grammars.xml`.
 
 ## What is in it
+
+### Document
+
+- `Document`: the elements of a file, with `tag`, `elements`, `attribute`,
+  `property`, `shape` and `viewBox`.
+- `Shape`, with `Rectangle`, `Circle`, `Ellipse` and `Line`: the geometry of a
+  basic shape.
 
 ### Path data
 
@@ -47,7 +54,13 @@ To read the elements of the file, use `stdx.grammars.xml`.
 
 ## Behaviour
 
-- The module does not allocate.
+- Only `Document` allocates. It points into your input, so keep the input.
+- `Document.property` takes the pair of `style`, and else the attribute. It does
+  not take a value from a parent element.
+- `Document.shape` gives numbers in units of the drawing. It changes `mm`, `in`
+  and the other fixed units. `%`, `em` and `ex` are `error.UnsupportedLength`.
+- `Document.shape` does not refuse a negative width or radius. SVG does not draw
+  such a shape.
 - Each value is plain text. Decode an attribute with `stdx.grammars.xml.decode`
   first.
 - A value that has `parse` also has `format`, and reads back what it writes.
@@ -74,6 +87,8 @@ Thus this module scans its own numbers.
 ## Limits
 
 - The module does not draw.
+- `Document` does not follow `<use>`, and does not read `<style>` elements or
+  gradients.
 - `PathData` does not turn relative points into absolute points.
 - `Paint` refuses a second colour after `url(…)`.
 - The colour functions of CSS after `hsl()`, such as `lab()` and `oklch()`, are

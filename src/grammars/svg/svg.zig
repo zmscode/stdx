@@ -1,4 +1,4 @@
-//! SVG: the values of its attributes.
+//! SVG: its files as a tree, and the values of its attributes.
 //!
 //! The overview of the module is in `docs/svg.md`, beside this file.
 //!
@@ -10,11 +10,14 @@
 
 const paint = @import("paint.zig");
 const path = @import("path.zig");
+const shapes = @import("shapes.zig");
 const transform = @import("transform.zig");
 const values = @import("values.zig");
 
 /// A part of an ellipse, in path data.
 pub const Arc = path.Arc;
+/// A `<circle>`.
+pub const Circle = shapes.Circle;
 /// Why a text is not a colour.
 pub const ColourError = paint.ColourError;
 /// One command of path data.
@@ -23,8 +26,14 @@ pub const Command = path.Command;
 pub const Cubic = path.Cubic;
 /// One `name: value` pair of a `style`.
 pub const Declaration = values.Declaration;
+/// An SVG file as a tree.
+pub const Document = @import("Document.zig");
+/// An `<ellipse>`.
+pub const Ellipse = shapes.Ellipse;
 /// A number with a unit.
 pub const Length = values.Length;
+/// A `<line>`.
+pub const Line = shapes.Line;
 /// A transform as a matrix of 3 by 3.
 pub const Matrix = transform.Matrix;
 /// The value of `fill` or `stroke`.
@@ -49,10 +58,14 @@ pub const PointsError = values.PointsError;
 pub const Quadratic = path.Quadratic;
 /// A rectangle. Its `y` goes down.
 pub const Rect = values.Rect;
+/// A `<rect>`.
+pub const Rectangle = shapes.Rectangle;
 /// A turn round a point.
 pub const Rotate = transform.Rotate;
 /// A change of size.
 pub const Scale = transform.Scale;
+/// One basic shape of a document.
+pub const Shape = shapes.Shape;
 /// A curve with a mirrored first control point.
 pub const SmoothCubic = path.SmoothCubic;
 /// A command as the path data has it.

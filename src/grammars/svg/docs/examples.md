@@ -68,3 +68,35 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 ```
+
+## Read the shapes of a file
+
+`Document` gives each element, its shape and its properties.
+
+```zig
+const std = @import("std");
+const stdx = @import("stdx");
+
+const text =
+    \\<svg viewBox="0 0 24 24">
+    \\  <rect x="1" y="1" width="22" height="22" fill="teal"/>
+    \\  <circle cx="12" cy="12" r="6" style="fill: gold"/>
+    \\</svg>
+;
+
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    var document: stdx.grammars.svg.Document = try .parse(arena, text, .{});
+
+    var children = document.elements(document.root());
+    while (children.next()) |element| {
+        const shape = try document.shape(arena, element) orelse continue;
+        const fill = try document.property(arena, element, "fill") orelse "black";
+        switch (shape) {
+            .rect => |rect| std.debug.print("{d} by {d}, {s}\n", .{ rect.width, rect.height, fill }),
+            .circle => |circle| std.debug.print("radius {d}, {s}\n", .{ circle.r, fill }),
+            .ellipse, .line, .polyline, .polygon, .path => {},
+        }
+    }
+}
+```

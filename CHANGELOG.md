@@ -35,6 +35,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.grammars.xml.Document`: a whole document as a tree, and `write`.
 - `stdx.grammars.svg`: `PathData`, `Transforms`, `Paint`, `ViewBox`, `Length`,
   `Points` and `Style`.
+- `stdx.grammars.svg.Document`: the elements, properties and shapes of a file.
 
 #### Fixed
 
