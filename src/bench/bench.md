@@ -11,14 +11,22 @@ A harness for benchmarks of functions.
 
 ### A benchmark
 
-- `Bench`: what the function gets. `loop` times the work, `keep` stops the
-  compiler from removing it, `gpa` counts allocations, and `size` is the size.
+- `Bench`: what the function gets.
+- `loop`: times the work.
+- `keep`: stops the compiler from removing the work.
+- `gpa`: an allocator that counts the allocations.
+- `size`: the size of the input.
 
 ### A tool
 
-- `run`, `Options` and `Result`: run one function and get its samples.
-- `cases`, `Case` and `Function`: find each `pub fn bench*` of a root file.
-- `writeCases` and `writeResult`: the ZON text that the runner writes.
+- `run`: runs one function and gets its samples.
+- `Options`: the number and the length of the samples.
+- `Result`: the samples and the counts.
+- `cases`: finds each benchmark of a root file.
+- `Case`: one benchmark of that list.
+- `Function`: the type of a benchmark function.
+- `writeCases`: writes the list of benchmarks as ZON.
+- `writeResult`: writes one result as ZON.
 - [`runner.zig`](runner.zig): a program that lists the benchmarks, or runs one.
 
 ## Example
@@ -47,13 +55,24 @@ pub fn benchHash(b: *Bench) !void {
 }
 ```
 
+## Defaults
+
+- `Options.size` is 0. It is the value of `Bench.size`.
+- `Options.sample_count` is 50 samples. Set a number that is not 0.
+- `Options.sample_time_min` is 10 ms. Set a longer time for a coarse clock.
+- `Options.time_max` is 3 s. No more samples start after it.
+- One sample has at most 2^32 iterations. You cannot change this limit.
+
+Set the fields of `Options` in the call of `run`. The runner takes `--size`,
+`--samples`, `--sample-ms` and `--time-ms`.
+
 ## Design
 
 The function runs one time, and `loop` does all the work of the harness. Thus the
 setup runs one time, and it needs no functions of its own.
 
-`loop` is a counter until a sample ends. The clock is read one time for each
-sample, so its cost does not count for each iteration. The harness first
+`loop` is a counter until a sample ends. The harness reads the clock only between
+samples, so its cost does not count for each iteration. The harness first
 multiplies the iterations until two samples in a row take `sample_time_min`. One
 slow first iteration thus cannot stop this early. It does not keep those
 samples, which also warm the caches.

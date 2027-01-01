@@ -28,6 +28,19 @@ const iteration_count_max = 1 << 32;
 /// What a benchmark function gets: the size, an allocator and the timed loop.
 ///
 /// `run` makes it. Do not copy it, because `gpa` points into it.
+///
+/// ```zig
+/// pub fn benchSort(b: *Bench) !void {
+///     const items = try b.gpa.alloc(u32, b.size); // setup, not timed
+///     defer b.gpa.free(items);
+///     // Each iteration sorts the same input, so fill the list in the loop.
+///     while (b.loop()) {
+///         for (items, 0..) |*item, index| item.* = @intCast(items.len - index);
+///         std.mem.sort(u32, items, {}, std.sort.asc(u32));
+///         b.keep(items.ptr);
+///     }
+/// }
+/// ```
 pub const Bench = struct {
     /// Allocates for the benchmark. It counts the allocations in the loop.
     gpa: Allocator,
@@ -38,33 +51,52 @@ pub const Bench = struct {
 
     /// The iterations that `loop` can start before it looks at the clock.
     left: u64 = 0,
+    /// The step of the harness.
     state: State = .before,
     /// The allocator behind `gpa`.
     child: Allocator,
     /// Receives the time of each sample.
     samples: []u64,
+    /// The number of samples in `samples`.
     sample_count: usize = 0,
+    /// The iterations in one sample.
     iteration_count: u64 = 1,
     /// Whether the sample before this one was long enough.
     long_before: bool = false,
+    /// The shortest time of one sample, in nanoseconds.
     sample_ns_min: u64,
+    /// No more samples start after this time, in nanoseconds from `first_start`.
     time_ns_max: u64,
+    /// When the first call of `loop` occurred.
     first_start: Io.Timestamp = .zero,
+    /// When the current sample started.
     sample_start: Io.Timestamp = .zero,
     /// The counts of the current sample. A benchmark can use threads.
     allocations: std.atomic.Value(usize) = .init(0),
+    /// The bytes that the current sample asked for.
     bytes: std.atomic.Value(usize) = .init(0),
     /// The counts of the samples that stay.
     allocation_total: u64 = 0,
+    /// The bytes of the samples that stay.
     byte_total: u64 = 0,
 
-    const State = enum { before, calibrating, sampling, done };
+    /// The steps of the harness.
+    const State = enum {
+        /// `loop` was not called.
+        before,
+        /// The harness looks for a sufficient number of iterations.
+        calibrating,
+        /// The harness takes the samples that stay.
+        sampling,
+        /// There are enough samples.
+        done,
+    };
 
     /// Controls the timed loop: run the work while it returns `true`.
     ///
     /// The first call starts the timer. The harness first finds how many
     /// iterations make one sample long enough, then takes the samples. It reads
-    /// the clock one time for each sample, and not for each iteration.
+    /// the clock only between samples, and not in each iteration.
     ///
     /// ```zig
     /// while (b.loop()) b.keep(parse(input));
@@ -107,7 +139,12 @@ pub const Bench = struct {
 
     /// Ends one sample and starts the next one. It is not inline, so that `loop`
     /// stays small.
-    noinline fn endSample(b: *Bench) bool {
+    ///
+    /// Returns `false` when there are enough samples.
+    noinline fn endSample(
+        /// The benchmark.
+        b: *Bench,
+    ) bool {
         const now: Io.Timestamp = .now(b.io, .awake);
         switch (b.state) {
             .before => {
@@ -128,7 +165,13 @@ pub const Bench = struct {
         return true;
     }
 
-    fn calibrate(b: *Bench, sample_ns: u64) void {
+    /// Decides if a sample was long enough. If not, it increases the iterations.
+    fn calibrate(
+        /// The benchmark.
+        b: *Bench,
+        /// The time of the sample that ended, in nanoseconds.
+        sample_ns: u64,
+    ) void {
         if (sample_ns >= b.sample_ns_min or b.iteration_count >= iteration_count_max) {
             // One slow sample can be the first use of a cache, or a pause of the
             // system. Thus the same count must be long two times.
@@ -145,7 +188,15 @@ pub const Bench = struct {
         b.iteration_count = @min(b.iteration_count * factor, iteration_count_max);
     }
 
-    fn record(b: *Bench, sample_ns: u64, total_ns: u64) void {
+    /// Keeps one sample and its counts, and decides if it is the last one.
+    fn record(
+        /// The benchmark.
+        b: *Bench,
+        /// The time of the sample, in nanoseconds.
+        sample_ns: u64,
+        /// The time since the first call of `loop`, in nanoseconds.
+        total_ns: u64,
+    ) void {
         b.samples[b.sample_count] = sample_ns;
         b.sample_count += 1;
         b.allocation_total += b.allocations.load(.monotonic);
@@ -156,14 +207,32 @@ pub const Bench = struct {
         if (late or b.sample_count == b.samples.len) b.state = .done;
     }
 
-    fn counted(b: *Bench) Allocator {
+    /// Makes the allocator that counts. It calls `child`.
+    ///
+    /// Returns the allocator. It is valid while `b` does not move.
+    fn counted(
+        /// The benchmark that keeps the counts.
+        b: *Bench,
+    ) Allocator {
         return .{
             .ptr = b,
             .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free },
         };
     }
 
-    fn alloc(context: *anyopaque, len: usize, alignment: Alignment, ra: usize) ?[*]u8 {
+    /// The `alloc` of the counting allocator. It counts a successful call.
+    ///
+    /// Returns the memory, or `null` when `child` refuses.
+    fn alloc(
+        /// The `*Bench`.
+        context: *anyopaque,
+        /// The number of bytes.
+        len: usize,
+        /// The alignment of the memory.
+        alignment: Alignment,
+        /// The return address of the caller, which `child` receives.
+        ra: usize,
+    ) ?[*]u8 {
         const b: *Bench = @ptrCast(@alignCast(context));
         const memory = b.child.rawAlloc(len, alignment, ra) orelse return null;
         _ = b.allocations.fetchAdd(1, .monotonic);
@@ -172,7 +241,21 @@ pub const Bench = struct {
         return memory;
     }
 
-    fn resize(context: *anyopaque, memory: []u8, alignment: Alignment, len: usize, ra: usize) bool {
+    /// The `resize` of the counting allocator. It counts only the added bytes.
+    ///
+    /// Returns `false` when `child` refuses.
+    fn resize(
+        /// The `*Bench`.
+        context: *anyopaque,
+        /// The memory to resize.
+        memory: []u8,
+        /// The alignment of the memory.
+        alignment: Alignment,
+        /// The new number of bytes.
+        len: usize,
+        /// The return address of the caller.
+        ra: usize,
+    ) bool {
         const b: *Bench = @ptrCast(@alignCast(context));
         if (!b.child.rawResize(memory, alignment, len, ra)) return false;
         _ = b.bytes.fetchAdd(len -| memory.len, .monotonic);
@@ -180,7 +263,22 @@ pub const Bench = struct {
         return true;
     }
 
-    fn remap(context: *anyopaque, memory: []u8, alignment: Alignment, len: usize, ra: usize) ?[*]u8 {
+    /// The `remap` of the counting allocator. It counts only the added bytes.
+    ///
+    /// Returns the memory, which can be at a new address, or `null` when `child`
+    /// refuses.
+    fn remap(
+        /// The `*Bench`.
+        context: *anyopaque,
+        /// The memory to resize.
+        memory: []u8,
+        /// The alignment of the memory.
+        alignment: Alignment,
+        /// The new number of bytes.
+        len: usize,
+        /// The return address of the caller.
+        ra: usize,
+    ) ?[*]u8 {
         const b: *Bench = @ptrCast(@alignCast(context));
         const moved = b.child.rawRemap(memory, alignment, len, ra) orelse return null;
         _ = b.bytes.fetchAdd(len -| memory.len, .monotonic);
@@ -188,13 +286,29 @@ pub const Bench = struct {
         return moved;
     }
 
-    fn free(context: *anyopaque, memory: []u8, alignment: Alignment, ra: usize) void {
+    /// The `free` of the counting allocator. It counts nothing.
+    fn free(
+        /// The `*Bench`.
+        context: *anyopaque,
+        /// The memory to free.
+        memory: []u8,
+        /// The alignment of the memory.
+        alignment: Alignment,
+        /// The return address of the caller.
+        ra: usize,
+    ) void {
         const b: *Bench = @ptrCast(@alignCast(context));
         b.child.rawFree(memory, alignment, ra);
     }
 };
 
-fn elapsedNs(start: Io.Timestamp, end: Io.Timestamp) u64 {
+/// Returns the nanoseconds from `start` to `end`, or 0 when `end` is earlier.
+fn elapsedNs(
+    /// The earlier time.
+    start: Io.Timestamp,
+    /// The later time.
+    end: Io.Timestamp,
+) u64 {
     return @intCast(@max(start.durationTo(end).nanoseconds, 0));
 }
 
@@ -202,19 +316,37 @@ fn elapsedNs(start: Io.Timestamp, end: Io.Timestamp) u64 {
 pub const Function = *const fn (b: *Bench) anyerror!void;
 
 /// How many samples `run` takes. Each field has a default.
+///
+/// ```zig
+/// // A quick run: at most 10 samples of 1 ms or more.
+/// const options: bench.Options = .{
+///     .size = 1_000,
+///     .sample_count = 10,
+///     .sample_time_min = .fromMilliseconds(1),
+/// };
+/// ```
 pub const Options = struct {
     /// The value of `Bench.size`.
     size: usize = 0,
     /// The most samples. It must not be 0.
     sample_count: usize = 50,
     /// The shortest time of one sample. A longer time hides the cost and the
-    /// coarse steps of the clock.
+    /// coarse steps of the clock. It must not be negative.
     sample_time_min: Io.Duration = .fromMilliseconds(10),
-    /// No more samples start after this time, when there are 2 or more.
+    /// No more samples start after this time, when there are 2 or more. The time
+    /// starts at the first call of `loop`. It must not be negative.
     time_max: Io.Duration = .fromSeconds(3),
 };
 
 /// The samples of one benchmark. Free it with `deinit`.
+///
+/// ```zig
+/// var result = try bench.run(gpa, io, cases[0].function, .{});
+/// defer result.deinit(gpa);
+/// // The time of one iteration in the first sample, in nanoseconds.
+/// const first = @as(f64, @floatFromInt(result.samples_ns[0])) /
+///     @as(f64, @floatFromInt(result.iterations));
+/// ```
 pub const Result = struct {
     /// The iterations in each sample.
     iterations: u64,
@@ -250,7 +382,9 @@ pub const Result = struct {
 /// defer result.deinit(gpa);
 /// ```
 ///
-/// The caller owns the result, and frees it with `deinit`.
+/// The caller owns the result, and frees it with `deinit`. The call blocks until
+/// there are enough samples. A safe build stops the program if
+/// `options.sample_count` is 0.
 ///
 /// Errors:
 /// - `error.NoLoop`: the function did not call `Bench.loop`.
@@ -296,6 +430,13 @@ pub fn run(
 }
 
 /// One benchmark that `cases` found.
+///
+/// ```zig
+/// for (comptime bench.cases(@import("benchmarks"))) |case| {
+///     // A case with sizes runs one time for each size.
+///     std.debug.print("{s}: {d} sizes\n", .{ case.name, case.sizes.len });
+/// }
+/// ```
 pub const Case = struct {
     /// The name of the function, after the name of its file and a `.`.
     name: []const u8,
@@ -314,10 +455,11 @@ pub const Case = struct {
 ///
 /// ```zig
 /// // benchmarks.zig has: pub const hash = @import("hash_bench.zig");
-/// for (bench.cases(@import("benchmarks"))) |case| std.debug.print("{s}\n", .{case.name});
+/// for (comptime bench.cases(@import("benchmarks"))) |case| std.debug.print("{s}\n", .{case.name});
 /// ```
 ///
-/// Returns the benchmarks, in the order of the declarations.
+/// Returns the benchmarks, in the order of the declarations. Call it at compile
+/// time: with `comptime`, or in a constant of a file.
 pub fn cases(
     /// The root file.
     comptime Root: type,
@@ -338,7 +480,14 @@ pub fn cases(
 }
 
 /// The benchmarks that are directly in one file.
-fn casesOf(comptime File: type, comptime prefix: []const u8) []const Case {
+///
+/// Returns them in the order of the declarations.
+fn casesOf(
+    /// The file.
+    comptime File: type,
+    /// The text before each name, such as `hash.`.
+    comptime prefix: []const u8,
+) []const Case {
     var found: []const Case = &.{};
     const sizes: []const usize = if (@hasDecl(File, "sizes")) &File.sizes else &.{};
     for (@typeInfo(File).@"struct".decl_names) |name| {
@@ -356,7 +505,15 @@ fn casesOf(comptime File: type, comptime prefix: []const u8) []const Case {
 }
 
 /// Makes a `Function` from a benchmark that returns `void` or an error union.
-fn wrap(comptime name: []const u8, comptime function: anytype) Function {
+///
+/// Returns the `Function`. The build fails if `function` does not take only a
+/// `*Bench`.
+fn wrap(
+    /// The name for the compile error.
+    comptime name: []const u8,
+    /// The benchmark.
+    comptime function: anytype,
+) Function {
     const params = @typeInfo(@TypeOf(function)).@"fn".param_types;
     if (params.len != 1 or params[0] != *Bench) {
         @compileError("bench: '" ++ name ++ "' must take one parameter, a *Bench");
@@ -373,7 +530,7 @@ fn wrap(comptime name: []const u8, comptime function: anytype) Function {
 /// Writes the list of benchmarks as ZON: a list of `.name` and `.sizes`.
 ///
 /// ```zig
-/// try bench.writeCases(&file_writer.interface, bench.cases(Root));
+/// try bench.writeCases(&file_writer.interface, comptime bench.cases(Root));
 /// ```
 ///
 /// Errors:

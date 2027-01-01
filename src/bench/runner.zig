@@ -24,10 +24,13 @@ const std = @import("std");
 const Io = std.Io;
 const bench = @import("bench");
 
+/// Writes the messages of the runner.
 const log = std.log.scoped(.runner);
 
+/// The benchmarks of the module `benchmarks`.
 const found = bench.cases(@import("benchmarks"));
 
+/// The text that shows the permitted arguments.
 const usage =
     \\Usage: runner list <file>
     \\       runner run <name> <file> [--size=N] [--samples=N] [--sample-ms=N] [--time-ms=N]
@@ -40,16 +43,25 @@ const Command = struct {
     name: ?[]const u8,
     /// The file to write.
     path: []const u8,
+    /// The value of `--size`, or null.
     size: ?usize = null,
+    /// The number and the length of the samples.
     options: bench.Options = .{},
 };
 
+/// The errors of the arguments.
 const UsageError = error{
     /// The arguments do not match the usage text, or a number is not correct.
     Usage,
 };
 
 /// Runs the command of the arguments.
+///
+/// ```zig
+/// // In build.zig, run one benchmark at one size with the `runner` executable.
+/// const run = b.addRunArtifact(runner);
+/// run.addArgs(&.{ "run", "hash.benchHash", "samples.zon", "--size=1000" });
+/// ```
 ///
 /// ```text
 /// runner run hash.benchHash samples.zon --size=1000
@@ -92,12 +104,27 @@ pub fn main(
     try writeFile(init.io, command.path, .{ .result = .{ case.name, options.size, result } });
 }
 
+/// What the file of a command receives.
 const Content = union(enum) {
+    /// The list of the benchmarks.
     list,
+    /// The name, the size and the result of one benchmark.
     result: struct { []const u8, usize, bench.Result },
 };
 
-fn writeFile(io: Io, path: []const u8, content: Content) !void {
+/// Creates the file and writes the content to it. It replaces an existing file.
+///
+/// Errors:
+/// - The errors of `Io.Dir.createFile`, such as `error.AccessDenied`.
+/// - `error.WriteFailed`: the file refused the text.
+fn writeFile(
+    /// The system interface.
+    io: Io,
+    /// The path of the file, from the current directory.
+    path: []const u8,
+    /// What to write.
+    content: Content,
+) !void {
     const file = try Io.Dir.cwd().createFile(io, path, .{});
     defer file.close(io);
     var buffer: [4096]u8 = undefined;
@@ -109,7 +136,16 @@ fn writeFile(io: Io, path: []const u8, content: Content) !void {
     try writer.interface.flush();
 }
 
-fn parse(args: []const [:0]const u8) UsageError!Command {
+/// Reads the arguments.
+///
+/// Returns the command. Its text points into `args`.
+///
+/// Errors:
+/// - `error.Usage`: the arguments do not match the usage text.
+fn parse(
+    /// All arguments, with the name of the program first.
+    args: []const [:0]const u8,
+) UsageError!Command {
     if (args.len == 3 and std.mem.eql(u8, args[1], "list")) return .{ .name = null, .path = args[2] };
     if (args.len < 4 or !std.mem.eql(u8, args[1], "run")) return error.Usage;
 
@@ -128,7 +164,18 @@ fn parse(args: []const [:0]const u8) UsageError!Command {
     return command;
 }
 
-fn parseTime(options: *bench.Options, flag: []const u8, milliseconds: u32) UsageError!void {
+/// Sets the time option of one flag.
+///
+/// Errors:
+/// - `error.Usage`: `flag` is not a time flag.
+fn parseTime(
+    /// The options to change.
+    options: *bench.Options,
+    /// `--sample-ms` or `--time-ms`.
+    flag: []const u8,
+    /// The value of the flag.
+    milliseconds: u32,
+) UsageError!void {
     if (std.mem.eql(u8, flag, "--sample-ms")) {
         options.sample_time_min = .fromMilliseconds(milliseconds);
     } else if (std.mem.eql(u8, flag, "--time-ms")) {
