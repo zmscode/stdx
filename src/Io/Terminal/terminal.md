@@ -174,6 +174,16 @@ For a question with the arrow keys and no full screen, use
 - [`diff`](widgets/text/diff.zig): the difference between two texts, or a unified diff read from text.
 - [`Scroller`](widgets/text/Scroller.zig): the position of a view of rows.
 
+### Forms and trees
+
+- [`Form`](widgets/controls/Form.zig): labelled fields with checks, submit and cancel.
+- [`Button`](widgets/controls/Button.zig): a button for Enter, Space or a click.
+- [`Toggle`](widgets/controls/Toggle.zig): an on and off switch.
+- [`Slider`](widgets/controls/Slider.zig): a number on a track.
+- [`NumberStepper`](widgets/controls/NumberStepper.zig): a whole number that goes up and down.
+- [`Select`](widgets/controls/Select.zig): a dropdown.
+- [`TreeView`](widgets/controls/TreeView.zig): a tree that opens and closes.
+
 ### Colour
 
 - [`setColourMode`](terminal.zig): `.auto`, `.always` or `.never`, for the whole program.

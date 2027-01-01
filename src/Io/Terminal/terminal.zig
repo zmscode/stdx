@@ -63,6 +63,14 @@ pub const diff = @import("widgets/text/diff.zig");
 pub const CodeBlock = @import("widgets/text/CodeBlock.zig");
 pub const highlight = @import("widgets/text/highlight.zig");
 pub const Scroller = @import("widgets/text/Scroller.zig");
+pub const ControlResult = @import("widgets/controls/control.zig").Result;
+pub const Button = @import("widgets/controls/Button.zig");
+pub const Toggle = @import("widgets/controls/Toggle.zig");
+pub const NumberStepper = @import("widgets/controls/NumberStepper.zig");
+pub const Slider = @import("widgets/controls/Slider.zig");
+pub const Select = @import("widgets/controls/Select.zig");
+pub const Form = @import("widgets/controls/Form.zig");
+pub const TreeView = @import("widgets/controls/TreeView.zig");
 
 const input_parser = @import("input/input_parser.zig");
 const colour_module = @import("../../colour/colour.zig");

@@ -30,6 +30,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `Terminal.CodeBlock` with syntax colours for Zig and JSON, and
   `Terminal.DiffView` with `Terminal.diff`: changed lines and words, side by side
   or in one column.
+- `Terminal.Form`, `Button`, `Toggle`, `Slider`, `NumberStepper`, `Select` and
+  `TreeView`: forms with checks, and a tree that opens and closes.
 
 #### Changed
 
