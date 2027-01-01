@@ -53,6 +53,9 @@ pub const RunOptions = struct {
     timeout: ?Io.Duration = null,
     /// The most memory that the program can use. Null sets no limit.
     memory_size_max: ?ByteSize = null,
+    /// Gives the program its own process group, as a limit does, so that a cancel
+    /// of `run` also stops the programs that it started.
+    stop_children: bool = false,
 };
 
 /// How the program ended.
@@ -177,8 +180,8 @@ fn writeInput(io: Io, pipe: Io.File, text: []const u8) void {
 
 /// Runs a program to its end.
 ///
-/// With `timeout` or `memory_size_max`, the program gets its own process group, so
-/// that `run` can stop it with its children. The memory limit counts the program
+/// With `timeout`, `memory_size_max` or `stop_children`, the program gets its own
+/// process group, so that `run` can stop it with its children. The memory limit counts the program
 /// only, and not its children.
 ///
 /// A signal from the terminal does not reach a program in its own group. Thus
@@ -229,7 +232,8 @@ fn noOutput(_: void, _: Stream, _: []const u8) Io.Cancelable!void {}
 /// `.capture` or `.discard`. Use `.discard` to keep none of them. A part can end in
 /// the middle of a line. `on_output` runs in the task of the caller, and the
 /// program waits while it does. To stop the program, cancel the task, or return
-/// `error.Canceled`. Without a limit, the programs that it started then continue.
+/// `error.Canceled`. The programs that it started then continue, unless you set
+/// `stop_children` or a limit.
 ///
 /// ```zig
 /// var result = try stdx.os.runStreaming(gpa, io, &.{ "zig", "build" }, .{
@@ -259,9 +263,9 @@ pub fn runStreaming(
         @compileError("stdx.os.run supports macOS and Linux only");
     }
 
-    const has_limit = hasLimit(options);
+    const has_group = hasGroup(options);
     const start: Io.Timestamp = .now(io, .awake);
-    const slot: ?Slot = if (has_limit) try .acquire(io) else null;
+    const slot: ?Slot = if (has_group) try .acquire(io) else null;
     defer if (slot) |taken| taken.release(io);
     var child = try std.process.spawn(io, spawnOptions(argv, options));
     defer child.kill(io);
@@ -269,7 +273,7 @@ pub fn runStreaming(
     if (slot) |taken| taken.started(group);
     // `kill` stops only the program. An error, such as a cancel, must also stop
     // the programs that it started. A failure means that they ended already.
-    errdefer if (has_limit) std.posix.kill(-group, .KILL) catch {};
+    errdefer if (has_group) std.posix.kill(-group, .KILL) catch {};
 
     var input_task: ?Io.Future(void) = null;
     defer if (input_task) |*task| task.cancel(io);
@@ -284,7 +288,7 @@ pub fn runStreaming(
     var watch_task: ?Io.Future(Io.Cancelable!void) = null;
     // A cancelled watch has nothing to report.
     defer if (watch_task) |*task| task.cancel(io) catch {};
-    if (has_limit) watch_task = try io.concurrent(Watch.run, .{ &watch, io });
+    if (options.timeout != null or options.memory_size_max != null) watch_task = try io.concurrent(Watch.run, .{ &watch, io });
 
     const captured = try capture(gpa, io, &child, options, context, on_output);
     errdefer for (captured) |text| gpa.free(text);
@@ -310,9 +314,10 @@ fn resultOf(child: std.process.Child, status: Status, captured: [2][]u8, duratio
     };
 }
 
-/// Whether `run` can stop the program, which then needs its own process group.
-fn hasLimit(options: RunOptions) bool {
-    return options.timeout != null or options.memory_size_max != null;
+/// Whether `run` can stop the program with its children, which then needs its own
+/// process group.
+fn hasGroup(options: RunOptions) bool {
+    return options.stop_children or options.timeout != null or options.memory_size_max != null;
 }
 
 fn spawnOptions(argv: []const []const u8, options: RunOptions) std.process.SpawnOptions {
@@ -323,7 +328,7 @@ fn spawnOptions(argv: []const []const u8, options: RunOptions) std.process.Spawn
         .stdin = if (options.input == null) .ignore else .pipe,
         .stdout = stream(options.stdout),
         .stderr = stream(options.stderr),
-        .pgid = if (hasLimit(options)) 0 else null,
+        .pgid = if (hasGroup(options)) 0 else null,
         .request_resource_usage_statistics = true,
     };
 }

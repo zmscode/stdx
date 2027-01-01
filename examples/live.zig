@@ -1,5 +1,6 @@
 //! Runs a command and shows its output while it works. Run it with
-//! `zig build live -- <command>`. Without a command, it runs `zig build test`.
+//! `zig build live -- <command>`. Without a command, it runs the tests and shows
+//! their summary.
 
 const std = @import("std");
 const Io = std.Io;
@@ -12,11 +13,14 @@ pub const panic = Terminal.panic;
 /// The most output that stays on the screen, in bytes.
 const log_max = 1 << 20;
 
+/// How a command that ran to its end did.
+const Ended = struct { status: stdx.os.Status, duration: Io.Duration };
+
 /// What the task that runs the command tells the screen.
 const Message = union(enum) {
     /// A part of the output. The screen frees it.
     output: []u8,
-    status: stdx.os.Status,
+    ended: Ended,
     failed: anyerror,
 };
 
@@ -24,6 +28,8 @@ const Job = struct {
     io: Io,
     gpa: std.mem.Allocator,
     argv: []const []const u8,
+    /// The environment of the command, which asks it for no colour.
+    environ: *const std.process.Environ.Map,
     session: *Terminal.Session,
     buffer: [64]Message = undefined,
     queue: Io.Queue(Message) = undefined,
@@ -54,12 +60,15 @@ const Job = struct {
         var result = stdx.os.runStreaming(job.gpa, job.io, job.argv, .{
             .stdout = .discard,
             .stderr = .discard,
+            // A cancel also stops the programs that the command started.
+            .stop_children = true,
+            .environ_map = job.environ,
         }, job, send) catch |err| switch (err) {
             error.Canceled => return error.Canceled,
             else => |other| return job.post(.{ .failed = other }),
         };
         defer result.deinit(job.gpa);
-        try job.post(.{ .status = result.status });
+        try job.post(.{ .ended = .{ .status = result.status, .duration = result.duration } });
     }
 
     fn send(job: *Job, _: stdx.os.Stream, bytes: []const u8) Io.Cancelable!void {
@@ -88,7 +97,7 @@ const Job = struct {
                     defer job.gpa.free(bytes);
                     try job.append(bytes);
                 },
-                .status, .failed => job.end = message,
+                .ended, .failed => job.end = message,
             };
         }
     }
@@ -106,7 +115,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     var argv: std.ArrayList([]const u8) = .empty;
     for (args[1..]) |arg| try argv.append(arena, arg);
-    if (argv.items.len == 0) try argv.appendSlice(arena, &.{ "zig", "build", "test" });
+    if (argv.items.len == 0) try argv.appendSlice(arena, &.{ "zig", "build", "test", "--summary", "all" });
 
     const options: Terminal.Session.Options = .{
         .mouse = true,
@@ -120,7 +129,17 @@ pub fn main(init: std.process.Init) !void {
     };
     defer session.stop();
 
-    var job: Job = .{ .io = init.io, .gpa = init.gpa, .argv = argv.items, .session = session };
+    // The view shows plain text, so colour codes would be in the way.
+    var environ = try init.environ_map.clone(arena);
+    _ = environ.swapRemove("CLICOLOR_FORCE");
+    try environ.put("NO_COLOR", "1");
+    var job: Job = .{
+        .io = init.io,
+        .gpa = init.gpa,
+        .argv = argv.items,
+        .environ = &environ,
+        .session = session,
+    };
     defer job.log.deinit(job.gpa);
     defer job.stop();
     try job.start();
@@ -159,19 +178,35 @@ fn draw(job: *Job, command: []const u8, view: *Terminal.TextView, theme: Termina
     const area = try job.session.frame();
     const header, const body, const footer = area.splitRows(.{ .{ .fixed = 1 }, .fill, .{ .fixed = 1 } });
     var buffer: [128]u8 = undefined;
-    const state = if (job.end) |end| switch (end) {
-        .status => |status| switch (status) {
-            .exited => |code| try std.fmt.bufPrint(&buffer, "ended with code {d}", .{code}),
-            .signalled, .timed_out, .memory_exceeded, .unknown => "stopped",
-        },
-        .failed => |err| if (err == error.Canceled) "cancelled" else try std.fmt.bufPrint(&buffer, "{t}", .{err}),
-        .output => unreachable,
-    } else try std.fmt.bufPrint(&buffer, "{s} running", .{Terminal.draw.Spinner.dots.frame(frame)});
+    const state = try describe(&buffer, job.end, frame);
 
     const column = header.printAt(.{}, state, theme.accent);
     _ = header.printAt(.{ .column = column + 2 }, command, theme.header);
     try theme.box(body, "Output", true);
-    view.draw(body.inset(1), job.log.items, theme.textView());
+    // A command can succeed and print nothing, so say what happened.
+    const empty = if (job.end == null) "No output yet." else "The command printed nothing.";
+    view.draw(body.inset(1), if (job.log.items.len > 0) job.log.items else empty, theme.textView());
     footer.print("r run again   c cancel   arrows and wheel scroll   q quit", theme.muted);
     try job.session.render();
+}
+
+/// The words before the command: how it runs, or how it ended.
+fn describe(buffer: []u8, end: ?Message, frame: usize) ![]const u8 {
+    const message = end orelse
+        return std.fmt.bufPrint(buffer, "{s} running", .{Terminal.draw.Spinner.dots.frame(frame)});
+    const ended = switch (message) {
+        .ended => |ended| ended,
+        .failed => |err| if (err == error.Canceled) return "cancelled" else return @errorName(err),
+        .output => unreachable,
+    };
+    const code = switch (ended.status) {
+        .exited => |code| code,
+        .signalled, .timed_out, .memory_exceeded, .unknown => return "stopped",
+    };
+    const milliseconds = ended.duration.toMilliseconds();
+    const seconds = @divTrunc(milliseconds, 1000);
+    const tenths = @divTrunc(@rem(milliseconds, 1000), 100);
+    if (code == 0) return std.fmt.bufPrint(buffer, "passed in {d}.{d} s", .{ seconds, tenths });
+
+    return std.fmt.bufPrint(buffer, "failed with code {d} in {d}.{d} s", .{ code, seconds, tenths });
 }

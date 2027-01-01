@@ -73,6 +73,22 @@ test "it gives the output in parts, as it comes" {
     try testing.expectError(error.Canceled, process.runStreaming(testing.allocator, io, argv, .{}, &parts, Parts.refuse));
 }
 
+test "a cancel with stop_children also stops the programs of the program" {
+    if (comptime !is_supported) return error.SkipZigTest;
+    var directory = testing.tmpDir(.{});
+    defer directory.cleanup();
+    var path_buffer: [128]u8 = undefined;
+    const path = try std.fmt.bufPrint(&path_buffer, ".zig-cache/tmp/{s}", .{directory.sub_path});
+
+    var parts: Parts = .{};
+    const argv: []const []const u8 = &.{ "sh", "-c", "(sleep 0.5; : > late) & echo go; wait" };
+    const options: process.RunOptions = .{ .cwd = path, .stop_children = true };
+    try testing.expectError(error.Canceled, process.runStreaming(testing.allocator, io, argv, options, &parts, Parts.refuse));
+
+    try io.sleep(.fromSeconds(1), .awake);
+    try testing.expectError(error.FileNotFound, directory.dir.access(io, "late", .{}));
+}
+
 test "a program that does not read its input still ends" {
     if (comptime !is_supported) return error.SkipZigTest;
 

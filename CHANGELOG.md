@@ -48,6 +48,9 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.Io.Terminal.Session.wake` and the `.wake` option and event, for news from
   another task, and `Input.wake_flag`. A `switch` on each tag of `Event` needs a
   `.wake` prong.
+- `stop_children` of `stdx.os.RunOptions`, so that a cancel also stops the
+  programs that the program started. `zig build live` uses it, and says how a
+  command ended and how long it took.
 - `stdx.os.runStreaming`, which gives the output of a program as it comes, and
   `stdx.os.Stream`.
 - `zig build live -- <command>`, which shows the output of a command while it
