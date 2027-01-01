@@ -44,6 +44,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Fixed
 
+- `stdx.zon.parse` compiles again for a large type, such as the settings of a
+  tool. The faster parser passed the compile-time branch limit.
 - The first `.colour_scheme` event of a `Session` is no longer lost, and an answer
   that the time limit cuts in two is no longer read as keys.
 - A `Menu` with no items chooses nothing.

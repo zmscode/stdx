@@ -274,6 +274,22 @@ test "damaged texts of the rare types give the same result with both parsers" {
     }
 }
 
+/// A type with many fields of long names, as the settings of a large tool have.
+const Large = large: {
+    @setEvalBranchQuota(100_000);
+    var names: [300][]const u8 = undefined;
+    for (&names, 0..) |*name, index| name.* = std.fmt.comptimePrint("a_setting_with_a_long_name_{d}", .{index});
+    const value: ?u8 = 0;
+
+    break :large @Struct(.auto, null, &names, &@splat(?u8), &@splat(.{ .default_value_ptr = &value }));
+};
+
+test "the fast parser compiles for a large type" {
+    const parsed = try zon.parse(Large, testing.allocator, ".{ .a_setting_with_a_long_name_299 = 4 }", .{});
+    defer parsed.deinit();
+    try testing.expectEqual(4, parsed.value.a_setting_with_a_long_name_299);
+}
+
 test "parse keeps unknown fields and errors as std.zon does" {
     const source = ".{ .name = \"a\", .other = 1 }";
     const parsed = try zon.parse(Outer, testing.allocator, source, .{ .ignore_unknown_fields = true });

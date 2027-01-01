@@ -11,6 +11,9 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const scan = @import("../json/scan.zig");
 
+/// The compile-time branches that the loops over the fields of a type can use.
+const comptime_quota = 1_000_000;
+
 /// Why this parser stops.
 pub const FastError = Allocator.Error || error{
     /// `std.zon` must read the text.
@@ -62,6 +65,9 @@ pub fn supports(
     /// The type of the result.
     comptime T: type,
 ) bool {
+    // A large type, such as the settings of a tool, needs more than 1000.
+    @setEvalBranchQuota(comptime_quota);
+
     return supportsSeen(T, &.{});
 }
 
@@ -750,6 +756,7 @@ const Parser = struct {
         /// Gets the value.
         result: *T,
     ) FastError!void {
+        @setEvalBranchQuota(comptime_quota);
         const info = @typeInfo(T).@"struct";
         var seen: [info.field_names.len]bool = @splat(false);
         try self.open();
@@ -817,6 +824,7 @@ const Parser = struct {
         /// function increases it.
         expected: *usize,
     ) FastError!bool {
+        @setEvalBranchQuota(comptime_quota);
         const info = @typeInfo(T).@"struct";
         inline for (info.field_names, info.field_attrs, 0..) |name, attributes, index| {
             if (expected.* == index and comptime (!attributes.@"comptime" and isPlainName(name))) {
@@ -851,6 +859,7 @@ const Parser = struct {
         /// Gets the index of the field after this one.
         expected: *usize,
     ) FastError!void {
+        @setEvalBranchQuota(comptime_quota);
         const key = self.identifier();
         const info = @typeInfo(T).@"struct";
         inline for (info.field_names, info.field_attrs, 0..) |name, attributes, index| {
