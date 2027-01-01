@@ -18,7 +18,8 @@ CSV and other delimited text: read and write rows, or a struct for each row.
 ### Write
 
 - `Writer.writeRow`: one row from a slice of fields.
-- `Writer.writeHeader` and `Writer.writeRecord`: rows from a struct.
+- `Writer.writeHeader`: the names of the fields of a struct as the first row.
+- `Writer.writeRecord`: one row from a struct.
 
 ## Example
 
@@ -38,6 +39,14 @@ while (try sales.next()) |sale| {
 }
 ```
 
+## Defaults
+
+- `Reader.Options.delimiter`: `,`. Set it in `Reader.init`.
+- `Writer.delimiter`: `,`. Set the field.
+- `Writer.line_end`: `.lf`, which is `\n`. Set `.crlf` for `\r\n`.
+- `Writer.value_len_max`: 512 bytes for the text of one value. You cannot change
+  it.
+
 ## Design
 
 The rules are those of RFC 4180, with `\n` also permitted at the end of a row.
@@ -50,6 +59,10 @@ works in both.
 ## Limits
 
 - A `"` in a field with no quotes is an error. Some programs write such files.
+- `writeRecord` writes `null` and empty text the same. `Reader.records` gives
+  `null` or the default for an empty cell, except for a `[]const u8` field.
+- `writeRecord` can fail with `error.ValueTooLong` after it wrote a part of the
+  row.
 - The reader does not guess the delimiter or the encoding.
 - Quotes work the same for each delimiter. Strict TSV has no quotes.
 - A spreadsheet can read a field that starts with `=` as a formula. The writer

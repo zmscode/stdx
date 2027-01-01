@@ -1,12 +1,13 @@
 //! Rows of delimited text, to a `std.Io.Writer`.
 //!
-//! A field gets quotes only when it needs them. `Reader` reads each row back with
-//! the same bytes.
+//! A field gets quotes only when it needs them. A `Reader` with the same
+//! delimiter reads each field back with the same bytes.
 
 const std = @import("std");
 const Io = std.Io;
 const mem = @import("../mem/mem.zig");
 
+/// The writer type, which is this file.
 const Writer = @This();
 
 /// Gets the text. Flush it after the last row.
@@ -17,6 +18,10 @@ delimiter: u8 = ',',
 line_end: LineEnd = .lf,
 
 /// The bytes at the end of a row.
+///
+/// ```zig
+/// const csv: stdx.csv.Writer = .{ .out = out, .line_end = .crlf };
+/// ```
 pub const LineEnd = enum {
     /// `\n`.
     lf,
@@ -46,7 +51,8 @@ pub const value_len_max = 512;
 pub fn writeRow(
     /// The writer.
     writer: Writer,
-    /// The text of each field. It can hold any bytes. It is not empty.
+    /// The text of each field, which can hold any bytes. There is one field or
+    /// more. The function asserts this.
     fields: []const []const u8,
 ) Io.Writer.Error!void {
     std.debug.assert(fields.len > 0);
@@ -77,18 +83,22 @@ pub fn writeHeader(
 }
 
 /// Writes the fields of a struct as one row, in the order of their declaration.
-/// `Reader.records` reads it back.
+/// `Reader.records` can read the row. Two values can change: `null` and empty
+/// text are both an empty cell.
 ///
 /// A field can be text, a `bool`, a number, an enum, a type with `format`,
 /// `std.Io.Duration`, `stdx.mem.ByteSize`, or an optional of these. `null` gives
-/// an empty cell.
+/// an empty cell. An enum value must have a name, or the program stops.
+///
+/// `record` is a struct with one field or more.
 ///
 /// ```zig
 /// try csv.writeRecord(User{ .name = "Ada", .age = 36 }); // Ada,36
 /// ```
 ///
 /// Errors:
-/// - `error.ValueTooLong`: a value with `format` is longer than `value_len_max`.
+/// - `error.ValueTooLong`: the text of a number or of a value with `format` is
+///   longer than `value_len_max`. The fields before it are already in `out`.
 /// - `error.WriteFailed`: `out` refused.
 pub fn writeRecord(
     /// The writer.
@@ -107,7 +117,14 @@ pub fn writeRecord(
 }
 
 /// Writes one field, with quotes when it needs them or `quote` is true.
-fn writeField(writer: Writer, field: []const u8, quote: bool) Io.Writer.Error!void {
+fn writeField(
+    /// The writer.
+    writer: Writer,
+    /// The text of the field.
+    field: []const u8,
+    /// Puts quotes also when the text does not need them.
+    quote: bool,
+) Io.Writer.Error!void {
     const special = [_]u8{ writer.delimiter, '"', '\r', '\n' };
     const needs_quotes = quote or
         std.mem.findAny(u8, field, &special) != null or
@@ -124,7 +141,10 @@ fn writeField(writer: Writer, field: []const u8, quote: bool) Io.Writer.Error!vo
 }
 
 /// Writes the end of a row.
-fn endRow(writer: Writer) Io.Writer.Error!void {
+fn endRow(
+    /// The writer.
+    writer: Writer,
+) Io.Writer.Error!void {
     try writer.out.writeAll(switch (writer.line_end) {
         .lf => "\n",
         .crlf => "\r\n",
@@ -132,7 +152,12 @@ fn endRow(writer: Writer) Io.Writer.Error!void {
 }
 
 /// Gives the text of one value. It is `value` itself, or is in `buffer`.
-fn render(buffer: *[value_len_max]u8, value: anytype) error{ValueTooLong}![]const u8 {
+fn render(
+    /// Holds the text, when `value` is not text.
+    buffer: *[value_len_max]u8,
+    /// The value of one struct field.
+    value: anytype,
+) error{ValueTooLong}![]const u8 {
     const T = @TypeOf(value);
     if (T == []const u8 or T == []u8 or T == [:0]const u8) return value;
     if (T == bool) return if (value) "true" else "false";
@@ -154,6 +179,13 @@ fn render(buffer: *[value_len_max]u8, value: anytype) error{ValueTooLong}![]cons
 }
 
 /// Prints a value into `buffer`.
-fn print(buffer: *[value_len_max]u8, comptime format: []const u8, args: anytype) error{ValueTooLong}![]const u8 {
+fn print(
+    /// Gets the text.
+    buffer: *[value_len_max]u8,
+    /// The format string.
+    comptime format: []const u8,
+    /// The values of the format string.
+    args: anytype,
+) error{ValueTooLong}![]const u8 {
     return std.fmt.bufPrint(buffer, format, args) catch error.ValueTooLong;
 }

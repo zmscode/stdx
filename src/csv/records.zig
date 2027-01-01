@@ -35,8 +35,8 @@ pub fn Records(
         columns: [info.field_names.len]?usize,
         /// The number of fields of the first row.
         width: usize,
-        /// The column that caused the last `error.InvalidValue`,
-        /// `error.MissingColumn` or `error.DuplicateColumn`.
+        /// The name of the field that caused the last `error.InvalidValue`, or
+        /// empty. It stays set after later rows.
         column: []const u8 = "",
 
         const Self = @This();
@@ -77,7 +77,9 @@ pub fn Records(
         /// ```
         ///
         /// Returns the row, or `null` at the end. Its text is valid until the next
-        /// call. When it fails, `column` and `reader.line` tell where.
+        /// call. When it fails, `reader.line` tells the row. For
+        /// `error.InvalidValue`, `column` also tells the field. After
+        /// `error.InvalidValue` or `error.WrongFieldCount`, you can read the next row.
         ///
         /// Errors:
         /// - `error.WrongFieldCount`: the row is shorter or longer than the first.
@@ -111,7 +113,12 @@ pub fn Records(
 }
 
 /// Reads one cell. An empty cell of an optional is `null`.
-fn convert(comptime T: type, text: []const u8) !T {
+fn convert(
+    /// The type of the field.
+    comptime T: type,
+    /// The text of the cell.
+    text: []const u8,
+) !T {
     switch (@typeInfo(T)) {
         .optional => |optional| {
             if (text.len == 0) return null;

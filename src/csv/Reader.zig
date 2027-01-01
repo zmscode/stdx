@@ -7,6 +7,7 @@ const std = @import("std");
 const Io = std.Io;
 const records_module = @import("records.zig");
 
+/// The reader type, which is this file.
 const Reader = @This();
 
 /// Gives the text.
@@ -30,6 +31,12 @@ field_count: usize = 0,
 field_start: usize = 0,
 
 /// The memory for one row.
+///
+/// ```zig
+/// var record: [4096]u8 = undefined;
+/// var fields: [16][]const u8 = undefined;
+/// const buffers: stdx.csv.Reader.Buffers = .{ .record = &record, .fields = &fields };
+/// ```
 pub const Buffers = struct {
     /// Its length is the longest row that the reader accepts, in bytes.
     record: []u8,
@@ -38,6 +45,11 @@ pub const Buffers = struct {
 };
 
 /// The options of `init`.
+///
+/// ```zig
+/// // Read a file whose fields have tabs between them.
+/// const options: stdx.csv.Reader.Options = .{ .delimiter = '\t' };
+/// ```
 pub const Options = struct {
     /// The byte between two fields, such as `;` or a tab. It is not `"`, `\r` or
     /// `\n`.
@@ -100,7 +112,9 @@ pub fn init(
 }
 
 /// Reads the next row. A line with no bytes is not a row. A row can end with
-/// `\n` or `\r\n`, and a field in quotes can hold both.
+/// `\n` or `\r\n`, and a field in quotes can hold both. The last row needs no
+/// line end. A `\r` with no `\n` after it is part of a field. The reader removes a
+/// UTF-8 byte order mark at the start of the first line.
 ///
 /// ```zig
 /// while (try reader.next()) |row| try std.testing.expect(row.len == 3);
@@ -152,8 +166,10 @@ pub fn next(
 /// ignored.
 ///
 /// A field of `T` can be text (`[]const u8`), a `bool`, a whole number, a float,
-/// an enum, a type with `parse`, `std.Io.Duration`, `stdx.mem.ByteSize`, or an
-/// optional of these. An empty cell gives the default of the field, or `null`.
+/// an enum, a type with `parse`, `std.Io.Duration`, `std.Io.net.IpAddress`,
+/// `stdx.mem.ByteSize`, or an optional of these. An empty cell gives the default
+/// of the field. If the field has no default, an empty cell of an optional gives
+/// `null`. A `[]const u8` field gets the empty text, not its default.
 ///
 /// ```zig
 /// var users = try reader.records(struct { name: []const u8, admin: bool = false });
@@ -177,7 +193,10 @@ pub fn records(
 }
 
 /// Gives the next byte, or `null` at the end.
-fn takeByte(reader: *Reader) error{ReadFailed}!?u8 {
+fn takeByte(
+    /// The reader.
+    reader: *Reader,
+) error{ReadFailed}!?u8 {
     return reader.source.takeByte() catch |err| switch (err) {
         error.EndOfStream => null,
         error.ReadFailed => error.ReadFailed,
@@ -185,7 +204,12 @@ fn takeByte(reader: *Reader) error{ReadFailed}!?u8 {
 }
 
 /// Tells if `byte` ends a line. It also reads the `\n` of `\r\n`.
-fn isLineEnd(reader: *Reader, byte: u8) error{ReadFailed}!bool {
+fn isLineEnd(
+    /// The reader.
+    reader: *Reader,
+    /// The byte that the reader took last.
+    byte: u8,
+) error{ReadFailed}!bool {
     if (byte == '\n') return true;
     if (byte != '\r') return false;
 
@@ -199,7 +223,12 @@ fn isLineEnd(reader: *Reader, byte: u8) error{ReadFailed}!bool {
 }
 
 /// Reads a byte between quotes.
-fn stepQuoted(reader: *Reader, byte: u8) error{RecordTooLong}!State {
+fn stepQuoted(
+    /// The reader.
+    reader: *Reader,
+    /// The next byte of the input.
+    byte: u8,
+) error{RecordTooLong}!State {
     if (byte == '"') return .quote;
     try reader.append(byte);
     if (byte == '\n') reader.line_ends += 1;
@@ -207,7 +236,14 @@ fn stepQuoted(reader: *Reader, byte: u8) error{RecordTooLong}!State {
 }
 
 /// Reads a byte that is outside quotes and does not end a field.
-fn step(reader: *Reader, state: State, byte: u8) Error!State {
+fn step(
+    /// The reader.
+    reader: *Reader,
+    /// Where the reader is. It is not `.quoted`.
+    state: State,
+    /// The next byte of the input.
+    byte: u8,
+) Error!State {
     switch (state) {
         .start, .plain => {
             if (byte == '"') {
@@ -235,14 +271,22 @@ fn step(reader: *Reader, state: State, byte: u8) Error!State {
 }
 
 /// Adds one byte to the current field.
-fn append(reader: *Reader, byte: u8) error{RecordTooLong}!void {
+fn append(
+    /// The reader.
+    reader: *Reader,
+    /// The byte to add.
+    byte: u8,
+) error{RecordTooLong}!void {
     if (reader.record_len == reader.record.len) return error.RecordTooLong;
     reader.record[reader.record_len] = byte;
     reader.record_len += 1;
 }
 
 /// Ends the current field.
-fn endField(reader: *Reader) error{TooManyFields}!void {
+fn endField(
+    /// The reader.
+    reader: *Reader,
+) error{TooManyFields}!void {
     if (reader.field_count == reader.fields.len) return error.TooManyFields;
     reader.fields[reader.field_count] = reader.record[reader.field_start..reader.record_len];
     reader.field_count += 1;
@@ -250,7 +294,10 @@ fn endField(reader: *Reader) error{TooManyFields}!void {
 }
 
 /// Ends the last field and gives the row.
-fn endRow(reader: *Reader) error{TooManyFields}![]const []const u8 {
+fn endRow(
+    /// The reader.
+    reader: *Reader,
+) error{TooManyFields}![]const []const u8 {
     try reader.endField();
     return reader.fields[0..reader.field_count];
 }
