@@ -12,13 +12,17 @@ const terminal_module = @import("terminal.zig");
 const Screen = @import("Screen.zig");
 const cell_module = @import("cell.zig");
 const glyph_module = @import("glyph.zig");
-const layout_module = @import("layout.zig");
+const layout_module = @import("../../math/layout.zig");
+const geometry = @import("../../math/geometry.zig");
 
 const Cell = cell_module.Cell;
 const Style = terminal_module.Style;
 const Position = terminal_module.Position;
 const Size = terminal_module.Size;
 const Region = @This();
+
+/// A rectangle in cells: `x` is the column and `y` is the row.
+pub const Rect = geometry.Geometry(i32, .{}).Rect;
 
 /// The screen that holds the cells.
 screen: *Screen,
@@ -28,6 +32,64 @@ position: Position,
 rows: u16,
 /// The number of cells in one line.
 columns: u16,
+
+/// Gives the cells of the region as a rectangle of the screen, for the tests of
+/// `stdx.math.Geometry`.
+///
+/// ```zig
+/// const covered = popup.rect().intersects(list.rect());
+/// ```
+///
+/// Returns the rectangle.
+pub fn rect(
+    /// The region.
+    region: Region,
+) Rect {
+    return .init(region.position.column, region.position.row, region.columns, region.rows);
+}
+
+/// Finds a cell of the screen in the region, such as the cell of a mouse click.
+///
+/// ```zig
+/// if (list.locate(mouse.position)) |cell| state.selectRow(cell.row, count);
+/// ```
+///
+/// Returns the cell from the corner of the region, or `null` when it is outside.
+pub fn locate(
+    /// The region.
+    region: Region,
+    /// A cell of the screen.
+    position: Position,
+) ?Position {
+    if (!region.rect().contains(.{ .x = position.column, .y = position.row })) return null;
+
+    return .{ .row = position.row - region.position.row, .column = position.column - region.position.column };
+}
+
+/// Gives a part in the middle of the region, for a popup.
+///
+/// ```zig
+/// const popup = area.centred(.{ .rows = 6, .columns = 36 });
+/// ```
+///
+/// Returns the part. It is not larger than the region.
+pub fn centred(
+    /// The region.
+    region: Region,
+    /// The most rows and columns.
+    size: Size,
+) Region {
+    const whole = region.rect();
+    const middle: Rect = .fromCentre(whole.centre(), .{
+        .width = @min(size.columns, region.columns),
+        .height = @min(size.rows, region.rows),
+    });
+
+    return region.sub(
+        .{ .row = @intCast(middle.origin.y - whole.origin.y), .column = @intCast(middle.origin.x - whole.origin.x) },
+        .{ .rows = @intCast(middle.size.height), .columns = @intCast(middle.size.width) },
+    );
+}
 
 /// Gives a part of the region. The part does not go outside the region.
 ///
@@ -199,19 +261,19 @@ pub fn printAt(
 /// Divides the region into lines from top to bottom, one part for each length.
 ///
 /// ```zig
-/// const header, const body = area.splitRows(.{ .{ .cells = 1 }, .fill });
+/// const header, const body = area.splitRows(.{ .{ .fixed = 1 }, .fill });
 /// ```
 ///
 /// Returns the parts, in order. See `Length` for the lengths.
 pub fn splitRows(
     /// The region.
     region: Region,
-    /// A list such as `.{ .{ .cells = 1 }, .fill }`.
+    /// A list such as `.{ .{ .fixed = 1 }, .fill }`.
     lengths: anytype,
 ) [lengths.len]Region {
     var parts: [lengths.len]Region = undefined;
     var sizes: [lengths.len]u16 = undefined;
-    layout_module.split(region.rows, &toLengths(lengths), &sizes);
+    layout_module.split(u16, region.rows, &toLengths(lengths), &sizes);
     var start: u16 = 0;
     for (&parts, sizes) |*part, size| {
         part.* = region.sub(.{ .row = start }, .{ .rows = size, .columns = region.columns });
@@ -236,7 +298,7 @@ pub fn splitColumns(
 ) [lengths.len]Region {
     var parts: [lengths.len]Region = undefined;
     var sizes: [lengths.len]u16 = undefined;
-    layout_module.split(region.columns, &toLengths(lengths), &sizes);
+    layout_module.split(u16, region.columns, &toLengths(lengths), &sizes);
     var start: u16 = 0;
     for (&parts, sizes) |*part, size| {
         part.* = region.sub(.{ .column = start }, .{ .rows = region.rows, .columns = size });

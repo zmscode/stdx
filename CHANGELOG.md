@@ -43,6 +43,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.Io.Terminal.Session`, which sets up a full screen program and puts the
   terminal back, and `Input.nextTimeout`. `zig build demo` shows them.
 - `splitRows` and `splitColumns` of `Region`, with `stdx.Io.Terminal.Length`.
+- `stdx.Io.Terminal.ListState` and `TextField`, `draw.writeList` and
+  `draw.writeTable`, and `locate`, `centred` and `rect` of `Region`.
+- `stdx.math.split` and `Length`, and `splitRows` and `splitColumns` of a
+  `Geometry` rectangle. The field `.cells` of a length is now `.fixed`.
 - The `draw` functions write into a `Region` or a terminal. `BoxOptions.height`
   fills a panel, and a progress bar with no width fills its region.
 - [docs/ideas-feasibility.md](docs/ideas-feasibility.md), the feasibility, good

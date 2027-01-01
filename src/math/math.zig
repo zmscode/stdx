@@ -22,6 +22,7 @@ const sample_summary = @import("samples.zig");
 const linear = @import("linear.zig");
 const prime = @import("prime.zig");
 const geometry = @import("geometry.zig");
+const layout = @import("layout.zig");
 const cast = @import("cast.zig");
 const ratio = @import("ratio.zig");
 const id = @import("id.zig");
@@ -62,6 +63,11 @@ pub const ParseUnitError = units.ParseUnitError;
 
 pub const Geometry = geometry.Geometry;
 pub const GeometryOptions = geometry.Options;
+
+/// The size of one part of a split of a rectangle or a terminal region.
+pub const Length = layout.Length;
+/// Divides one length into parts.
+pub const split = layout.split;
 
 pub const Matrix = linear.Matrix;
 pub const Quaternion = linear.Quaternion;

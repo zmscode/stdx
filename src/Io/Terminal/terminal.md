@@ -41,8 +41,13 @@ window size of a terminal. These are parts for a terminal program, not a framewo
 - [`Region`](Region.zig): a rectangle of a screen, with `print`, `printAt`,
   `fill`, `row`, `sub` and `inset`.
 - [`splitRows` and `splitColumns`](Region.zig): panels from a list of
-  [`Length`](layout.zig) values.
+  [`Length`](../../math/layout.zig) values.
 - Each `draw` function takes a `Region` in the place of a terminal.
+- [`ListState`](ListState.zig): which item of a list or a table is selected, and
+  where the view starts. `draw.writeList` and `draw.writeTable` use it.
+- [`TextField`](TextField.zig): one line of text that the user edits.
+- `Region.locate` finds the cell of a mouse click, and `Region.centred` gives the
+  place of a popup.
 - [`Session`](Session.zig): raw mode, the alternate screen, resize and cleanup in
   one call. `zig build demo` runs [a small program](../../../examples/tui.zig).
 
@@ -67,7 +72,7 @@ defer screen.deinit(gpa);
 
 // One frame: empty it, draw all of it, and write the changes.
 screen.clear();
-const header, const body = screen.area().splitRows(.{ .{ .cells = 1 }, .fill });
+const header, const body = screen.area().splitRows(.{ .{ .fixed = 1 }, .fill });
 header.print("stdx", .{ .bold = true });
 try stdx.Io.Terminal.draw.writeBox(body, files, .{ .width = body.columns, .height = body.rows });
 try screen.render(terminal);
@@ -195,6 +200,8 @@ A full terminal interface does not belong in `stdx`. The parts to make one do.
 
 - A cell holds at most 14 bytes of one character. A longer one becomes a space.
 - A `Screen` holds no links.
+- A `TextField` has one line and no selection of text.
+- Each item of a list or a row of a table takes one line.
 - A panic does not stop a `Session`. The user must then type `reset`.
 - A `Session` with `.interrupt_keys = .signals` does not draw again after Ctrl-Z.
 

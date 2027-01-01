@@ -21,11 +21,17 @@ const std = @import("std");
 const Io = std.Io;
 const terminal_module = @import("terminal.zig");
 const Region = @import("Region.zig");
+const list_module = @import("list.zig");
 const Canvas = @import("canvas.zig").Canvas;
 
 const Style = terminal_module.Style;
 const Rgb = terminal_module.Rgb;
 const Position = terminal_module.Position;
+
+pub const writeList = list_module.writeList;
+pub const writeTable = list_module.writeTable;
+pub const ListOptions = list_module.ListOptions;
+pub const TableOptions = list_module.TableOptions;
 
 /// The errors of the functions that draw: those of `writeStyled`.
 pub const Error = terminal_module.StyleError;

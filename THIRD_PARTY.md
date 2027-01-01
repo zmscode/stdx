@@ -114,6 +114,7 @@ new Zig code that follows these parts.
 | ---------------------------- | -------------------------------------- | ------------------------------------------------- |
 | `src/Io/Terminal/render.zig` | The buffer diff and the cell writer    | One pass that keeps the shown grid, no swap       |
 | `src/Io/Terminal/cell.zig`   | `Cell`                                 | 24 bytes, no memory on the heap                   |
+| `src/Io/Terminal/ListState.zig` | `ListState`                         | No scroll padding; the program gives the count    |
 
 ```text
 The MIT License (MIT)

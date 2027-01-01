@@ -1,0 +1,129 @@
+//! Which item of a list or a table is selected, and where the view starts. The
+//! program keeps it from one frame to the next.
+//!
+//! ```zig
+//! var state: stdx.Io.Terminal.ListState = .{};
+//! // For each event:
+//! _ = state.handle(key, names.len);
+//! // In each frame:
+//! stdx.Io.Terminal.draw.writeList(area, names, &state, .{});
+//! ```
+
+const std = @import("std");
+const input_parser = @import("input_parser.zig");
+
+const ListState = @This();
+
+/// The selected item. It has no meaning when the list is empty.
+selected: usize = 0,
+/// The first item that the view shows. `view` moves it.
+offset: usize = 0,
+/// The number of rows of the last view, for the page keys.
+page: usize = 1,
+
+/// The items that fit in a view: from `start`, and not `end`.
+pub const Range = struct {
+    /// The first item.
+    start: usize,
+    /// The item after the last one.
+    end: usize,
+};
+
+/// Selects an item. An index after the last item selects the last item.
+///
+/// ```zig
+/// state.select(0, names.len);
+/// ```
+pub fn select(
+    /// The state.
+    state: *ListState,
+    /// The item.
+    index: usize,
+    /// The number of items.
+    count: usize,
+) void {
+    state.selected = @min(index, count -| 1);
+}
+
+/// Moves the selection with the arrow, page, Home and End keys. Letters such as
+/// `j` are the choice of the program.
+///
+/// ```zig
+/// if (state.handle(key, names.len)) continue;
+/// ```
+///
+/// Returns `true` when the key is one of these.
+pub fn handle(
+    /// The state.
+    state: *ListState,
+    /// The key that the user pressed.
+    key: input_parser.Key,
+    /// The number of items.
+    count: usize,
+) bool {
+    const last = count -| 1;
+    const index = switch (key.code) {
+        .up => state.selected -| 1,
+        .down => state.selected +| 1,
+        .page_up => state.selected -| state.page,
+        .page_down => state.selected +| state.page,
+        .home => 0,
+        .end => last,
+        // lint:allow switch_else: each other key is not for a list.
+        else => return false,
+    };
+    // A key with Ctrl or another modifier is for the program.
+    if (!std.meta.eql(key.mods, .{})) return false;
+    state.select(index, count);
+
+    return true;
+}
+
+/// Moves the view as little as possible, so that it shows the selected item.
+/// Call it once in each frame. `draw.writeList` and `draw.writeTable` call it.
+///
+/// ```zig
+/// const range = state.view(names.len, area.rows);
+/// for (names[range.start..range.end], 0..) |name, row| area.row(@intCast(row)).print(name, .{});
+/// ```
+///
+/// Returns the items to draw.
+pub fn view(
+    /// The state.
+    state: *ListState,
+    /// The number of items.
+    count: usize,
+    /// The number of rows of the view.
+    rows: usize,
+) Range {
+    state.page = @max(rows, 1);
+    state.select(state.selected, count);
+    // A list that became shorter, or a view that became taller, leaves no gap.
+    state.offset = @min(state.offset, count -| rows);
+    if (state.selected < state.offset) state.offset = state.selected;
+    if (rows > 0 and state.selected >= state.offset + rows) state.offset = state.selected - rows + 1;
+
+    return .{ .start = state.offset, .end = @min(state.offset + rows, count) };
+}
+
+/// Finds the item in a row of the view, for a mouse click.
+///
+/// ```zig
+/// if (area.locate(mouse.position)) |cell| {
+///     if (state.at(cell.row, names.len)) |index| state.select(index, names.len);
+/// }
+/// ```
+///
+/// Returns the item, or `null` for a row after the last item.
+pub fn at(
+    /// The state.
+    state: ListState,
+    /// A row of the view. 0 is the top.
+    row: usize,
+    /// The number of items.
+    count: usize,
+) ?usize {
+    const index = state.offset +| row;
+
+    return if (index < count and row < state.page) index else null;
+}

@@ -36,6 +36,7 @@ test {
     _ = @import("Io/tests/bounded_writer_test.zig");
     _ = @import("Io/tests/draw_test.zig");
     _ = @import("Io/tests/screen_test.zig");
+    _ = @import("Io/tests/state_test.zig");
     _ = @import("Io/tests/strip_test.zig");
     _ = @import("Io/tests/terminal_test.zig");
     _ = @import("Io/tests/input_test.zig");
@@ -46,6 +47,7 @@ test {
     _ = @import("math/tests/bounds_test.zig");
     _ = @import("math/tests/cast_test.zig");
     _ = @import("math/tests/id_test.zig");
+    _ = @import("math/tests/layout_test.zig");
     _ = @import("math/tests/math_test.zig");
     _ = @import("math/tests/ratio_test.zig");
     _ = @import("math/tests/samples_test.zig");

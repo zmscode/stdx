@@ -1,6 +1,6 @@
 # Design: screen buffer and regions
 
-State: steps 1 to 3 of "Order of work" exist. The other steps are a proposal.
+State: each step of "Order of work" exists.
 
 ## Goal
 
@@ -61,7 +61,7 @@ defer screen.deinit(gpa);
 // One frame. The program draws all of it each time.
 screen.clear();
 const header, const body, const footer = screen.area().splitRows(.{
-    .{ .cells = 1 }, .fill, .{ .cells = 1 },
+    .{ .fixed = 1 }, .fill, .{ .fixed = 1 },
 });
 const files, const detail = body.splitColumns(.{ .{ .percent = 30 }, .fill });
 
@@ -110,6 +110,8 @@ position and a size. Thus it can be a `const`, and a copy is safe.
 | `inset(cells)`                                | Gives the part inside a margin, such as inside a box |
 | `splitRows(lengths)`, `splitColumns(lengths)` | Gives one region for each length                     |
 | `fill(glyph, style)`, `clear()`               | Fills or empties all cells                           |
+| `centred(size)`                               | Gives a part in the middle, for a popup              |
+| `locate(position)`, `rect()`                  | Finds a click, or gives a `Geometry` rectangle       |
 
 A `draw` function starts at the top left of its region. To put two things below
 each other, split the region. `.at` of `writeBox` counts from that corner.
@@ -131,16 +133,17 @@ A length is one of these:
 
 | Length              | Meaning                                     |
 | ------------------- | ------------------------------------------- |
-| `.{ .cells = n }`   | Exactly `n` cells                           |
+| `.{ .fixed = n }`   | Exactly `n` cells                           |
 | `.{ .percent = n }` | `n` percent of the region                   |
 | `.{ .min = n }`     | At least `n` cells, and a share of the rest |
 | `.fill`             | An equal share of the rest                  |
 
 The number of regions is the number of lengths, and the compiler knows it. One
-pass computes the sizes, with no allocation. When the lengths do not fit, the
+pass computes the sizes, with no allocation. It is `stdx.math.split`, which
+`stdx.math.Geometry` also uses to split a rectangle. When the lengths do not fit, the
 last regions become smaller first.
 
-Zig cannot make a `Length` from `.{ .cells = n }` when a function takes
+Zig cannot make a `Length` from `.{ .fixed = n }` when a function takes
 `anytype`. `Length.from` does it at compile time.
 
 Ratatui uses a constraint solver, which permits `Max` and `Ratio` too. We do not
@@ -251,7 +254,10 @@ is the first thing to improve if a program needs more speed.
 | `src/Io/Terminal/Region.zig`   | Cells, text, rectangles and splits |
 | `src/Io/Terminal/draw.zig`     | The drawing functions              |
 | `src/Io/Terminal/canvas.zig`   | The two targets of `draw`          |
-| `src/Io/Terminal/layout.zig`   | `Length` and the sizes of a split  |
+| `src/math/layout.zig`          | `Length` and the sizes of a split  |
+| `src/Io/Terminal/ListState.zig` | The selected item and the view    |
+| `src/Io/Terminal/list.zig`     | Lists and tables                   |
+| `src/Io/Terminal/TextField.zig` | A line that the user edits        |
 | `src/Io/tests/screen_test.zig` | Tests                              |
 
 [THIRD_PARTY.md](../THIRD_PARTY.md) records what we took from ratatui.
@@ -279,7 +285,9 @@ is the first thing to improve if a program needs more speed.
 2. The `Region` target of `draw`, and the splits. Done.
 3. Session setup, which also reads the size before each frame, as ratatui does.
    Done, as `Session`.
-4. State for lists, tables and text fields.
+4. State for lists, tables and text fields. Done, as `ListState` and
+   `TextField`. The program keeps them, as in ratatui. Both use no memory of their
+   own.
 
 ## Questions for you
 

@@ -22,6 +22,7 @@
 
 const std = @import("std");
 const debug = @import("../debug/debug.zig");
+const layout = @import("layout.zig");
 
 /// Which way the `y` axis points. It decides which edge is the top.
 ///
@@ -500,6 +501,78 @@ pub fn Geometry(
                 dy: T,
             ) Rect {
                 return .{ .origin = r.origin.offset(dx, dy), .size = r.size };
+            }
+
+            /// Divides the rectangle into rows, from the top to the bottom, whichever
+            /// way `y` points. A float rectangle gets exact shares.
+            ///
+            /// Returns one rectangle for each length.
+            ///
+            /// ```zig
+            /// // A header of 24, a footer of 16, and a body with the rest.
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const window = ui.rect(0, 0, 320, 240);
+            /// const header, const body, const footer = window.splitRows(.{
+            ///     .{ .fixed = 24 }, .fill, .{ .fixed = 16 },
+            /// });
+            /// std.debug.assert(header.bottom() == 24 and footer.top() == 224);
+            /// std.debug.assert(body.size.height == 200);
+            /// ```
+            pub fn splitRows(
+                /// The rectangle.
+                r: Rect,
+                /// A tuple of lengths, such as `.{ .{ .fixed = 1 }, .fill }`.
+                lengths: anytype,
+            ) [lengths.len]Rect {
+                var parts: [lengths.len]Rect = undefined;
+                var sizes: [lengths.len]T = undefined;
+                divide(r.size.height, lengths, &sizes);
+                var used: T = 0;
+                for (&parts, sizes) |*part, height| {
+                    const y = switch (options.y_direction) {
+                        .down => r.origin.y + used,
+                        .up => r.origin.y + r.size.height - used - height,
+                    };
+                    part.* = make(r.origin.x, y, r.size.width, height);
+                    used += height;
+                }
+
+                return parts;
+            }
+
+            /// Divides the rectangle into columns, from the left to the right.
+            ///
+            /// Returns one rectangle for each length.
+            ///
+            /// ```zig
+            /// // A side bar of 30 percent, and the rest.
+            /// const ui = stdx.math.Geometry(i32, .{});
+            /// const side, const main = ui.rect(0, 0, 200, 100).splitColumns(.{ .{ .percent = 30 }, .fill });
+            /// std.debug.assert(side.size.width == 60 and main.left() == 60);
+            /// ```
+            pub fn splitColumns(
+                /// The rectangle.
+                r: Rect,
+                /// A tuple of lengths, such as `.{ .{ .percent = 30 }, .fill }`.
+                lengths: anytype,
+            ) [lengths.len]Rect {
+                var parts: [lengths.len]Rect = undefined;
+                var sizes: [lengths.len]T = undefined;
+                divide(r.size.width, lengths, &sizes);
+                var x = r.origin.x;
+                for (&parts, sizes) |*part, width| {
+                    part.* = make(x, r.origin.y, width, r.size.height);
+                    x += width;
+                }
+
+                return parts;
+            }
+
+            /// Gives the size of each part of one side.
+            fn divide(total: T, lengths: anytype, sizes: *[lengths.len]T) void {
+                var all: [lengths.len]layout.Length = undefined;
+                inline for (lengths, 0..) |length, index| all[index] = .from(length);
+                layout.split(T, total, &all, sizes);
             }
 
             /// Moves each edge in by `amount`, around the same centre.

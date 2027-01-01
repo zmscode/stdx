@@ -254,9 +254,9 @@ test "split gives fixed parts their size and shares the rest" {
     defer screen.deinit(testing.allocator);
     const area = screen.area();
 
-    const header, const body, const footer = area.splitRows(.{ .{ .cells = 1 }, .fill, .{ .cells = 2 } });
+    const header, const body, const footer = area.splitRows(.{ .{ .fixed = 1 }, .fill, .{ .fixed = 2 } });
     const a, const b, const c = area.splitColumns(.{ .{ .percent = 50 }, .fill, .{ .min = 2 } });
-    const wide, const none = area.splitColumns(.{ .{ .cells = 40 }, terminal.Length.fill });
+    const wide, const none = area.splitColumns(.{ .{ .fixed = 40 }, terminal.Length.fill });
 
     try testing.expectEqualSlices(u16, &.{ 1, 7, 2 }, &.{ header.rows, body.rows, footer.rows });
     try testing.expectEqual(8, footer.position.row);
@@ -271,7 +271,7 @@ test "the parts of a split never give more than the region" {
 
     for (0..41) |columns| {
         const area = screen.area().sub(.{}, .{ .rows = 1, .columns = @intCast(columns) });
-        const parts = area.splitColumns(.{ .{ .cells = 7 }, .{ .percent = 200 }, .{ .min = 9 }, .fill });
+        const parts = area.splitColumns(.{ .{ .fixed = 7 }, .{ .percent = 200 }, .{ .min = 9 }, .fill });
         var total: usize = 0;
         for (parts) |part| total += part.columns;
         try testing.expectEqual(columns, total);
