@@ -48,10 +48,6 @@
 
 ### `stdx.math`
 
-- [ ] some additional support for interacting with "infinity"
-- [ ] (?) possibly add concrete types for the following:
-    - [ ] ...
-- [ ] (?) `stdx.math.Currency` / `stdx.math.currency` basically a submodule within `stdx.math` related to currency
 - [ ] an EnumSet that allows for the selective inclusion of certain mathematical properties
     - [ ] allow negative numbers
     - [ ] allow zero
@@ -290,3 +286,9 @@
 - `classify`
     - from: `stdx.shell`, "posix/bash/fish"
     - it is the inside of `quote`, not a function that a program needs
+- some additional support for interacting with "infinity"
+    - from: `stdx.math`
+    - `stdx.math.Limit` covers "no limit". The other forms have no use yet
+- (?) `stdx.math.Currency` / `stdx.math.currency`
+    - from: `stdx.math`
+    - no project handles money yet
