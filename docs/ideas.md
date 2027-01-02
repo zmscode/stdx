@@ -123,7 +123,6 @@ each one before you fix it.
     - [ ] `heap.ScopeArenaAllocator.resize`: undefined behaviour in release builds when memory of an outer scope grows
     - [ ] `os.TerminalGuard`: `install`, `restore`, `install` and then `SIGTERM` loops with no end
     - [ ] `os.TerminalGuard`: swallows a `SIGSEGV` from `raise`, and from the code also `BUS`, `ILL` and `FPE`
-    - [ ] `env`: an unquoted value that starts with `#` is a comment, so `COLOUR=#ff8800` is empty
 - [ ] `stdx.flags`
     - [ ] a long enum flag makes `--help` fail after part of the output
     - [ ] two flags with the same short name build with no error
@@ -392,6 +391,10 @@ each one before you fix it.
     - from: custom `stdx` modules, "add support for the following data types"
     - `stdx.grammars.ini`
     - done: 2027-01-02 01:38 +1100, commit `21267e9e`
+- [x] `env`: an unquoted value that starts with `#` is a comment, so `COLOUR=#ff8800` is empty
+    - from: bugs found while documenting the modules, serious
+    - a `#` starts a comment only after a space
+    - done: 2027-01-02 13:39 +1100, commit `805bc783`
 
 ---
 
