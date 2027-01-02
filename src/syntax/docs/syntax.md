@@ -19,13 +19,21 @@ The module knows no format. It is the first part of a larger plan, in
 - `ByteSet`: the bytes that a run can hold.
 - `takeRun`: copies a run from a `std.Io.Reader`, up to a byte of a set.
 - `findAnyOf`: finds a byte of a set that you know only at run time.
+- `Stream`: a position in a `std.Io.Reader`, with its offset and line.
+- `byte_order_mark` and `findInvalidUtf8`: checks of a whole text.
+- `Lines`: the line of each of a series of places.
+- `numberLength`: the length of the decimal number that starts a text.
+- `matchEscape`: finds the escape that starts a text.
 - `TakeError`: why `takeRun` failed.
 
 #### Tokens
 
 - `Lexer`: a lexer type from a table of rules, for a slice of text.
 - `Rule`: one way to make a token, in one mode.
-- `Match`, `Run` and `Delimited`: the bytes that a rule takes.
+- `Match`, `Run` and `Delimited`: the bytes that a rule takes. A rule can also
+  name a function of yours, such as `numberLength`.
+- `Lexer.take`: one token from your `Cursor`, in the mode that you give.
+- `Lexer.match`: the first rule that matches the start of a text.
 - `Parser`: one token of lookahead, a depth and a list of errors, for your own
   grammar functions.
 
@@ -42,6 +50,7 @@ The module knows no format. It is the first part of a larger plan, in
 ### Errors
 
 - `Diagnostic`: the place of an error, and what the parser expected there.
+  `Diagnostic.fail` and `failAt` fill the diagnostic of your caller.
 - `Place`: a line, a column and a byte offset.
 
 ## Defaults
@@ -70,6 +79,12 @@ The module knows no format. It is the first part of a larger plan, in
 - `writeEscaped` does not flush.
 - A `Parser` records an error in your slice, and then returns it. A full slice
   gets no more.
+- `take` and `match` do not use the `then` of a rule, and take a text of any
+  length.
+- A run that 4 bytes or fewer can stop, such as text up to a `<`, reads many
+  bytes at a time.
+- A `Delimited` with `is_open_ended` takes the rest of the text when its closing
+  mark is not there.
 - `Parser.skipPast` continues after an error, so one run can find more errors.
 - The module keeps no state. The code does not depend on the platform.
 - `Place.of` asserts that the offset is not past the end of the text.
@@ -86,8 +101,13 @@ copy back to go back.
 It does not count lines while it reads. `Place.of` counts them when you ask, which
 is usually one time, after an error.
 
-There is no stream type in this module. `takeRun` uses the buffer of the
-`std.Io.Reader` that you give it, so a refill needs no special code.
+A `Lexer` does not hold your position when you use `take`. Keep a `Cursor`, and
+give the mode at each call, which a hand-written parser knows. Use a value of the
+lexer type when a rule, and not the parser, sets the next mode.
+
+A `Stream` holds no bytes. It uses the buffer of the `std.Io.Reader` that you give
+it, so a refill needs no special code. It counts a line only when you say that
+one ended, because a format decides what ends a line.
 
 A `Diagnostic` holds no text from the input. A value in a `.env` file is often a
 secret, and a message of an error often goes to a log.
@@ -96,8 +116,8 @@ secret, and a message of an error often goes to a log.
 
 - A column counts bytes, not characters.
 - Only `\n` starts a new line. A `\r` before it is the last byte of the line.
-- A `Cursor` reads a slice. For a stream, use `takeRun`.
-- `writeEscaped` replaces single bytes, not longer texts.
+- A `Cursor` and a `Lexer` read a slice. For a stream, use `Stream`.
+- An `Escape` stands for one byte. It is not for a character of more bytes.
 - A rule of a `Lexer` cannot count, so it cannot take nested marks, such as a
   comment in a comment.
 - A lexer tries the rules one at a time. Put the frequent ones first.

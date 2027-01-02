@@ -34,11 +34,70 @@ pub const Entry = struct {
     line: usize,
 };
 
-/// The mark that some programs put at the start of a UTF-8 file.
-const byte_order_mark = "\xEF\xBB\xBF";
+/// The escapes of a value in double quotes. The writer and the reader use them.
+pub const escapes = [_]syntax.Escape{
+    .{ .byte = '"', .text = "\\\"" },
+    .{ .byte = '\\', .text = "\\\\" },
+    .{ .byte = '$', .text = "\\$" },
+    .{ .byte = '\n', .text = "\\n" },
+    .{ .byte = '\r', .text = "\\r" },
+    .{ .byte = '\t', .text = "\\t" },
+};
 
 /// The bytes that can be around a name and a value.
 const blanks: syntax.ByteSet = .init(" \t");
+
+/// Each byte of a line.
+const in_line: syntax.ByteSet = .complement(.init("\n"));
+
+/// The bytes of a name, before it is checked.
+const in_name: syntax.ByteSet = .complement(.init("=\n"));
+
+/// The kinds of token of a `.env` file.
+const Kind = enum { comment, line_end, export_word, name, equals, double, single, plain, other };
+
+/// Where in a line the reader is.
+const Mode = enum { line, name, value, after };
+
+/// The tokens of a `.env` file.
+const Tokens = syntax.Lexer(Kind, Mode, &.{
+    .{ .mode = .line, .match = .{ .run = .{ .first = blanks, .rest = blanks } }, .kind = null },
+    .{ .mode = .line, .match = .{ .run = .{ .first = .init("#"), .rest = in_line } }, .kind = .comment },
+    .{ .mode = .line, .match = .{ .scan = lineEndLength }, .kind = .line_end },
+    // `export` is a word of its own only before a blank.
+    .{ .mode = .line, .match = .{ .literal = "export " }, .kind = .export_word },
+    .{ .mode = .line, .match = .{ .literal = "export\t" }, .kind = .export_word },
+    .{ .mode = .line, .match = .{ .literal = "=" }, .kind = .equals },
+    .{ .mode = .line, .match = .{ .run = .{ .first = in_name, .rest = in_name } }, .kind = .name },
+
+    .{ .mode = .name, .match = .{ .run = .{ .first = blanks, .rest = blanks } }, .kind = null },
+    .{ .mode = .name, .match = .{ .literal = "\n" }, .kind = .line_end },
+    .{ .mode = .name, .match = .{ .literal = "=" }, .kind = .equals },
+    .{ .mode = .name, .match = .{ .run = .{ .first = in_name, .rest = in_name } }, .kind = .name },
+
+    .{ .mode = .value, .match = .{ .literal = "\n" }, .kind = .line_end },
+    // A value with quotes can have more than one line. Only `"` has escapes.
+    .{ .mode = .value, .match = .{ .delimited = .{ .open = "\"", .close = "\"", .escape = '\\' } }, .kind = .double },
+    .{ .mode = .value, .match = .{ .delimited = .{ .open = "'", .close = "'" } }, .kind = .single },
+    .{ .mode = .value, .match = .{ .run = .{ .first = in_line, .rest = in_line } }, .kind = .plain },
+
+    .{ .mode = .after, .match = .{ .run = .{ .first = blanks, .rest = blanks } }, .kind = null },
+    .{ .mode = .after, .match = .{ .run = .{ .first = .init("#"), .rest = in_line } }, .kind = .comment },
+    .{ .mode = .after, .match = .{ .scan = lineEndLength }, .kind = .line_end },
+    .{ .mode = .after, .match = .{ .run = .{ .first = in_line, .rest = in_line } }, .kind = .other },
+});
+
+/// Takes the end of a line: any `\r` and then a `\n` or the end of the text.
+fn lineEndLength(
+    /// The text that is not read.
+    text: []const u8,
+) ?usize {
+    for (text, 0..) |byte, index| {
+        if (byte == '\n') return index + 1;
+        if (byte != '\r') return null;
+    }
+    return text.len;
+}
 
 /// The lines of a `.env` text, one variable at a time.
 ///
@@ -55,8 +114,8 @@ pub const Entries = struct {
     /// The line on which the last variable starts. A diagnostic gives the line of
     /// an error.
     line: usize = 0,
-    /// The number of line ends that the cursor passed.
-    line_ends: usize = 0,
+    /// Counts the lines as the cursor moves.
+    lines: syntax.Lines,
     /// Holds a value with quotes.
     value: std.ArrayList(u8) = .empty,
 
@@ -72,9 +131,9 @@ pub const Entries = struct {
         text: []const u8,
     ) Entries {
         var cursor: syntax.Cursor = .{ .text = text };
-        _ = cursor.eatText(byte_order_mark);
+        cursor.skipByteOrderMark();
 
-        return .{ .cursor = cursor };
+        return .{ .cursor = cursor, .lines = .{ .text = text } };
     }
 
     /// Frees the memory of the last value.
@@ -108,62 +167,56 @@ pub const Entries = struct {
         gpa: Allocator,
     ) SyntaxError!?Entry {
         const cursor = &entries.cursor;
-        // Each turn reads one line or more.
+        // Each turn takes a token, and the end of the text stops it.
         while (!cursor.isAtEnd()) {
-            entries.line = entries.line_ends + 1;
-            _ = cursor.takeWhile(blanks);
-            if (cursor.peek() == '#' or entries.isAtLineEnd()) {
-                entries.skipLine();
-                continue;
+            entries.line = entries.lines.at(cursor.index);
+            // Each byte starts a token of a line, so there is no error.
+            var token = (Tokens.take(cursor, .line) catch unreachable) orelse return null;
+            switch (token.kind) {
+                .comment, .line_end => continue,
+                .export_word => {
+                    _ = cursor.takeWhile(blanks);
+                    token = (Tokens.take(cursor, .name) catch unreachable) orelse {
+                        return entries.fail(error.MissingEquals, cursor.index, "a `=`");
+                    };
+                },
+                .name, .equals => {},
+                // The other kinds belong to the value.
+                .double, .single, .plain, .other => unreachable,
             }
-            const name = try entries.readName();
+            const name = try entries.readName(token);
             const value = try entries.readValue(gpa);
+
             return .{ .name = name, .value = value, .line = entries.line };
         }
         return null;
     }
 
-    /// Tells if the line has no more bytes but the `\r` of its end.
-    fn isAtLineEnd(
-        /// The iterator.
-        entries: *const Entries,
-    ) bool {
-        const rest = entries.cursor.rest();
-        for (rest) |byte| {
-            if (byte == '\n') return true;
-            if (byte != '\r') return false;
-        }
-        return true;
-    }
-
-    /// Reads the name of a variable, and the `=` after it.
+    /// Reads the `=` after a name, and checks the name.
     fn readName(
-        /// The iterator, at the first byte of the line that is not blank.
+        /// The iterator, after `first`.
         entries: *Entries,
+        /// The name, or the `=` of a line with no name, or the end of the line.
+        first: Tokens.Lexeme,
     ) error{
         /// A line has a name and no `=`.
         MissingEquals,
         /// The name has a byte that a shell does not accept.
         InvalidName,
     }![]const u8 {
-        const cursor = &entries.cursor;
-        // `export` is a word of its own only before a blank.
-        if (std.mem.startsWith(u8, cursor.rest(), "export ") or std.mem.startsWith(u8, cursor.rest(), "export\t")) {
-            cursor.index += "export".len;
-            _ = cursor.takeWhile(blanks);
+        const head = if (first.kind == .name) first.text else "";
+        if (first.kind != .equals) {
+            const end = first.start + std.mem.trimEnd(u8, head, "\r").len;
+            // Only a name can have its `=` next: a line end cannot.
+            if (first.kind != .name or !entries.cursor.eat('=')) {
+                return entries.fail(error.MissingEquals, end, "a `=`");
+            }
         }
-
-        const start = cursor.index;
-        const head = cursor.takeUntil("=\n");
         const name = std.mem.trimEnd(u8, head, " \t");
-        if (!cursor.eat('=')) {
-            const end = start + std.mem.trimEnd(u8, head, "\r").len;
-            return entries.fail(error.MissingEquals, end, "a `=`");
-        }
         if (badByte(name)) |at| {
-            return entries.fail(error.InvalidName, start + at, "a letter, a digit or `_`");
+            const offset = first.start + at;
+            return entries.fail(error.InvalidName, offset, "a letter, a digit or `_`");
         }
-
         return name;
     }
 
@@ -176,86 +229,74 @@ pub const Entries = struct {
     ) SyntaxError![]const u8 {
         const cursor = &entries.cursor;
         const has_blank = cursor.takeWhile(blanks).len > 0;
-        const first = cursor.peek();
-        if (first != '"' and first != '\'') {
-            const line = cursor.takeUntil("\n");
-            entries.skipLine();
-            return plainValue(std.mem.trimEnd(u8, line, "\r"), has_blank);
-        }
+        const token = (Tokens.take(cursor, .value) catch {
+            // Only a quote with no end is not a token here.
+            return entries.fail(error.UnterminatedQuote, cursor.index, "a closing quote");
+        }) orelse return "";
 
-        // A value with quotes can have more than one line.
-        if (first == '"') try entries.readQuoted(gpa, '"') else try entries.readQuoted(gpa, '\'');
-
-        _ = cursor.takeWhile(blanks);
-        const at = cursor.index;
-        const tail = std.mem.trimEnd(u8, cursor.takeUntil("\n"), "\r");
-        if (tail.len > 0 and tail[0] != '#') {
-            return entries.fail(error.TrailingText, at, "a comment or a line end");
+        switch (token.kind) {
+            .line_end => return "",
+            .plain => {
+                _ = cursor.eat('\n');
+                return plainValue(std.mem.trimEnd(u8, token.text, "\r"), has_blank);
+            },
+            .double, .single => try entries.unquote(gpa, token),
+            // The other kinds belong to other places of a line.
+            .comment, .export_word, .name, .equals, .other => unreachable,
         }
-        entries.skipLine();
+        try entries.readTail();
+
         return entries.value.items;
     }
 
-    /// Reads a value in quotes into `value`.
-    fn readQuoted(
-        /// The iterator, at the opening quote.
+    /// Puts the value of a token in quotes into `value`.
+    fn unquote(
+        /// The iterator.
         entries: *Entries,
         /// Holds the value.
         gpa: Allocator,
-        /// The quote that ends the value: `"` or `'`.
-        comptime quote: u8,
-    ) SyntaxError!void {
-        // Only double quotes have escapes.
-        const stops = if (quote == '"') "\"\\\r\n" else "'\r\n";
-        const cursor = &entries.cursor;
-        const opening = cursor.index;
-        cursor.index += 1;
+        /// A token with its quotes.
+        token: Tokens.Lexeme,
+    ) Allocator.Error!void {
+        const body = token.text[1 .. token.text.len - 1];
         entries.value.clearRetainingCapacity();
 
+        var index: usize = 0;
         // Each turn takes one byte or more.
-        while (!cursor.isAtEnd()) {
-            try entries.value.appendSlice(gpa, cursor.takeUntil(stops));
-            var byte = cursor.next() orelse break;
-            if (byte == quote) return;
-            if (byte == '\n') entries.line_ends += 1;
+        while (index < body.len) {
+            var byte = body[index];
+            var len: usize = 1;
             // The `\r` of `\r\n` is not part of the value.
-            if (byte == '\r' and cursor.peek() == '\n') continue;
-            if (byte == '\\') byte = entries.readEscape() orelse break;
-            try entries.value.append(gpa, byte);
+            const is_line_end = byte == '\r' and index + 1 < body.len and body[index + 1] == '\n';
+            if (byte == '\\' and token.kind == .double) {
+                // An escape that is not known keeps its `\`.
+                if (syntax.matchEscape(body[index..], &escapes)) |found| {
+                    byte = found.byte;
+                    len = found.len;
+                }
+            }
+            index += len;
+            if (!is_line_end) try entries.value.append(gpa, byte);
         }
-
-        return entries.fail(error.UnterminatedQuote, opening, "a closing quote");
     }
 
-    /// Reads the byte after a `\` in double quotes. An escape that is not known
-    /// keeps its `\`.
-    ///
-    /// Returns the byte of the value, or `null` when the text ends.
-    fn readEscape(
-        /// The iterator, after the `\`.
+    /// Reads what is after the last quote: blanks, a comment and the line end.
+    fn readTail(
+        /// The iterator, after the last quote.
         entries: *Entries,
-    ) ?u8 {
-        const byte = entries.cursor.peek() orelse return null;
-        const value: u8 = switch (byte) {
-            'n' => '\n',
-            'r' => '\r',
-            't' => '\t',
-            '"', '\\', '$' => byte,
-            // lint:allow switch_else: each other byte stays for the next turn.
-            else => return '\\',
-        };
-        entries.cursor.index += 1;
-
-        return value;
-    }
-
-    /// Moves past the next line end.
-    fn skipLine(
-        /// The iterator.
-        entries: *Entries,
-    ) void {
-        _ = entries.cursor.takeUntil("\n");
-        if (entries.cursor.eat('\n')) entries.line_ends += 1;
+    ) error{
+        /// Text that is not a comment follows the quote.
+        TrailingText,
+    }!void {
+        // Each byte starts a token here, so there is no error.
+        const token = (Tokens.take(&entries.cursor, .after) catch unreachable) orelse return;
+        switch (token.kind) {
+            .line_end => {},
+            .comment => _ = entries.cursor.eat('\n'),
+            .other => return entries.fail(error.TrailingText, token.start, "a comment or a line end"),
+            // The other kinds belong to the start of a line and to a value.
+            .export_word, .name, .equals, .double, .single, .plain => unreachable,
+        }
     }
 
     /// Fills the diagnostic of the caller, and gives the error.
@@ -269,10 +310,7 @@ pub const Entries = struct {
         /// What the reader expected there.
         comptime expected: []const u8,
     ) @TypeOf(err) {
-        const diagnostic = entries.diagnostic orelse return err;
-        diagnostic.* = .init(.of(entries.cursor.text, offset), expected, "");
-
-        return err;
+        return syntax.Diagnostic.failAt(entries.diagnostic, err, entries.cursor.text, offset, expected);
     }
 };
 

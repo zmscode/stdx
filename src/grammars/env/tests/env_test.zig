@@ -64,6 +64,8 @@ test "parse reads quotes" {
 test "parse tells the line and the column of a wrong one" {
     const cases = [_]struct { []const u8, env.SyntaxError, u64, u64 }{
         .{ "A=1\nB\r\n", error.MissingEquals, 2, 2 },
+        // The `=` of the next line does not belong to `export`.
+        .{ "export \n=1", error.MissingEquals, 1, 8 },
         .{ "1A=1", error.InvalidName, 1, 1 },
         .{ "  export =1", error.InvalidName, 1, 10 },
         .{ "A=\"x\ny\"\nB C=1", error.InvalidName, 3, 2 },

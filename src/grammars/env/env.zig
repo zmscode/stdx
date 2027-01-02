@@ -283,14 +283,7 @@ fn writeValue(
     }
 
     try out.writeByte('"');
-    try syntax.writeEscaped(out, text, &.{
-        .{ .byte = '"', .text = "\\\"" },
-        .{ .byte = '\\', .text = "\\\\" },
-        .{ .byte = '$', .text = "\\$" },
-        .{ .byte = '\n', .text = "\\n" },
-        .{ .byte = '\r', .text = "\\r" },
-        .{ .byte = '\t', .text = "\\t" },
-    });
+    try syntax.writeEscaped(out, text, &entries_module.escapes);
     try out.writeByte('"');
 }
 

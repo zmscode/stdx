@@ -424,8 +424,10 @@ fn closedLength(
     };
 
     var index = body;
-    // Each turn moves one byte or two.
+    // Each turn moves past an escape or a byte of the closing mark.
     while (index < rest.len) {
+        const stops = [_]u8{ escape, delimited.close[0] };
+        index += scan.findAnyOf(rest[index..], stops.len, stops) orelse return null;
         if (rest[index] == escape) {
             index += 2;
             continue;

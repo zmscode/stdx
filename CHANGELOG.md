@@ -39,6 +39,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.grammars.svg.Writer`: writes a drawing, and checks each value first.
 - `stdx.grammars.csv`: `Reader.columns` reads a file into a
   `std.MultiArrayList`, and `Writer.writeColumns` writes one.
+- `stdx.syntax`: `Stream`, `Lines`, `numberLength`, `matchEscape`,
+  `findInvalidUtf8`, `byte_order_mark`, `Diagnostic.fail` and `failAt`,
+  `Lexer.take` and `Lexer.match`, rules that call a function, and
+  `Delimited.is_open_ended`.
 
 #### Fixed
 
@@ -75,6 +79,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `parseTransform` refuses a matrix that is too large.
 
 #### Changed
+
+- `stdx.grammars.env` is built on a `stdx.syntax.Lexer` table, and reads faster.
 
 - `stdx.csv` is now `stdx.grammars.csv`, and `stdx.env` is now
   `stdx.grammars.env`. Change the names in your code.
