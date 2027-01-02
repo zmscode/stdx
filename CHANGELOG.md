@@ -43,6 +43,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `findInvalidUtf8`, `byte_order_mark`, `Diagnostic.fail` and `failAt`,
   `Lexer.take` and `Lexer.match`, rules that call a function, and
   `Delimited.is_open_ended`.
+- `stdx.syntax.Cursor.eatTextIgnoreCase`, `skipSeparator` and
+  `skipByteOrderMark`, and `ByteSet.digits`, `letters` and `complement`.
 
 #### Fixed
 
@@ -82,6 +84,10 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 - `stdx.grammars.env` is built on a `stdx.syntax.Lexer` table, and reads faster.
 - `stdx.grammars.xml.Reader` is built on `stdx.syntax.Lexer` tables.
+- `stdx.grammars.svg` uses the number, list and word functions of `stdx.syntax`,
+  and `Style` uses a lexer table. `PathData` reads about 12 times faster.
+- `stdx.syntax.Cursor.takeWhile` takes a `comptime` set. A set that was made at
+  each call cost more than the run.
 
 - `stdx.csv` is now `stdx.grammars.csv`, and `stdx.env` is now
   `stdx.grammars.env`. Change the names in your code.

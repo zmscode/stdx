@@ -99,7 +99,7 @@ pub fn main(init: std.process.Init) !void {
     else
         "# tools\n  zig\n  git\n";
 
-    const letters: ByteSet = ByteSet.range('a', 'z').join(.init("_"));
+    const letters: ByteSet = comptime ByteSet.range('a', 'z').join(.init("_"));
     var cursor: stdx.syntax.Cursor = .{ .text = text };
     var count: usize = 0;
 

@@ -211,7 +211,7 @@ const Arguments = struct {
     ) ColourError!void {
         const index = parts.count;
         parts.count += 1;
-        if (takeWord(cursor, "none")) {
+        if (cursor.eatTextIgnoreCase("none")) {
             parts.units[index] = .none;
             return;
         }
@@ -224,7 +224,7 @@ const Arguments = struct {
             .{ "deg", 1 }, .{ "grad", 0.9 }, .{ "rad", std.math.deg_per_rad }, .{ "turn", 360 },
         };
         for (angles) |angle| {
-            if (!takeWord(cursor, angle[0])) continue;
+            if (!cursor.eatTextIgnoreCase(angle[0])) continue;
             parts.values[index] *= angle[1];
             if (!std.math.isFinite(parts.values[index])) return error.InvalidColour;
             parts.units[index] = .angle;
@@ -246,19 +246,6 @@ const Arguments = struct {
         };
     }
 };
-
-/// Moves past a word, in capital or small letters. Returns `true` when it did.
-fn takeWord(
-    /// The cursor.
-    cursor: *syntax.Cursor,
-    /// The word.
-    word: []const u8,
-) bool {
-    if (!std.ascii.startsWithIgnoreCase(cursor.rest(), word)) return false;
-    cursor.index += word.len;
-
-    return true;
-}
 
 /// Rounds a number to a byte, and keeps it in the range of one.
 fn toByte(

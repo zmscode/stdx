@@ -29,6 +29,49 @@ pub fn skipByteOrderMark(
     if (cursor.index == 0) _ = cursor.eatText(byte_order_mark);
 }
 
+/// Moves past a text if the next bytes are it, in capital or small letters of
+/// ASCII, as CSS and HTML read a word.
+///
+/// ```zig
+/// if (cursor.eatTextIgnoreCase("none")) value = .none;
+/// ```
+///
+/// Returns `true` when it moved.
+pub fn eatTextIgnoreCase(
+    /// The cursor.
+    cursor: *Cursor,
+    /// The text to find.
+    text: []const u8,
+) bool {
+    if (!std.ascii.startsWithIgnoreCase(cursor.rest(), text)) return false;
+    cursor.index += text.len;
+
+    return true;
+}
+
+/// Moves past the separator of a list: bytes of a set, one mark at most, and bytes
+/// of the set again. So it reads `1 2`, `1,2` and `1 , 2`.
+///
+/// ```zig
+/// const had_comma = cursor.skipSeparator(blanks, ',');
+/// ```
+///
+/// Returns `true` when the mark was there. Then an item must follow.
+pub fn skipSeparator(
+    /// The cursor.
+    cursor: *Cursor,
+    /// The bytes that can be around the mark.
+    comptime around: ByteSet,
+    /// The mark.
+    mark: u8,
+) bool {
+    _ = cursor.takeWhile(around);
+    const had_mark = cursor.eat(mark);
+    _ = cursor.takeWhile(around);
+
+    return had_mark;
+}
+
 /// Tells if each byte is read. Use it as the condition of a loop.
 ///
 /// ```zig
@@ -157,8 +200,8 @@ pub fn eatText(
 pub fn takeWhile(
     /// The cursor.
     cursor: *Cursor,
-    /// The bytes of the run.
-    set: ByteSet,
+    /// The bytes of the run. It is `comptime`, so that its table is made one time.
+    comptime set: ByteSet,
 ) []const u8 {
     const start = cursor.index;
     for (cursor.rest()) |byte| {

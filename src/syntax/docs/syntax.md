@@ -16,7 +16,8 @@ The module knows no format. It is the first part of a larger plan, in
 ### Read
 
 - `Cursor`: a position in a slice of text, which moves forward.
-- `ByteSet`: the bytes that a run can hold.
+- `ByteSet`: the bytes that a run can hold, with `digits` and `letters`.
+- `Cursor.skipSeparator`: the blanks and the comma between two items of a list.
 - `takeRun`: copies a run from a `std.Io.Reader`, up to a byte of a set.
 - `findAnyOf`: finds a byte of a set that you know only at run time.
 - `Stream`: a position in a `std.Io.Reader`, with its offset and line.
@@ -90,7 +91,8 @@ The module knows no format. It is the first part of a larger plan, in
 - `Place.of` asserts that the offset is not past the end of the text.
 - `Place.of` and `Cursor.place` read the text up to the byte. Call them after
   an error, and not for each token.
-- `takeUntil` reads many bytes at a time. Its set is `comptime`.
+- `takeUntil` reads many bytes at a time. Its set is `comptime`, as is that of
+  `takeWhile`.
 - `Diagnostic.init` takes `comptime` texts, so no input gets into them.
 
 ## Design

@@ -227,7 +227,7 @@ test "fuzz: a cursor stays inside its text" {
 fn fuzzCursor(_: void, smith: *testing.Smith) !void {
     var buffer: [96]u8 = undefined;
     const text = buffer[0..smith.slice(&buffer)];
-    const letters: ByteSet = .range('a', 'z');
+    const letters: ByteSet = comptime .range('a', 'z');
     var cursor: Cursor = .{ .text = text };
 
     // Each turn reads one byte or more, so the length of the text limits the loop.

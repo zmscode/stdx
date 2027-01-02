@@ -321,44 +321,52 @@ pub const Style = struct {
     }
 };
 
-/// One piece of CSS: enough to tell where a declaration and its parts end.
-const Piece = struct {
-    /// The number of bytes.
-    len: usize,
-    /// `true` for a blank or a comment.
-    is_space: bool = false,
-};
+/// What a piece of CSS is. The declarations of a `style` end at a `;` that is not
+/// in a comment, a string or brackets, so the reader takes it piece by piece.
+const Piece = enum { space, text, open, close };
 
-/// Reads the piece at the start of a text: a blank, a comment, a text in quotes,
-/// an escape or one other byte.
+/// The pieces of CSS. A comment or a string with no end takes the rest.
+const Css = syntax.Lexer(Piece, enum { main }, &.{
+    .{ .mode = .main, .match = .{ .run = .{ .first = css_blanks, .rest = css_blanks } }, .kind = .space },
+    .{ .mode = .main, .match = .{ .delimited = .{ .open = "/*", .close = "*/", .is_open_ended = true } }, .kind = .space },
+    .{ .mode = .main, .match = .{ .delimited = .{ .open = "\"", .close = "\"", .escape = '\\', .is_open_ended = true } }, .kind = .text },
+    .{ .mode = .main, .match = .{ .delimited = .{ .open = "'", .close = "'", .escape = '\\', .is_open_ended = true } }, .kind = .text },
+    .{ .mode = .main, .match = .{ .scan = escapeLength }, .kind = .text },
+    .{ .mode = .main, .match = .{ .literal = "(" }, .kind = .open },
+    .{ .mode = .main, .match = .{ .literal = ")" }, .kind = .close },
+    // A `/` that starts no comment, and the marks of a declaration, one at a time.
+    .{ .mode = .main, .match = .{ .run = .{ .first = css_marks, .rest = .init("") } }, .kind = .text },
+    .{ .mode = .main, .match = .{ .run = .{ .first = css_plain, .rest = css_plain } }, .kind = .text },
+});
+
+/// The blanks of CSS.
+const css_blanks: syntax.ByteSet = .init(" \t\r\n\x0c");
+
+/// The bytes that are a piece of their own.
+const css_marks: syntax.ByteSet = .init("/:;");
+
+/// The bytes that stand for themselves.
+const css_plain: syntax.ByteSet = .complement(css_blanks.join(css_marks).join(.init("\"'\\()")));
+
+/// Takes a `\` and the byte after it.
+fn escapeLength(
+    /// The text that is not read.
+    text: []const u8,
+) ?usize {
+    if (text[0] != '\\') return null;
+
+    return @min(2, text.len);
+}
+
+/// Takes the piece that starts a text.
+///
+/// Returns its kind and length.
 fn pieceAt(
     /// The text, which is not empty.
     text: []const u8,
-) Piece {
-    switch (text[0]) {
-        ' ', '\t', '\r', '\n', '\x0c' => return .{ .len = 1, .is_space = true },
-        '\\' => return .{ .len = @min(2, text.len) },
-        '/' => {
-            if (text.len < 2 or text[1] != '*') return .{ .len = 1 };
-            // A comment with no end takes the rest.
-            const close = std.mem.findPos(u8, text, 2, "*/") orelse return .{ .len = text.len, .is_space = true };
-            return .{ .len = close + 2, .is_space = true };
-        },
-        '"', '\'' => {
-            var index: usize = 1;
-            // Each turn takes one byte or two.
-            while (index < text.len) : (index += 1) {
-                if (text[index] == '\\') {
-                    index += 1;
-                } else if (text[index] == text[0]) {
-                    return .{ .len = index + 1 };
-                }
-            }
-            return .{ .len = text.len };
-        },
-        // lint:allow switch_else: each other byte stands for itself.
-        else => return .{ .len = 1 },
-    }
+) Css.Found {
+    // Each byte starts a piece, and an open mark is no error.
+    return Css.match(.main, text) catch unreachable;
 }
 
 /// Gives the text without the blanks and comments at its ends.
@@ -372,7 +380,7 @@ fn significant(
     // Each turn takes one piece.
     while (index < text.len) {
         const piece = pieceAt(text[index..]);
-        if (!piece.is_space) {
+        if (piece.kind.? != .space) {
             if (start == null) start = index;
             end = index + piece.len;
         }
@@ -405,14 +413,15 @@ fn findMark(
     var depth: usize = 0;
     var index: usize = 0;
     // Each turn takes one piece.
-    while (index < text.len) : (index += pieceAt(text[index..]).len) {
-        switch (text[index]) {
-            '(' => depth += 1,
-            ')' => depth -|= 1,
-            mark => if (depth == 0) return index,
-            // lint:allow switch_else: each other piece is part of the declaration.
-            else => {},
+    while (index < text.len) {
+        const piece = pieceAt(text[index..]);
+        switch (piece.kind.?) {
+            .open => depth += 1,
+            .close => depth -|= 1,
+            .text => if (depth == 0 and text[index] == mark) return index,
+            .space => {},
         }
+        index += piece.len;
     }
     return text.len;
 }

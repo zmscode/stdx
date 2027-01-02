@@ -30,11 +30,7 @@ pub fn skipComma(
     /// The cursor.
     cursor: *syntax.Cursor,
 ) bool {
-    skipBlanks(cursor);
-    const had_comma = cursor.eat(',');
-    skipBlanks(cursor);
-
-    return had_comma;
+    return cursor.skipSeparator(blanks, ',');
 }
 
 /// Tells if a number starts at the cursor.
@@ -48,11 +44,7 @@ pub fn startsNumber(
     /// The cursor.
     cursor: syntax.Cursor,
 ) bool {
-    var ahead: usize = 0;
-    if (cursor.peek() == '+' or cursor.peek() == '-') ahead = 1;
-    if (cursor.peekAt(ahead) == '.') ahead += 1;
-
-    return std.ascii.isDigit(cursor.peekAt(ahead) orelse return false);
+    return syntax.numberLength(cursor.rest()) != null;
 }
 
 /// Reads one number, such as `-1.5`, `.5` or `2e-3`.
@@ -74,26 +66,10 @@ pub fn take(
     /// No number that an `f32` holds is at the cursor.
     InvalidNumber,
 }!f32 {
-    if (!startsNumber(cursor.*)) return error.InvalidNumber;
-    const start = cursor.index;
-    if (cursor.peek() == '+' or cursor.peek() == '-') cursor.index += 1;
-    _ = cursor.takeWhile(.range('0', '9'));
-    if (cursor.eat('.')) _ = cursor.takeWhile(.range('0', '9'));
+    const length = syntax.numberLength(cursor.rest()) orelse return error.InvalidNumber;
+    const value = std.fmt.parseFloat(f32, cursor.rest()[0..length]) catch std.math.inf(f32);
+    if (!std.math.isFinite(value)) return error.InvalidNumber;
+    cursor.index += length;
 
-    // An `e` with no digit after it starts a unit, such as `em`.
-    const has_exponent = (cursor.peek() == 'e' or cursor.peek() == 'E') and digit: {
-        const signed = cursor.peekAt(1) == '+' or cursor.peekAt(1) == '-';
-        break :digit std.ascii.isDigit(cursor.peekAt(if (signed) 2 else 1) orelse 0);
-    };
-    if (has_exponent) {
-        cursor.index += 2;
-        _ = cursor.takeWhile(.range('0', '9'));
-    }
-
-    const value = std.fmt.parseFloat(f32, cursor.text[start..cursor.index]) catch std.math.inf(f32);
-    if (!std.math.isFinite(value)) {
-        cursor.index = start;
-        return error.InvalidNumber;
-    }
     return value;
 }

@@ -197,7 +197,7 @@ pub const Transforms = struct {
         if (cursor.isAtEnd()) return if (has_comma) error.InvalidTransform else null;
 
         const at = cursor.index;
-        const name = cursor.takeWhile(comptime syntax.ByteSet.range('a', 'z').join(.range('A', 'Z')));
+        const name = cursor.takeWhile(.letters);
         number.skipBlanks(cursor);
         if (!cursor.eat('(')) return error.InvalidTransform;
         number.skipBlanks(cursor);
