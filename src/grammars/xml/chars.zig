@@ -1,26 +1,33 @@
 //! The rules of XML for characters, names and references.
 
 const std = @import("std");
+const syntax = @import("../../syntax/syntax.zig");
 
-/// Tells if a byte can start a name. Each byte of a character that is not ASCII
-/// can, so the rule is wider than that of XML.
+/// The bytes that can start a name: a letter, `_`, `:` or a byte of a character
+/// that is not ASCII.
+const name_start: syntax.ByteSet = syntax.ByteSet.letters.join(.init("_:")).join(.range(0x80, 0xff));
+
+/// The bytes that can follow the first one of a name.
+const name_rest: syntax.ByteSet = name_start.join(.digits).join(.init("-."));
+
+/// Tells if a byte can start a name.
 ///
 /// ```zig
-/// const starts = isNameStart('a'); // true
+/// const yes = isNameStart('a');
 /// ```
 ///
-/// Returns `true` for a letter, `_`, `:` and a byte from 0x80.
+/// Returns `true` when it can.
 pub fn isNameStart(
     /// The byte.
     byte: u8,
 ) bool {
-    return std.ascii.isAlphabetic(byte) or byte == '_' or byte == ':' or byte >= 0x80;
+    return name_start.has(byte);
 }
 
 /// Gives the length of the name at the start of a text.
 ///
 /// ```zig
-/// const length = nameLength("svg width"); // 3
+/// const length = nameLength("a:b='1'"); // 3
 /// ```
 ///
 /// Returns 0 when the text does not start with a name.
@@ -28,9 +35,9 @@ pub fn nameLength(
     /// The text.
     text: []const u8,
 ) usize {
-    if (text.len == 0 or !isNameStart(text[0])) return 0;
+    if (text.len == 0 or !name_start.has(text[0])) return 0;
     for (text[1..], 1..) |byte, index| {
-        if (!isNameStart(byte) and !std.ascii.isDigit(byte) and byte != '-' and byte != '.') return index;
+        if (!name_rest.has(byte)) return index;
     }
     return text.len;
 }
@@ -93,13 +100,13 @@ pub const Reference = struct {
     len: usize,
 };
 
-/// The five names that XML knows without a declaration.
-const entities = [_]struct { name: []const u8, code: u21 }{
-    .{ .name = "&amp;", .code = '&' },
-    .{ .name = "&lt;", .code = '<' },
-    .{ .name = "&gt;", .code = '>' },
-    .{ .name = "&quot;", .code = '"' },
-    .{ .name = "&apos;", .code = '\'' },
+/// The five entities of XML.
+const entities = [_]syntax.Escape{
+    .{ .byte = '&', .text = "&amp;" },
+    .{ .byte = '<', .text = "&lt;" },
+    .{ .byte = '>', .text = "&gt;" },
+    .{ .byte = '"', .text = "&quot;" },
+    .{ .byte = '\'', .text = "&apos;" },
 };
 
 /// Reads the reference at the start of a text.
@@ -115,9 +122,7 @@ pub fn readReference(
     /// Text that starts with `&`.
     text: []const u8,
 ) ReferenceError!Reference {
-    for (entities) |entity| {
-        if (std.mem.startsWith(u8, text, entity.name)) return .{ .code = entity.code, .len = entity.name.len };
-    }
+    if (syntax.matchEscape(text, &entities)) |found| return .{ .code = found.byte, .len = found.len };
     if (!std.mem.startsWith(u8, text, "&#")) {
         const length = nameLength(text[1..]);
         if (length == 0 or 1 + length >= text.len or text[1 + length] != ';') return error.InvalidSyntax;

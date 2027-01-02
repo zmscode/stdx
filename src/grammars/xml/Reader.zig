@@ -8,11 +8,45 @@ const tag = @import("tag.zig");
 
 const Reader = @This();
 
-/// The mark that some programs put at the start of a UTF-8 file.
-const byte_order_mark = "\xEF\xBB\xBF";
-
 /// The largest number of attributes that `Options.attributes_max` can permit.
 const attributes_limit = 1024;
+
+/// The lexers have one mode each: the reader picks the lexer.
+const Mode = enum { main };
+
+/// What a part between the tags is.
+const Part = enum { comment, cdata, doctype, instruction, end_tag, start_tag, text };
+
+/// The start of each part. A longer mark is before a shorter one that starts it.
+const Content = syntax.Lexer(Part, Mode, &.{
+    .{ .mode = .main, .match = .{ .delimited = .{ .open = "<!--", .close = "--" } }, .kind = .comment },
+    .{ .mode = .main, .match = .{ .delimited = .{ .open = "<![CDATA[", .close = "]]>" } }, .kind = .cdata },
+    .{ .mode = .main, .match = .{ .literal = "<!DOCTYPE" }, .kind = .doctype },
+    .{ .mode = .main, .match = .{ .literal = "<?" }, .kind = .instruction },
+    .{ .mode = .main, .match = .{ .literal = "</" }, .kind = .end_tag },
+    .{ .mode = .main, .match = .{ .literal = "<" }, .kind = .start_tag },
+    .{ .mode = .main, .match = .{ .run = .{ .first = in_text, .rest = in_text } }, .kind = .text },
+});
+
+/// Each byte of a text between tags.
+const in_text: syntax.ByteSet = .complement(.init("<"));
+
+/// The tokens of a `<!DOCTYPE>` that change where it ends. A quoted part, a
+/// comment and a processing instruction can hold brackets and `>`.
+const Doctype = syntax.Lexer(enum { skipped, open, close, end }, Mode, &.{
+    .{ .mode = .main, .match = .{ .delimited = .{ .open = "\"", .close = "\"" } }, .kind = .skipped },
+    .{ .mode = .main, .match = .{ .delimited = .{ .open = "'", .close = "'" } }, .kind = .skipped },
+    .{ .mode = .main, .match = .{ .delimited = .{ .open = "<!--", .close = "-->" } }, .kind = .skipped },
+    .{ .mode = .main, .match = .{ .delimited = .{ .open = "<?", .close = "?>" } }, .kind = .skipped },
+    .{ .mode = .main, .match = .{ .literal = "<" }, .kind = .skipped },
+    .{ .mode = .main, .match = .{ .literal = "[" }, .kind = .open },
+    .{ .mode = .main, .match = .{ .literal = "]" }, .kind = .close },
+    .{ .mode = .main, .match = .{ .literal = ">" }, .kind = .end },
+    .{ .mode = .main, .match = .{ .run = .{ .first = in_doctype, .rest = in_doctype } }, .kind = .skipped },
+});
+
+/// Each byte of a `<!DOCTYPE>` that starts no other token.
+const in_doctype: syntax.ByteSet = .complement(.init("\"'<[]>"));
 
 /// The memory of a reader.
 ///
@@ -144,8 +178,7 @@ pub fn next(
     // Each turn takes one byte or more.
     while (!cursor.isAtEnd()) {
         reader.event_start = cursor.index;
-        const event = if (cursor.peek() == '<') try reader.readMarkup() else try reader.readText();
-        if (event) |found| return found;
+        if (try reader.readPart()) |found| return found;
     }
     reader.event_start = cursor.index;
     if (!reader.has_root) return reader.fail(error.UnexpectedEnd, cursor.index, "an element");
@@ -161,25 +194,70 @@ fn check(
     reader: *Reader,
 ) Error!void {
     const text = reader.cursor.text;
-    if (!std.unicode.utf8ValidateSlice(text)) {
-        return reader.fail(error.InvalidUtf8, invalidUtf8At(text), "UTF-8");
-    }
+    if (syntax.findInvalidUtf8(text)) |at| return reader.fail(error.InvalidUtf8, at, "UTF-8");
     if (chars.findBadChar(text)) |at| {
         return reader.fail(error.InvalidCharacter, at, "a character that XML permits");
     }
-    _ = reader.cursor.eatText(byte_order_mark);
+    reader.cursor.skipByteOrderMark();
     reader.is_checked = true;
 }
 
-/// Reads the text before the next `<`.
+/// Reads the next part of the document.
+///
+/// Returns `null` for a part that the reader skips.
+fn readPart(
+    /// The reader, before the end of the text.
+    reader: *Reader,
+) Error!?Event {
+    const cursor = &reader.cursor;
+    // Each byte starts a part, so only a mark with no end is not a token.
+    const part = (Content.take(cursor, .main) catch return reader.failOpen()) orelse return null;
+    switch (part.kind) {
+        .text => return reader.readText(part.text, part.start),
+        .comment => {
+            const comment = try reader.readComment(part.text);
+            cursor.index += ">".len;
+            return .{ .comment = comment };
+        },
+        .cdata => {
+            if (reader.depth == 0) return reader.fail(error.InvalidSyntax, part.start, "an element");
+            return .{ .cdata = part.text["<![CDATA[".len .. part.text.len - "]]>".len] };
+        },
+        .doctype => try reader.skipDoctype(),
+        .instruction => try reader.skipInstruction(),
+        .end_tag => return .{ .element_end = try reader.readEndTag() },
+        .start_tag => {
+            try reader.checkCutMark();
+            return .{ .element_start = try reader.readStartTag() };
+        },
+    }
+    return null;
+}
+
+/// Fails for a comment or a CDATA part with no end.
+fn failOpen(
+    /// The reader, at the `<` of the part.
+    reader: *const Reader,
+) Error {
+    if (!std.mem.startsWith(u8, reader.cursor.rest(), "<![CDATA[")) {
+        return reader.fail(error.UnexpectedEnd, reader.event_start, "`-->`");
+    }
+    if (reader.depth == 0) return reader.fail(error.InvalidSyntax, reader.event_start, "an element");
+
+    return reader.fail(error.UnexpectedEnd, reader.event_start, "`]]>`");
+}
+
+/// Checks the text before the next `<`.
 ///
 /// Returns `null` for the blanks outside the root element.
 fn readText(
-    /// The reader, at a byte that is not `<`.
-    reader: *Reader,
+    /// The reader.
+    reader: *const Reader,
+    /// The text.
+    text: []const u8,
+    /// Its index in the input.
+    start: usize,
 ) Error!?Event {
-    const start = reader.cursor.index;
-    const text = reader.cursor.takeUntil("<");
     if (reader.depth == 0) {
         for (text, start..) |byte, at| {
             if (!tag.blanks.has(byte)) return reader.fail(error.InvalidSyntax, at, "a `<`");
@@ -217,34 +295,6 @@ fn checkReferences(
     }
 }
 
-/// Reads a part that starts with `<`.
-///
-/// Returns `null` for a part that the reader skips.
-fn readMarkup(
-    /// The reader, at a `<`.
-    reader: *Reader,
-) Error!?Event {
-    const cursor = &reader.cursor;
-    if (cursor.eatText("<!--")) return .{ .comment = try reader.readComment() };
-    if (cursor.eatText("<![CDATA[")) {
-        if (reader.depth == 0) return reader.fail(error.InvalidSyntax, reader.event_start, "an element");
-        return .{ .cdata = try reader.readTo("]]>", "`]]>`") };
-    }
-    if (cursor.eatText("<!DOCTYPE")) {
-        try reader.skipDoctype();
-        return null;
-    }
-    if (cursor.eatText("<?")) {
-        try reader.skipInstruction();
-        return null;
-    }
-    if (cursor.eatText("</")) return .{ .element_end = try reader.readEndTag() };
-    try reader.checkCutMark();
-    cursor.index += 1;
-
-    return .{ .element_start = try reader.readStartTag() };
-}
-
 /// Reads up to a mark, and moves past it.
 ///
 /// Returns the bytes before the mark.
@@ -265,18 +315,22 @@ fn readTo(
     return rest[0..end];
 }
 
-/// Reads a comment after its `<!--`.
+/// Checks the end of a comment, after its `--`.
+///
+/// Returns the bytes of the comment.
 fn readComment(
-    /// The reader.
-    reader: *Reader,
+    /// The reader, after the `--`.
+    reader: *const Reader,
+    /// The comment with its marks.
+    part: []const u8,
 ) Error![]const u8 {
-    const comment = try reader.readTo("--", "`-->`");
+    var cursor = reader.cursor;
     // XML does not permit `--` in a comment.
-    if (!reader.cursor.eat('>')) {
-        if (reader.cursor.isAtEnd()) return reader.failHere("`-->`");
-        return reader.fail(error.InvalidSyntax, reader.cursor.index - 2, "`-->`");
+    if (!cursor.eat('>')) {
+        if (cursor.isAtEnd()) return reader.failHere("`-->`");
+        return reader.fail(error.InvalidSyntax, cursor.index - 2, "`-->`");
     }
-    return comment;
+    return part["<!--".len .. part.len - "--".len];
 }
 
 /// Skips a processing instruction or the XML declaration, after its `<?`.
@@ -294,7 +348,7 @@ fn skipInstruction(
         return reader.fail(error.InvalidSyntax, cursor.index, "a target that is not `xml`");
     }
     const at_start = reader.event_start == 0 or
-        (reader.event_start == byte_order_mark.len and std.mem.startsWith(u8, cursor.text, byte_order_mark));
+        (reader.event_start == syntax.byte_order_mark.len and std.mem.startsWith(u8, cursor.text, syntax.byte_order_mark));
     if (is_declaration and !at_start) {
         return reader.fail(error.InvalidSyntax, reader.event_start, "the declaration at the start only");
     }
@@ -320,28 +374,30 @@ fn skipDoctype(
     }
     reader.has_doctype = true;
 
-    const cursor = &reader.cursor;
     var brackets: usize = 0;
     // Each turn takes one byte or more.
-    while (cursor.next()) |byte| {
-        switch (byte) {
-            '"' => _ = try reader.readTo("\"", "a closing quote"),
-            '\'' => _ = try reader.readTo("'", "a closing quote"),
-            '[' => brackets += 1,
-            ']' => brackets -|= 1,
-            // A comment can hold quotes and brackets.
-            '<' => if (cursor.eatText("!--")) {
-                _ = try reader.readTo("-->", "`-->`");
-            } else if (cursor.eat('?')) {
-                // So can a processing instruction.
-                _ = try reader.readTo("?>", "`?>`");
-            },
-            '>' => if (brackets == 0) return,
-            // lint:allow switch_else: each other byte of the declaration.
-            else => {},
+    while (!reader.cursor.isAtEnd()) {
+        const token = (Doctype.take(&reader.cursor, .main) catch return reader.failOpenDoctype()) orelse break;
+        switch (token.kind) {
+            .skipped => {},
+            .open => brackets += 1,
+            .close => brackets -|= 1,
+            .end => if (brackets == 0) return,
         }
     }
     return reader.fail(error.UnexpectedEnd, reader.event_start, "the end of the `<!DOCTYPE>`");
+}
+
+/// Fails for a part of a `<!DOCTYPE>` with no end.
+fn failOpenDoctype(
+    /// The reader, at the mark that opens the part.
+    reader: *const Reader,
+) Error {
+    const rest = reader.cursor.rest();
+    if (rest[0] != '<') return reader.fail(error.UnexpectedEnd, reader.event_start, "a closing quote");
+    if (rest[1] == '!') return reader.fail(error.UnexpectedEnd, reader.event_start, "`-->`");
+
+    return reader.fail(error.UnexpectedEnd, reader.event_start, "`?>`");
 }
 
 /// Reads an end tag after its `</`, and ends its element.
@@ -458,10 +514,10 @@ fn checkAttribute(
 
 /// Refuses a mark such as `<!--` that the end of the text cuts.
 fn checkCutMark(
-    /// The reader, at a `<`.
+    /// The reader, after a `<`.
     reader: *const Reader,
 ) Error!void {
-    const rest = reader.cursor.rest();
+    const rest = reader.cursor.text[reader.event_start..];
     if (rest.len < "<!".len) return;
     for ([_][]const u8{ "<!--", "<![CDATA[", "<!DOCTYPE" }) |mark| {
         if (rest.len < mark.len and std.mem.startsWith(u8, mark, rest)) {
@@ -487,10 +543,9 @@ fn failHere(
     /// What the reader expected.
     comptime expected: []const u8,
 ) Error {
-    const err: Error = if (reader.cursor.isAtEnd()) error.UnexpectedEnd else error.InvalidSyntax;
-    if (reader.options.diagnostic) |diagnostic| diagnostic.* = .init(reader.cursor.place(), expected, "");
+    if (reader.cursor.isAtEnd()) return reader.fail(error.UnexpectedEnd, reader.cursor.index, expected);
 
-    return err;
+    return reader.fail(error.InvalidSyntax, reader.cursor.index, expected);
 }
 
 /// Fills the diagnostic of the caller, and gives the error.
@@ -504,24 +559,5 @@ fn fail(
     /// What the reader expected there.
     comptime expected: []const u8,
 ) Error {
-    if (reader.options.diagnostic) |diagnostic| {
-        diagnostic.* = .init(.of(reader.cursor.text, offset), expected, "");
-    }
-    return err;
-}
-
-/// Gives the index of the first byte that is not a part of a UTF-8 character.
-fn invalidUtf8At(
-    /// A text that is not UTF-8.
-    text: []const u8,
-) usize {
-    var index: usize = 0;
-    // Each turn moves past one character.
-    while (index < text.len) {
-        const length = std.unicode.utf8ByteSequenceLength(text[index]) catch break;
-        if (length > text.len - index) break;
-        if (!std.unicode.utf8ValidateSlice(text[index..][0..length])) break;
-        index += length;
-    }
-    return index;
+    return syntax.Diagnostic.failAt(reader.options.diagnostic, err, reader.cursor.text, offset, expected);
 }
