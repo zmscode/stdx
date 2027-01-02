@@ -8,7 +8,7 @@ parser, a tree and the place of an error.
 - You write a reader or a writer for a text format of your own.
 - You want to tell your user the line and the column of an error.
 
-The module knows no format. Each format of `stdx.grammars` is built on it, as
+The module knows no format. Each format of `stdx.grammars` uses it, as
 `docs/syntax-plan.md` plans:
 
 | Format | Parts that it uses |
