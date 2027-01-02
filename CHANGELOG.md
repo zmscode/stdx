@@ -87,6 +87,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.grammars.xml.Reader` is built on `stdx.syntax.Lexer` tables.
 - `stdx.grammars.svg` uses the number, list and word functions of `stdx.syntax`,
   and `Style` uses a lexer table. `PathData` reads about 12 times faster.
+- `stdx.grammars.csv.Reader` reads through a `stdx.syntax.Stream`. Its `source`,
+  `offset` and line fields are now in `stream`.
 - `stdx.grammars.ini` uses the UTF-8 check, escapes and expected texts of
   `stdx.syntax`.
 - `stdx.syntax.Cursor.takeWhile` takes a `comptime` set. A set that was made at

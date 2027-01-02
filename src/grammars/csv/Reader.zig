@@ -11,8 +11,8 @@ const records_module = @import("records.zig");
 /// The reader type, which is this file.
 const Reader = @This();
 
-/// Gives the text.
-source: *Io.Reader,
+/// The input, and the offset and line of its next byte.
+stream: syntax.Stream,
 /// The bytes of one row, without quotes and delimiters.
 record: []u8,
 /// The fields of one row. Each one is a part of `record`.
@@ -24,12 +24,6 @@ diagnostic: ?*syntax.Diagnostic = null,
 /// The line on which the last row starts. The first line is 1. After an error,
 /// it is the line of the row with the error.
 line: usize = 0,
-/// The number of line ends that the reader has read.
-line_ends: usize = 0,
-/// The number of bytes that the reader took from the source.
-offset: u64 = 0,
-/// The offset of the first byte of the current line, without a byte order mark.
-line_start: u64 = 0,
 /// The bytes of `record` that the current row uses.
 record_len: usize = 0,
 /// The number of fields of the current row.
@@ -109,9 +103,6 @@ const block_len = std.simd.suggestVectorLength(u8) orelse 16;
 /// the field.
 const quoted_empty: [1]u8 = .{'"'};
 
-/// The mark that some programs put at the start of a UTF-8 file.
-const byte_order_mark = "\xEF\xBB\xBF";
-
 /// Makes a reader.
 ///
 /// ```zig
@@ -132,7 +123,7 @@ pub fn init(
     std.debug.assert(options.delimiter != '"');
     std.debug.assert(options.delimiter != '\r' and options.delimiter != '\n');
     return .{
-        .source = source,
+        .stream = .{ .source = source },
         .record = buffers.record,
         .fields = buffers.fields,
         .delimiter = options.delimiter,
@@ -167,7 +158,7 @@ pub fn next(
     reader.field_count = 0;
     reader.field_start = 0;
     reader.is_quoted = false;
-    reader.line = reader.line_ends + 1;
+    reader.line = reader.stream.line_ends + 1;
 
     var field: Field = .{ .end = .delimiter, .is_empty = false };
     // Each turn reads one field or one empty line, and the end of the input stops it.
@@ -179,7 +170,7 @@ pub fn next(
         }
         if (!field.is_empty or reader.field_count > 0) return try reader.endRow();
         // A line with no bytes is not a row.
-        reader.line = reader.line_ends + 1;
+        reader.line = reader.stream.line_ends + 1;
     }
 
     return null;
@@ -273,9 +264,9 @@ fn readField(
     // A part of a mark is the start of a field with no quotes.
     if (reader.record_len == reader.field_start) {
         if (try reader.readWholeRow()) |field| return field;
-        const first = try reader.peekByte() orelse return .{ .end = .input, .is_empty = true };
+        const first = try reader.stream.peek() orelse return .{ .end = .input, .is_empty = true };
         if (first == '"') {
-            reader.toss();
+            reader.stream.toss(1);
             return reader.readQuoted();
         }
     }
@@ -292,9 +283,9 @@ fn readWholeRow(
     /// The reader, at the start of a field.
     reader: *Reader,
 ) Error!?Field {
-    if (reader.offset < reader.whole_row_from) return null;
+    if (reader.stream.offset < reader.whole_row_from) return null;
 
-    const source = reader.source;
+    const source = reader.stream.source;
     const stops = [_]u8{ '\n', '"' };
     var chunk = source.buffered();
     var found = syntax.findAnyOf(chunk, stops.len, stops);
@@ -309,7 +300,7 @@ fn readWholeRow(
     }
     const end = found orelse chunk.len;
     if (found == null or chunk[end] == '"') {
-        reader.whole_row_from = reader.offset + end + 1;
+        reader.whole_row_from = reader.stream.offset + end + 1;
         try reader.takeFields(chunk[0..end]);
         return null;
     }
@@ -320,15 +311,14 @@ fn readWholeRow(
     // A row that does not fit takes the other steps, which give the error.
     if (len > reader.record.len - reader.record_len) {
         // Do not scan the row again for each of its fields.
-        reader.whole_row_from = reader.offset + end + 1;
+        reader.whole_row_from = reader.stream.offset + end + 1;
         return null;
     }
 
     @memcpy(reader.record[reader.record_len..][0..len], chunk[0..len]);
     try reader.splitFields(len);
-    source.toss(end + 1);
-    reader.offset += end + 1;
-    reader.countLine();
+    reader.stream.toss(end + 1);
+    reader.stream.countLine();
 
     return reader.plainField(.line);
 }
@@ -357,8 +347,7 @@ fn takeFields(
     }
     // The bytes after the last delimiter belong to a field that is not complete.
     reader.record_len = reader.field_start;
-    reader.source.toss(start);
-    reader.offset += start;
+    reader.stream.toss(start);
 }
 
 /// Ends each field of a copied row but the last one, and moves `record_len` to the
@@ -412,12 +401,12 @@ fn readPlain(
     while (try reader.take(stops.len, stops)) |stop| {
         if (stop == reader.delimiter) return reader.plainField(.delimiter);
         if (stop == '\n') {
-            reader.countLine();
+            reader.stream.countLine();
             return reader.plainField(.line);
         }
-        if (stop == '"') return reader.fail(error.InvalidQuote, reader.offset - 1, "no quote in a plain field");
-        if (try reader.eat('\n')) {
-            reader.countLine();
+        if (stop == '"') return reader.fail(error.InvalidQuote, reader.stream.offset - 1, "no quote in a plain field");
+        if (try reader.stream.eat('\n')) {
+            reader.stream.countLine();
             return reader.plainField(.line);
         }
         // A `\r` with no `\n` after it is part of the field.
@@ -443,7 +432,7 @@ fn readQuoted(
     reader: *Reader,
 ) Error!Field {
     // The place of the quote, for a field with no end.
-    const quote: syntax.Place = reader.placeAt(reader.offset - 1);
+    const quote: syntax.Place = reader.stream.placeAt(reader.stream.offset - 1);
     reader.is_quoted = true;
     const stops = [_]u8{ '"', '\n' };
 
@@ -451,16 +440,14 @@ fn readQuoted(
     while (try reader.take(stops.len, stops)) |stop| {
         if (stop == '\n') {
             try reader.append('\n');
-            reader.countLine();
+            reader.stream.countLine();
             continue;
         }
         // `""` inside quotes is one quote.
-        if (!try reader.eat('"')) return reader.readClose();
+        if (!try reader.stream.eat('"')) return reader.readClose();
         try reader.append('"');
     }
-    if (reader.diagnostic) |diagnostic| diagnostic.* = .init(quote, "a closing quote", "");
-
-    return error.InvalidQuote;
+    return syntax.Diagnostic.fail(reader.diagnostic, error.InvalidQuote, quote, "a closing quote", "");
 }
 
 /// Reads what is after the last quote of a field.
@@ -468,12 +455,12 @@ fn readClose(
     /// The reader.
     reader: *Reader,
 ) Error!Field {
-    const at = reader.offset;
-    const byte = try reader.peekByte() orelse return .{ .end = .input, .is_empty = false };
-    reader.toss();
+    const at = reader.stream.offset;
+    const byte = try reader.stream.peek() orelse return .{ .end = .input, .is_empty = false };
+    reader.stream.toss(1);
     if (byte == reader.delimiter) return .{ .end = .delimiter, .is_empty = false };
-    if (byte == '\n' or (byte == '\r' and try reader.eat('\n'))) {
-        reader.countLine();
+    if (byte == '\n' or (byte == '\r' and try reader.stream.eat('\n'))) {
+        reader.stream.countLine();
         return .{ .end = .line, .is_empty = false };
     }
 
@@ -488,19 +475,21 @@ fn skipMark(
 ) Error!void {
     var matched: usize = 0;
     // Each turn takes a byte of the input.
-    while (try reader.peekByte()) |byte| {
-        if (byte != byte_order_mark[matched] or byte == reader.delimiter) break;
-        reader.toss();
+    while (try reader.stream.peek()) |byte| {
+        if (byte != syntax.byte_order_mark[matched] or byte == reader.delimiter) break;
+        reader.stream.toss(1);
         matched += 1;
-        if (matched < byte_order_mark.len) continue;
+        if (matched < syntax.byte_order_mark.len) continue;
         // The mark is not part of the first name, takes no room and has no column.
-        reader.line_start = reader.offset;
+        reader.stream.line_start = reader.stream.offset;
         matched = 0;
     }
-    for (byte_order_mark[0..matched]) |byte| try reader.append(byte);
+    for (syntax.byte_order_mark[0..matched]) |byte| try reader.append(byte);
 }
 
-/// Copies a run of the input into `record`, and takes the byte that stops it.
+/// Copies a run of the source to the record, up to a stop.
+///
+/// Returns the stop, or `null` at the end of the input.
 fn take(
     /// The reader.
     reader: *Reader,
@@ -509,79 +498,9 @@ fn take(
     /// The bytes that stop the run.
     stops: [count]u8,
 ) Error!?u8 {
-    const start = reader.record_len;
-    const stop = syntax.takeRun(reader.source, count, stops, reader.record, &reader.record_len) catch |err| {
-        reader.offset += reader.record_len - start;
-        return switch (err) {
-            error.ReadFailed => error.ReadFailed,
-            error.TooLong => reader.failRow(error.RecordTooLong, "a shorter row"),
-        };
-    };
-    reader.offset += reader.record_len - start + @intFromBool(stop != null);
-
-    return stop;
-}
-
-/// Gives the next byte of the input, and does not take it. Returns `null` at the
-/// end.
-fn peekByte(
-    /// The reader.
-    reader: *Reader,
-) error{
-    /// The source reader failed.
-    ReadFailed,
-}!?u8 {
-    return reader.source.peekByte() catch |err| switch (err) {
-        error.EndOfStream => null,
+    return reader.stream.takeRun(count, stops, reader.record, &reader.record_len) catch |err| switch (err) {
         error.ReadFailed => error.ReadFailed,
-    };
-}
-
-/// Takes the byte that `peekByte` gave.
-fn toss(
-    /// The reader.
-    reader: *Reader,
-) void {
-    reader.source.toss(1);
-    reader.offset += 1;
-}
-
-/// Takes the next byte if it is `byte`. Returns `true` when it took it.
-fn eat(
-    /// The reader.
-    reader: *Reader,
-    /// The byte that must be next.
-    byte: u8,
-) error{
-    /// The source reader failed.
-    ReadFailed,
-}!bool {
-    if (try reader.peekByte() != byte) return false;
-    reader.toss();
-
-    return true;
-}
-
-/// Notes that a line ended with the last byte.
-fn countLine(
-    /// The reader.
-    reader: *Reader,
-) void {
-    reader.line_ends += 1;
-    reader.line_start = reader.offset;
-}
-
-/// The place of a byte of the current line.
-fn placeAt(
-    /// The reader.
-    reader: *const Reader,
-    /// The offset of the byte in the input.
-    offset: u64,
-) syntax.Place {
-    return .{
-        .offset = offset,
-        .line = reader.line_ends + 1,
-        .column = offset -| reader.line_start + 1,
+        error.TooLong => reader.failRow(error.RecordTooLong, "a shorter row"),
     };
 }
 
@@ -596,9 +515,7 @@ fn fail(
     /// What the reader expected there.
     comptime expected: []const u8,
 ) Error {
-    if (reader.diagnostic) |diagnostic| diagnostic.* = .init(reader.placeAt(offset), expected, "");
-
-    return err;
+    return syntax.Diagnostic.fail(reader.diagnostic, err, reader.stream.placeAt(offset), expected, "");
 }
 
 /// Fills the diagnostic for a row that does not fit, and gives the error. It has
@@ -611,9 +528,7 @@ fn failRow(
     /// What the reader expected.
     comptime expected: []const u8,
 ) Error {
-    if (reader.diagnostic) |diagnostic| diagnostic.* = .init(.{ .line = reader.line }, expected, "");
-
-    return err;
+    return syntax.Diagnostic.fail(reader.diagnostic, err, .{ .line = reader.line }, expected, "");
 }
 
 /// Adds one byte to the current field.
