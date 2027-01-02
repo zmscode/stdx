@@ -32,7 +32,8 @@ pub const LineEnd = enum {
 
 /// The errors of `writeRecord`.
 pub const RecordError = Io.Writer.Error || error{
-    /// A float that is not finite, or an enum value with no name.
+    /// A float that is not finite, an enum value with no name, or an IPv6 address
+    /// with a flow or an interface.
     InvalidValue,
     /// A value with `format` gives more than `value_len_max` bytes.
     ValueTooLong,

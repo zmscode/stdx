@@ -229,6 +229,10 @@ pub const PathData = struct {
         if (std.ascii.isAlphabetic(letter)) {
             if (path.has_comma) return error.InvalidPath;
             if (!path.is_started and std.ascii.toUpper(letter) != 'M') return error.InvalidPath;
+            // The cursor stays at a letter that is no command.
+            if (std.mem.findScalar(u8, "MLHVCSQTAZ", std.ascii.toUpper(letter)) == null) {
+                return error.InvalidPath;
+            }
             cursor.index += 1;
             number.skipBlanks(cursor);
         } else {
@@ -278,11 +282,8 @@ pub const PathData = struct {
                 .to = try path.readPoint(false),
             } },
             'Z' => .close,
-            // lint:allow switch_else: each other letter is no command.
-            else => {
-                path.cursor.index -= 1;
-                return error.InvalidPath;
-            },
+            // lint:allow switch_else: `next` refuses each other letter.
+            else => unreachable,
         };
     }
 

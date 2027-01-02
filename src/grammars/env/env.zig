@@ -115,7 +115,7 @@ pub fn load(
     const path = options.file orelse return read(T, environ, options.diagnostic);
 
     const dir = options.dir orelse Io.Dir.cwd();
-    const text = dir.readFileAlloc(io, path, arena, .limited(options.size_max)) catch |err| switch (err) {
+    const text = dir.readFileAlloc(io, path, arena, .limited(options.size_max +| 1)) catch |err| switch (err) {
         error.FileNotFound => return read(T, environ, options.diagnostic),
         // lint:allow switch_else: each other error goes to the caller.
         else => return err,

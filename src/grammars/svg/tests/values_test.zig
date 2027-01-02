@@ -160,6 +160,55 @@ test "Paint reads back what it writes" {
     }
 }
 
+test "Style reads CSS comments, escapes and importance" {
+    var style: svg.Style = .init("fill:red;/* it's; a: b */stroke/**/:/* c */ blue /* d */;x:;font-family:'It\\'s';y: 1 ! Important ");
+    const expected = [_]svg.Declaration{
+        .{ .name = "fill", .value = "red" },
+        .{ .name = "stroke", .value = "blue" },
+        .{ .name = "font-family", .value = "'It\\'s'" },
+        .{ .name = "y", .value = "1", .is_important = true },
+    };
+    for (expected) |declaration| try testing.expectEqualDeep(declaration, style.next().?);
+    try testing.expectEqual(null, style.next());
+
+    var open: svg.Style = .init("a:1;b:2 /* no end; c:3");
+    try testing.expectEqualStrings("1", open.next().?.value);
+    try testing.expectEqualStrings("2", open.next().?.value);
+    try testing.expectEqual(null, open.next());
+}
+
+test "Paint reads the units of CSS and refuses mixed forms" {
+    const cases = [_]struct { []const u8, [4]u8 }{
+        .{ "hsl(120deg, 100%, 50%)", .{ 0, 255, 0, 255 } },
+        .{ "hsl(0.5turn 100% 50%)", .{ 0, 255, 255, 255 } },
+        .{ "rgb(none 0 0 / none)", .{ 0, 0, 0, 0 } },
+        .{ "rgb(1 50% 3)", .{ 1, 128, 3, 255 } },
+    };
+    for (cases) |case| {
+        const found = (try svg.Paint.parse(case[0])).colour;
+        try testing.expectEqual(case[1], .{ found.r, found.g, found.b, found.a });
+    }
+    try testing.expectEqualStrings("#a", (try svg.Paint.parse("URL(#a)")).url);
+    for ([_][]const u8{ "hsl(50%, 100%, 50%)", "rgb(1,2 3)", "rgb(1,2,3%)", "rgb(1 2 3 0.5)", "rgb(1,2,3/1)", "rgb(none,0,0)", "hsl(0,1,2)", "rgb(1deg 2 3)" }) |text| {
+        errdefer std.debug.print("text: {s}\n", .{text});
+        try testing.expectError(error.InvalidPaint, svg.Paint.parse(text));
+    }
+}
+
+test "an error leaves the cursor at what is wrong" {
+    var path: svg.PathData = .init("M0 0 X 1");
+    _ = try path.next();
+    try testing.expectError(error.InvalidPath, path.next());
+    try testing.expectEqual(5, path.cursor.index);
+
+    var list: svg.Transforms = .init("scale(1) turn(1)");
+    _ = try list.next();
+    try testing.expectError(error.InvalidTransform, list.next());
+    try testing.expectEqual(9, list.cursor.index);
+
+    try testing.expectError(error.InvalidTransform, svg.parseTransform("scale(1e20) scale(1e20) translate(1,1)"));
+}
+
 /// Gives a finite number from random bits.
 fn randomNumber(random: std.Random) f32 {
     const value: f32 = @bitCast(random.int(u32));

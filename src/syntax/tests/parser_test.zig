@@ -40,6 +40,21 @@ fn start(text: []const u8, diagnostics: []syntax.Diagnostic) !Parser {
     return .init(try .init(text, .list), diagnostics);
 }
 
+test "skipPast is linear over many marks with no close" {
+    const Mark = enum { text, line };
+    const Where = enum { all };
+    const Marks = syntax.Lexer(Mark, Where, &.{
+        .{ .mode = .all, .match = .{ .delimited = .{ .open = "\"", .close = "\"", .escape = '\\' } }, .kind = .text },
+        .{ .mode = .all, .match = .{ .literal = ";" }, .kind = .line },
+    });
+    // A quote that an escape hides, again and again: each is a mark with no close.
+    const marks: [200_000][2]u8 = @splat("\\\"".*);
+    var found: [1]syntax.Diagnostic = .{.{}};
+    var parser: syntax.Parser(Marks) = .init(try .init("\"" ++ std.mem.asBytes(&marks), .all), &found);
+    parser.skipPast(&.{.line});
+    try testing.expectEqual(null, try parser.next());
+}
+
 test "Parser reads nested lists" {
     var diagnostics: [1]syntax.Diagnostic = undefined;
     var parser = try start("[1, [2, 3], []]", &diagnostics);

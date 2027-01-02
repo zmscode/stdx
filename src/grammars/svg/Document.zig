@@ -230,19 +230,24 @@ pub fn property(
     name: []const u8,
 ) (Allocator.Error || grammar.DecodeError)!?[]const u8 {
     var found: ?[]const u8 = null;
+    var is_important = false;
     if (try document.attribute(arena, index, "style")) |text| {
         var style: values.Style = .init(text);
-        // A later pair wins over an earlier one.
+        // A later pair wins over an earlier one, unless only the earlier one is
+        // important.
         while (style.next()) |declaration| {
-            if (std.mem.eql(u8, declaration.name, name)) found = declaration.value;
+            if (!std.ascii.eqlIgnoreCase(declaration.name, name)) continue;
+            if (is_important and !declaration.is_important) continue;
+            is_important = declaration.is_important;
+            found = declaration.value;
         }
     }
 
     return found orelse try document.attribute(arena, index, name);
 }
 
-/// Gives the geometry of a basic shape. An absent number is 0, and an absent
-/// radius of a corner is the other one, as SVG says.
+/// Gives the geometry of a basic shape. An absent number is 0. An absent or
+/// `auto` `rx` or `ry` of a `rect` or an `ellipse` is the other one, as SVG says.
 ///
 /// ```zig
 /// if (try document.shape(arena, element)) |shape| try draw(shape);
@@ -262,7 +267,7 @@ pub fn shape(
     return switch (document.tag(index)) {
         .rect => .{ .rect = try document.rectangle(arena, index) },
         .circle => .{ .circle = try document.numbers(shapes.Circle, arena, index) },
-        .ellipse => .{ .ellipse = try document.numbers(shapes.Ellipse, arena, index) },
+        .ellipse => .{ .ellipse = try document.ellipse(arena, index) },
         .line => .{ .line = try document.numbers(shapes.Line, arena, index) },
         .polyline => .{ .polyline = try document.attribute(arena, index, "points") orelse "" },
         .polygon => .{ .polygon = try document.attribute(arena, index, "points") orelse "" },
@@ -292,7 +297,7 @@ fn numbers(
     return result;
 }
 
-/// Reads a `<rect>`, whose two radii follow each other.
+/// Reads a `<rect>`.
 fn rectangle(
     /// The document.
     document: *const Document,
@@ -301,21 +306,58 @@ fn rectangle(
     /// The element.
     index: Index,
 ) ValueError!shapes.Rectangle {
-    const rx = try document.number(arena, index, "rx");
-    const ry = try document.number(arena, index, "ry");
-
+    const radius = try document.radii(arena, index);
     const result: shapes.Rectangle = .{
         .x = try document.number(arena, index, "x") orelse 0,
         .y = try document.number(arena, index, "y") orelse 0,
         .width = try document.number(arena, index, "width") orelse 0,
         .height = try document.number(arena, index, "height") orelse 0,
-        .rx = rx orelse ry orelse 0,
-        .ry = ry orelse rx orelse 0,
+        .rx = radius[0],
+        .ry = radius[1],
     };
-    if (result.width < 0 or result.height < 0 or result.rx < 0 or result.ry < 0) {
-        return error.NegativeSize;
-    }
+    if (result.width < 0 or result.height < 0) return error.NegativeSize;
+
     return result;
+}
+
+/// Reads an `<ellipse>`.
+fn ellipse(
+    /// The document.
+    document: *const Document,
+    /// Holds a value.
+    arena: Allocator,
+    /// The element.
+    index: Index,
+) ValueError!shapes.Ellipse {
+    const radius = try document.radii(arena, index);
+
+    return .{
+        .cx = try document.number(arena, index, "cx") orelse 0,
+        .cy = try document.number(arena, index, "cy") orelse 0,
+        .rx = radius[0],
+        .ry = radius[1],
+    };
+}
+
+/// Reads `rx` and `ry`. One that is absent or `auto` takes the value of the other.
+fn radii(
+    /// The document.
+    document: *const Document,
+    /// Holds a value.
+    arena: Allocator,
+    /// The element.
+    index: Index,
+) ValueError![2]f32 {
+    var found: [2]?f32 = .{ null, null };
+    for (&found, [2][]const u8{ "rx", "ry" }) |*radius, name| {
+        const text = try document.attribute(arena, index, name) orelse continue;
+        if (std.mem.eql(u8, std.mem.trim(u8, text, " \t\r\n\x0c"), "auto")) continue;
+        const value = try document.number(arena, index, name) orelse continue;
+        if (value < 0) return error.NegativeSize;
+        radius.* = value;
+    }
+
+    return .{ found[0] orelse found[1] orelse 0, found[1] orelse found[0] orelse 0 };
 }
 
 /// Reads one geometry attribute in units of the drawing.

@@ -63,7 +63,7 @@ pub const Options = struct {
     nodes_max: u32 = 1 << 20,
     /// The largest depth of the elements.
     depth_max: u32 = 256,
-    /// The largest number of attributes of one element.
+    /// The largest number of attributes of one element. It is 1024 at most.
     attributes_max: u32 = 256,
 };
 
@@ -273,6 +273,12 @@ pub fn write(
         switch (kinds[at]) {
             .element => {
                 try document.writeStart(arena.allocator(), writer, index);
+                // An indent must not go into an element with text: it would change it.
+                var children = document.tree.children(index);
+                while (children.next()) |child| {
+                    const kind = kinds[@backingInt(child)];
+                    if (kind == .text or kind == .cdata) writer.buffers.open[writer.depth - 1].has_text = true;
+                }
                 try ends.append(arena.allocator(), @backingInt(node_ends[at]));
             },
             .text => try writer.text(try decoding.decodeAlloc(arena.allocator(), text, .text)),

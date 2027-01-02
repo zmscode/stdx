@@ -50,8 +50,8 @@ struct into a `.env` file.
   `error.InvalidValue`, your writer has nothing new.
 - `write` puts single quotes around a value that needs quotes. It uses double
   quotes and escapes for a value with a `'` or a line end.
-- A `null` field gives no line. The empty text of an optional reads back as
-  `null`.
+- A `null` field gives no line. The empty text of an optional reads back as the
+  default of the field, or as `null`.
 - The module keeps no state. The code does not depend on the platform.
 - A syntax error gives a line and a column. A column counts bytes.
 - `error.MissingVariable` and `error.InvalidValue` give the name of the variable.
@@ -93,5 +93,5 @@ values are often secrets.
 - `$NAME` in a value stays as it is. `stdx.shell.expand` can change it.
 - There is no standard for `.env` files. Other tools can read a line differently.
 - A struct field cannot take a variable that has small letters in its name.
-- A `#` at the start of a value with no quotes starts a comment. Thus
-  `COLOUR=#ff8800` gives an empty value. Write `COLOUR="#ff8800"`.
+- A `#` starts a comment only after a space. Thus `COLOUR=#ff8800` keeps the
+  `#`, and `NAME= # none` gives an empty value.

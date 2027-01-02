@@ -35,6 +35,29 @@ fn expectEvents(text: []const u8, expected: []const u8) !void {
     try testing.expectEqualStrings(expected, out.buffered());
 }
 
+/// Reads each event of a text.
+fn readToEnd(text: []const u8) !void {
+    var open: [8][]const u8 = undefined;
+    var reader: @import("../xml.zig").Reader = .init(text, .{ .open = &open }, .{});
+    while (try reader.next()) |_| {}
+}
+
+test "a text that ends inside a part gives UnexpectedEnd" {
+    for ([_][]const u8{ "<", "<a><", "<a></", "<ab></a", "<a><?", "<a><?p", "<a><!-", "<a><![CDA", "<!DOCTY", "<a><!--x--" }) |text| {
+        errdefer std.debug.print("text: {s}\n", .{text});
+        try testing.expectError(error.UnexpectedEnd, readToEnd(text));
+    }
+}
+
+test "the reader knows processing instructions" {
+    try readToEnd("<!DOCTYPE a [ <?p \" ]> <!-- ?> ]><a/>");
+    try readToEnd("<?xml version='1.0'?><?xml-stylesheet href='a'?><a><?p?></a>");
+    for ([_][]const u8{ "<a><?p&?></a>", "<a><?p=\"?></a>", "<?XML version='1.0'?><a/>", "<?xml?><a/>", "<?xml garbage ?><a/>" }) |text| {
+        errdefer std.debug.print("text: {s}\n", .{text});
+        try testing.expectError(error.InvalidSyntax, readToEnd(text));
+    }
+}
+
 test "Reader gives elements, attributes and text" {
     try expectEvents("<a/>", "<a></a>");
     try expectEvents("<a b='1' c = \"x>y\"><d/> t </a >", "<a b=1 c=x>y><d></d>t( t )</a>");

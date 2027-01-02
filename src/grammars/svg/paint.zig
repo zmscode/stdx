@@ -45,7 +45,7 @@ pub const Paint = union(enum) {
         const value = std.mem.trim(u8, text, " \t\r\n\x0c");
         if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
         if (std.ascii.eqlIgnoreCase(value, "currentColor")) return .current_colour;
-        if (std.mem.startsWith(u8, value, "url(")) return .{ .url = try parseUrl(value) };
+        if (std.ascii.startsWithIgnoreCase(value, "url(")) return .{ .url = try parseUrl(value) };
 
         return .{ .colour = parseColour(value) catch return error.InvalidPaint };
     }
@@ -139,17 +139,31 @@ pub fn parseColour(
     return if (is_rgb) fromRgb(parts) else fromHsl(parts);
 }
 
+/// The kind of an argument of a colour function.
+const Unit = enum {
+    /// A plain number.
+    number,
+    /// A number with `%`.
+    percent,
+    /// A number with `deg`, `grad`, `rad` or `turn`, now in degrees.
+    angle,
+    /// The word `none`, which counts as 0.
+    none,
+};
+
 /// The three or four arguments of a colour function.
 const Arguments = struct {
     /// The numbers.
     values: [4]f32 = @splat(0),
-    /// `true` for each number with a `%`.
-    is_percent: [4]bool = @splat(false),
+    /// The kind of each one.
+    units: [4]Unit = @splat(.number),
     /// The number of arguments.
     count: usize = 0,
+    /// `true` for the old syntax, with a comma between each two.
+    is_legacy: bool = false,
 
-    /// Reads the arguments, with commas or blanks between them, and a `/` before
-    /// the fourth.
+    /// Reads the arguments. The old syntax has a comma between each two. The new
+    /// one has blanks, and a `/` before the fourth.
     fn read(
         /// The text between the parentheses.
         text: []const u8,
@@ -157,34 +171,94 @@ const Arguments = struct {
         var parts: Arguments = .{};
         var cursor: syntax.Cursor = .{ .text = text };
         number.skipBlanks(&cursor);
-        // Each turn takes one number.
+        // Each turn takes one argument.
         while (!cursor.isAtEnd()) {
             if (parts.count == parts.values.len) return error.InvalidColour;
-            if (parts.count > 0) {
-                _ = number.skipComma(&cursor);
-                if (parts.count == 3 and cursor.eat('/')) number.skipBlanks(&cursor);
-            }
-            parts.values[parts.count] = number.take(&cursor) catch return error.InvalidColour;
-            parts.is_percent[parts.count] = cursor.eat('%');
-            parts.count += 1;
+            if (parts.count > 0) try parts.readSeparator(&cursor);
+            try parts.readArgument(&cursor);
             number.skipBlanks(&cursor);
         }
         if (parts.count < 3) return error.InvalidColour;
+        const has_none = std.mem.findScalar(Unit, parts.units[0..parts.count], .none) != null;
+        if (parts.is_legacy and has_none) return error.InvalidColour;
 
         return parts;
+    }
+
+    /// Reads what is between two arguments.
+    fn readSeparator(
+        /// The arguments before it.
+        parts: *Arguments,
+        /// At the separator, after its first blanks.
+        cursor: *syntax.Cursor,
+    ) ColourError!void {
+        const has_comma = cursor.eat(',');
+        if (parts.count == 1) parts.is_legacy = has_comma;
+        if (has_comma != parts.is_legacy) return error.InvalidColour;
+        number.skipBlanks(cursor);
+        if (parts.count == 3 and !parts.is_legacy) {
+            if (!cursor.eat('/')) return error.InvalidColour;
+            number.skipBlanks(cursor);
+        }
+    }
+
+    /// Reads one argument.
+    fn readArgument(
+        /// The arguments before it.
+        parts: *Arguments,
+        /// At the argument.
+        cursor: *syntax.Cursor,
+    ) ColourError!void {
+        const index = parts.count;
+        parts.count += 1;
+        if (takeWord(cursor, "none")) {
+            parts.units[index] = .none;
+            return;
+        }
+        parts.values[index] = number.take(cursor) catch return error.InvalidColour;
+        if (cursor.eat('%')) {
+            parts.units[index] = .percent;
+            return;
+        }
+        const angles = [_]struct { []const u8, f32 }{
+            .{ "deg", 1 }, .{ "grad", 0.9 }, .{ "rad", std.math.deg_per_rad }, .{ "turn", 360 },
+        };
+        for (angles) |angle| {
+            if (!takeWord(cursor, angle[0])) continue;
+            parts.values[index] *= angle[1];
+            if (!std.math.isFinite(parts.values[index])) return error.InvalidColour;
+            parts.units[index] = .angle;
+            return;
+        }
     }
 
     /// Gives the alpha, which covers all when there is none.
     fn alpha(
         /// The arguments.
         parts: Arguments,
-    ) u8 {
+    ) ColourError!u8 {
         if (parts.count < 4) return 255;
-        if (parts.is_percent[3]) return toByte(parts.values[3] * 255 / 100);
-
-        return toByte(parts.values[3] * 255);
+        return switch (parts.units[3]) {
+            .number => toByte(parts.values[3] * 255),
+            .percent => toByte(parts.values[3] * 255 / 100),
+            .none => 0,
+            .angle => error.InvalidColour,
+        };
     }
 };
+
+/// Moves past a word, in capital or small letters. Returns `true` when it did.
+fn takeWord(
+    /// The cursor.
+    cursor: *syntax.Cursor,
+    /// The word.
+    word: []const u8,
+) bool {
+    if (!std.ascii.startsWithIgnoreCase(cursor.rest(), word)) return false;
+    cursor.index += word.len;
+
+    return true;
+}
 
 /// Rounds a number to a byte, and keeps it in the range of one.
 fn toByte(
@@ -198,20 +272,28 @@ fn toByte(
 fn fromRgb(
     /// The arguments.
     parts: Arguments,
-) Rgba {
+) ColourError!Rgba {
     var bytes: [3]u8 = undefined;
-    for (&bytes, parts.values[0..3], parts.is_percent[0..3]) |*byte, value, is_percent| {
+    for (&bytes, parts.values[0..3], parts.units[0..3]) |*byte, value, unit| {
+        if (unit == .angle) return error.InvalidColour;
+        // The old syntax does not mix numbers and parts of 100.
+        if (parts.is_legacy and unit != parts.units[0]) return error.InvalidColour;
         // Divides last, so that 50 % is exactly 127.5 and rounds up.
-        byte.* = toByte(if (is_percent) value * 255 / 100 else value);
+        byte.* = toByte(if (unit == .percent) value * 255 / 100 else value);
     }
-    return .{ .r = bytes[0], .g = bytes[1], .b = bytes[2], .a = parts.alpha() };
+    return .{ .r = bytes[0], .g = bytes[1], .b = bytes[2], .a = try parts.alpha() };
 }
 
 /// Makes the colour of `hsl()`, by the formula of CSS.
 fn fromHsl(
-    /// The arguments: a hue in degrees, then two parts of 100.
+    /// The arguments: a hue, then two parts of 100.
     parts: Arguments,
-) Rgba {
+) ColourError!Rgba {
+    if (parts.units[0] == .percent) return error.InvalidColour;
+    for (parts.units[1..3]) |unit| {
+        if (unit == .angle) return error.InvalidColour;
+        if (parts.is_legacy and unit != .percent) return error.InvalidColour;
+    }
     const hue = @mod(parts.values[0], 360);
     const saturation = std.math.clamp(parts.values[1] / 100, 0, 1);
     const lightness = std.math.clamp(parts.values[2] / 100, 0, 1);
@@ -222,5 +304,5 @@ fn fromHsl(
         const k = @mod(offset + hue / 30, 12);
         byte.* = toByte(255 * (lightness - range * std.math.clamp(@min(k - 3, 9 - k), -1, 1)));
     }
-    return .{ .r = bytes[0], .g = bytes[1], .b = bytes[2], .a = parts.alpha() };
+    return .{ .r = bytes[0], .g = bytes[1], .b = bytes[2], .a = try parts.alpha() };
 }

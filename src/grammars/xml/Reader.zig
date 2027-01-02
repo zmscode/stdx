@@ -11,6 +11,9 @@ const Reader = @This();
 /// The mark that some programs put at the start of a UTF-8 file.
 const byte_order_mark = "\xEF\xBB\xBF";
 
+/// The largest number of attributes that `Options.attributes_max` can permit.
+const attributes_limit = 1024;
+
 /// The memory of a reader.
 ///
 /// ```zig
@@ -31,7 +34,7 @@ pub const Buffers = struct {
 pub const Options = struct {
     /// Gets the place of an error. It never holds text of the input.
     diagnostic: ?*syntax.Diagnostic = null,
-    /// The largest number of attributes of one element.
+    /// The largest number of attributes of one element. It is 1024 at most.
     attributes_max: u32 = 256,
 };
 
@@ -236,6 +239,7 @@ fn readMarkup(
         return null;
     }
     if (cursor.eatText("</")) return .{ .element_end = try reader.readEndTag() };
+    try reader.checkCutMark();
     cursor.index += 1;
 
     return .{ .element_start = try reader.readStartTag() };
@@ -269,6 +273,7 @@ fn readComment(
     const comment = try reader.readTo("--", "`-->`");
     // XML does not permit `--` in a comment.
     if (!reader.cursor.eat('>')) {
+        if (reader.cursor.isAtEnd()) return reader.failHere("`-->`");
         return reader.fail(error.InvalidSyntax, reader.cursor.index - 2, "`-->`");
     }
     return comment;
@@ -281,12 +286,26 @@ fn skipInstruction(
 ) Error!void {
     const cursor = &reader.cursor;
     const length = chars.nameLength(cursor.rest());
-    if (length == 0) return reader.fail(error.InvalidName, cursor.index, "a name");
-    const is_declaration = std.ascii.eqlIgnoreCase(cursor.rest()[0..length], "xml");
+    if (length == 0) return reader.failName();
+    const target = cursor.rest()[0..length];
+    const is_declaration = std.mem.eql(u8, target, "xml");
+    // XML keeps this name in each other mix of capital and small letters.
+    if (!is_declaration and std.ascii.eqlIgnoreCase(target, "xml")) {
+        return reader.fail(error.InvalidSyntax, cursor.index, "a target that is not `xml`");
+    }
     const at_start = reader.event_start == 0 or
         (reader.event_start == byte_order_mark.len and std.mem.startsWith(u8, cursor.text, byte_order_mark));
     if (is_declaration and !at_start) {
         return reader.fail(error.InvalidSyntax, reader.event_start, "the declaration at the start only");
+    }
+    cursor.index += length;
+
+    const has_blank = cursor.takeWhile(tag.blanks).len > 0;
+    if (is_declaration and !(has_blank and std.mem.startsWith(u8, cursor.rest(), "version"))) {
+        return reader.failHere("`version`");
+    }
+    if (!has_blank and !std.mem.startsWith(u8, cursor.rest(), "?>")) {
+        return reader.failHere("a blank or `?>`");
     }
     _ = try reader.readTo("?>", "`?>`");
 }
@@ -313,6 +332,9 @@ fn skipDoctype(
             // A comment can hold quotes and brackets.
             '<' => if (cursor.eatText("!--")) {
                 _ = try reader.readTo("-->", "`-->`");
+            } else if (cursor.eat('?')) {
+                // So can a processing instruction.
+                _ = try reader.readTo("?>", "`?>`");
             },
             '>' => if (brackets == 0) return,
             // lint:allow switch_else: each other byte of the declaration.
@@ -329,8 +351,15 @@ fn readEndTag(
 ) Error![]const u8 {
     const cursor = &reader.cursor;
     const length = chars.nameLength(cursor.rest());
-    if (length == 0) return reader.fail(error.InvalidName, cursor.index, "a name");
+    if (length == 0) return reader.failName();
     const name = cursor.rest()[0..length];
+    // A name that the end of the text cuts is not a wrong name.
+    const is_cut = length == cursor.rest().len and reader.depth > 0 and
+        std.mem.startsWith(u8, reader.open[reader.depth - 1], name);
+    if (is_cut) {
+        cursor.index += length;
+        return reader.failHere("a `>`");
+    }
     if (reader.depth == 0 or !std.mem.eql(u8, reader.open[reader.depth - 1], name)) {
         return reader.fail(error.MismatchedTag, reader.event_start, "the end tag of the open element");
     }
@@ -349,7 +378,7 @@ fn readStartTag(
 ) Error!tag.Element {
     const cursor = &reader.cursor;
     const length = chars.nameLength(cursor.rest());
-    if (length == 0) return reader.fail(error.InvalidName, cursor.index, "a name");
+    if (length == 0) return reader.failName();
     const name = cursor.rest()[0..length];
     if (reader.depth == 0 and reader.has_root) {
         return reader.fail(error.MultipleRoots, reader.event_start, "one root element");
@@ -360,7 +389,7 @@ fn readStartTag(
     cursor.index += length;
 
     const start = cursor.index;
-    const end = try reader.readAttributes(start);
+    const end = try reader.readAttributes();
     reader.open[reader.depth] = name;
     reader.depth += 1;
     reader.has_root = true;
@@ -374,10 +403,11 @@ fn readStartTag(
 fn readAttributes(
     /// The reader, after the name of the element.
     reader: *Reader,
-    /// The index after the name.
-    start: usize,
 ) Error!usize {
     const cursor = &reader.cursor;
+    // The names so far, so that the check for a second one does not read the tag again.
+    var names: [attributes_limit][]const u8 = undefined;
+    const count_max = @min(reader.options.attributes_max, attributes_limit);
     var count: u32 = 0;
     // Each turn takes one attribute, or ends the tag.
     while (true) { // lint:allow unbounded_loops: the text ends the tag.
@@ -395,11 +425,12 @@ fn readAttributes(
             error.InvalidName => reader.fail(error.InvalidName, cursor.index, "a name"),
             error.InvalidSyntax => reader.failHere("a `=` and a value in quotes"),
         };
-        if (count == reader.options.attributes_max) {
+        if (count == count_max) {
             return reader.fail(error.TooManyAttributes, end, "fewer attributes");
         }
+        try reader.checkAttribute(attribute, names[0..count]);
+        names[count] = attribute.name;
         count += 1;
-        try reader.checkAttribute(attribute, cursor.text[start..end]);
     }
 }
 
@@ -409,8 +440,8 @@ fn checkAttribute(
     reader: *const Reader,
     /// The attribute.
     attribute: tag.Attribute,
-    /// The attributes of the tag before it.
-    earlier: []const u8,
+    /// The names of the attributes of the tag before it.
+    earlier: []const []const u8,
 ) Error!void {
     const value_start = reader.cursor.index - 1 - attribute.value.len;
     if (std.mem.findScalar(u8, attribute.value, '<')) |at| {
@@ -418,11 +449,35 @@ fn checkAttribute(
     }
     try reader.checkReferences(attribute.value, value_start);
 
-    const element: tag.Element = .{ .name = "", .attributes_text = earlier };
-    if (element.attribute(attribute.name) != null) {
+    for (earlier) |name| {
+        if (!std.mem.eql(u8, name, attribute.name)) continue;
         const name_start = @intFromPtr(attribute.name.ptr) - @intFromPtr(reader.cursor.text.ptr);
         return reader.fail(error.DuplicateAttribute, name_start, "one attribute with this name");
     }
+}
+
+/// Refuses a mark such as `<!--` that the end of the text cuts.
+fn checkCutMark(
+    /// The reader, at a `<`.
+    reader: *const Reader,
+) Error!void {
+    const rest = reader.cursor.rest();
+    if (rest.len < "<!".len) return;
+    for ([_][]const u8{ "<!--", "<![CDATA[", "<!DOCTYPE" }) |mark| {
+        if (rest.len < mark.len and std.mem.startsWith(u8, mark, rest)) {
+            return reader.fail(error.UnexpectedEnd, reader.event_start, "the rest of the mark");
+        }
+    }
+}
+
+/// Fails where a name must be, with `error.UnexpectedEnd` when the text ends.
+fn failName(
+    /// The reader.
+    reader: *const Reader,
+) Error {
+    if (reader.cursor.isAtEnd()) return reader.failHere("a name");
+
+    return reader.fail(error.InvalidName, reader.cursor.index, "a name");
 }
 
 /// Fails at the cursor, with `error.UnexpectedEnd` when the text ends there.

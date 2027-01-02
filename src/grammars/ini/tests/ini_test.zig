@@ -19,6 +19,25 @@ fn parse(arena: *std.heap.ArenaAllocator, text: []const u8) !Settings {
     return ini.parse(Settings, arena.allocator(), text, .{});
 }
 
+test "a byte order mark has no column, and an f80 reads back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var diagnostic: @import("../../../syntax/syntax.zig").Diagnostic = .{};
+    const Wide = struct { x: f80 = 0 };
+    try testing.expectError(error.UnknownKey, ini.parse(Wide, arena.allocator(), "\xEF\xBB\xBFzz=1", .{ .diagnostic = &diagnostic }));
+    try testing.expectEqual(1, diagnostic.place.column);
+
+    var prng: std.Random.DefaultPrng = .init(0x5eed);
+    var buffer: [128]u8 = undefined;
+    for (0..2_000) |_| {
+        const bits = prng.random().int(u63);
+        const x: f80 = 1 + @as(f80, @floatFromInt(bits)) / (1 << 63);
+        var out: std.Io.Writer = .fixed(&buffer);
+        try ini.write(&out, Wide{ .x = x });
+        try testing.expectEqual(x, (try ini.parse(Wide, arena.allocator(), out.buffered(), .{})).x);
+    }
+}
+
 test "parse reads keys, sections and comments" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

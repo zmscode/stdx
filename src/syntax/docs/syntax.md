@@ -101,3 +101,6 @@ secret, and a message of an error often goes to a log.
 - A rule of a `Lexer` cannot count, so it cannot take nested marks, such as a
   comment in a comment.
 - A lexer tries the rules one at a time. Put the frequent ones first.
+- A `Delimited` cannot use its closing mark as the escape byte, such as `''` for
+  one quote. The build fails for it.
+- A diagnostic does not count a byte order mark as a column.

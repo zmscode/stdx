@@ -59,6 +59,7 @@ pub const Delimited = struct {
     /// The text that ends it. It is not empty.
     close: []const u8,
     /// A byte that takes the next byte with it, so that it does not end the token.
+    /// It is not a closing mark of one byte.
     escape: ?u8 = null,
 };
 
@@ -97,6 +98,8 @@ pub fn Lexer(
         index: u32 = 0,
         /// The mode of the next token.
         mode: Mode,
+        /// For each rule, the first index where its closing mark was missing.
+        unclosed: [rules.len]u32 = @splat(std.math.maxInt(u32)),
 
         const Self = @This();
 
@@ -221,9 +224,22 @@ pub fn Lexer(
             /// The mode of the lexer.
             comptime mode: Mode,
         ) Error!?Token {
-            inline for (rules) |rule| {
+            const rest = lexer.text[lexer.index..];
+            inline for (rules, 0..) |rule, number| {
                 if (rule.mode == mode) {
-                    if (try matchLength(rule.match, lexer.text[lexer.index..])) |length| {
+                    // A mark that had no close has none later, so do not search again.
+                    // Without this, a recovery from many open marks is quadratic.
+                    if (comptime remembers(rule.match)) {
+                        const open = rule.match.delimited.open;
+                        if (lexer.index >= lexer.unclosed[number] and std.mem.startsWith(u8, rest, open)) {
+                            return error.Unterminated;
+                        }
+                    }
+                    const matched = matchLength(rule.match, rest) catch |err| {
+                        lexer.unclosed[number] = @min(lexer.unclosed[number], lexer.index);
+                        return err;
+                    };
+                    if (matched) |length| {
                         const start = lexer.index;
                         lexer.index += @intCast(length);
                         if (rule.then) |then| lexer.mode = then;
@@ -236,6 +252,19 @@ pub fn Lexer(
             return error.UnknownByte;
         }
     };
+}
+
+/// Tells if a missing close at one index means a missing close at each later one.
+/// It does not when an open mark ends with the escape byte, which moves the pairs.
+fn remembers(
+    /// The bytes that the rule takes.
+    match: Match,
+) bool {
+    if (match != .delimited) return false;
+    const escape = match.delimited.escape orelse return true;
+    const open = match.delimited.open;
+
+    return open[open.len - 1] != escape;
 }
 
 /// Gives the number of bytes that a rule takes from the start of `rest`.
@@ -303,7 +332,8 @@ fn checkRules(
     /// The rules.
     comptime rules: []const Rule(Kind, Mode),
 ) void {
-    @setEvalBranchQuota(100_000);
+    // Each rule is compared with each one before it.
+    @setEvalBranchQuota(100_000 + rules.len * rules.len * 64);
     for (rules, 0..) |rule, index| {
         const text = switch (rule.match) {
             .literal => |literal| literal,
@@ -313,6 +343,14 @@ fn checkRules(
         if (text.len == 0) @compileError("lexer: a rule has an empty text");
         if (rule.match == .delimited and rule.match.delimited.close.len == 0) {
             @compileError("lexer: a rule has an empty closing mark");
+        }
+        if (rule.match == .delimited) {
+            const marks = rule.match.delimited;
+            if (marks.escape) |escape| {
+                if (marks.close.len == 1 and marks.close[0] == escape) {
+                    @compileError("lexer: the escape byte is the closing mark, so no token can end");
+                }
+            }
         }
         for (rules[0..index]) |before| {
             if (before.mode != rule.mode or before.match != .literal) continue;

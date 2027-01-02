@@ -52,7 +52,8 @@ pub const Entries = struct {
     cursor: syntax.Cursor,
     /// Gets the place of an error, when it is not `null`.
     diagnostic: ?*syntax.Diagnostic = null,
-    /// The line of the last variable, or of the last error.
+    /// The line on which the last variable starts. A diagnostic gives the line of
+    /// an error.
     line: usize = 0,
     /// The number of line ends that the cursor passed.
     line_ends: usize = 0,
@@ -146,7 +147,11 @@ pub const Entries = struct {
         InvalidName,
     }![]const u8 {
         const cursor = &entries.cursor;
-        if (cursor.eatText("export ")) _ = cursor.takeWhile(blanks);
+        // `export` is a word of its own only before a blank.
+        if (std.mem.startsWith(u8, cursor.rest(), "export ") or std.mem.startsWith(u8, cursor.rest(), "export\t")) {
+            cursor.index += "export".len;
+            _ = cursor.takeWhile(blanks);
+        }
 
         const start = cursor.index;
         const head = cursor.takeUntil("=\n");
@@ -170,12 +175,12 @@ pub const Entries = struct {
         gpa: Allocator,
     ) SyntaxError![]const u8 {
         const cursor = &entries.cursor;
-        _ = cursor.takeWhile(blanks);
+        const has_blank = cursor.takeWhile(blanks).len > 0;
         const first = cursor.peek();
         if (first != '"' and first != '\'') {
             const line = cursor.takeUntil("\n");
             entries.skipLine();
-            return plainValue(std.mem.trimEnd(u8, line, "\r"));
+            return plainValue(std.mem.trimEnd(u8, line, "\r"), has_blank);
         }
 
         // A value with quotes can have more than one line.
@@ -265,28 +270,25 @@ pub const Entries = struct {
         comptime expected: []const u8,
     ) @TypeOf(err) {
         const diagnostic = entries.diagnostic orelse return err;
-        var place: syntax.Place = .of(entries.cursor.text, offset);
-        // The mark at the start of a file has no column.
-        if (place.line == 1 and std.mem.startsWith(u8, entries.cursor.text, byte_order_mark)) {
-            place.column -= byte_order_mark.len;
-        }
-        diagnostic.* = .init(place, expected, "");
+        diagnostic.* = .init(.of(entries.cursor.text, offset), expected, "");
 
         return err;
     }
 };
 
 /// Cuts a comment and the space before it from a value with no quotes. A `#`
-/// with no space before it is part of the value. A `#` that is the first byte
-/// starts a comment, so the value is empty.
+/// with no space before it is part of the value.
 fn plainValue(
     /// The value and the rest of its line.
     line: []const u8,
+    /// `true` when a space is between the `=` and the value.
+    has_blank: bool,
 ) []const u8 {
     var end = line.len;
     for (line, 0..) |byte, index| {
         if (byte != '#') continue;
-        if (index == 0 or line[index - 1] == ' ' or line[index - 1] == '\t') {
+        const after_blank = if (index == 0) has_blank else line[index - 1] == ' ' or line[index - 1] == '\t';
+        if (after_blank) {
             end = index;
             break;
         }

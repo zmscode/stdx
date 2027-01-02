@@ -53,6 +53,26 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.grammars.csv.Writer.writeRecord` writes no part of a row after
   `error.ValueTooLong`.
 - A chain of `stdx.syntax.ByteSet.join` at `comptime` compiles.
+- `stdx.grammars.env` keeps a `#` that has no space before it, so
+  `COLOUR=#ff8800` is not empty. `export` can have a tab after it. `load` accepts
+  a file of exactly `size_max` bytes.
+- `stdx.fmt.parseFloat` reads an `f80` correctly. About 1 in 3 was wrong.
+- The column of an error on the first line does not count a byte order mark.
+- `stdx.grammars.csv`: a byte order mark takes no room of the `record` buffer,
+  and a row that only just does not fit in one step is read in linear time.
+- The writers of `csv`, `env` and `ini` give `error.InvalidValue` for an IPv6
+  address with a flow or an interface, which they dropped.
+- `stdx.syntax`: `Parser.skipPast` is linear over many marks with no close. A
+  `Lexer` of some hundreds of rules compiles, and a `Delimited` whose escape is
+  its closing mark stops the build.
+- `stdx.grammars.xml`: processing instructions in a `<!DOCTYPE>`,
+  `error.UnexpectedEnd` for a text that ends inside a part, stricter processing
+  instructions, a faster check for a repeated attribute, and `write` with an
+  indent does not change a text. `attributes_max` is 1024 at most.
+- `stdx.grammars.svg`: `style` is read as CSS, with comments, escapes and
+  `!important`. An `auto` radius, and the absent radius of an ellipse, are the
+  other one. Colours take `deg`, `turn` and `none`, and refuse mixed forms.
+  `parseTransform` refuses a matrix that is too large.
 
 #### Changed
 

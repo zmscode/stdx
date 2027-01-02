@@ -196,6 +196,7 @@ pub const Transforms = struct {
         number.skipBlanks(cursor);
         if (cursor.isAtEnd()) return if (has_comma) error.InvalidTransform else null;
 
+        const at = cursor.index;
         const name = cursor.takeWhile(comptime syntax.ByteSet.range('a', 'z').join(.range('A', 'Z')));
         number.skipBlanks(cursor);
         if (!cursor.eat('(')) return error.InvalidTransform;
@@ -212,7 +213,11 @@ pub const Transforms = struct {
             number.skipBlanks(cursor);
         }
 
-        return try make(name, arguments, count);
+        return make(name, arguments, count) catch |err| {
+            // The cursor stays at the function that is wrong.
+            cursor.index = at;
+            return err;
+        };
     }
 };
 
@@ -249,9 +254,10 @@ fn make(
 /// const matrix = try stdx.grammars.svg.parseTransform("translate(10 0) scale(2)");
 /// ```
 ///
-/// Returns the matrix. An empty text gives the identity.
+/// Returns the matrix. An empty text gives the identity. Each number is finite.
 ///
-/// Errors: those of `TransformError`.
+/// Errors: those of `TransformError`, also when a number of the matrix is too
+/// large for an `f32`.
 pub fn parseTransform(
     /// The value of `transform`.
     text: []const u8,
@@ -261,5 +267,11 @@ pub fn parseTransform(
     // Each function takes a part of the text.
     while (try list.next()) |transform| matrix = matrix.mul(transform.toMatrix());
 
+    for (matrix.data) |row| {
+        const numbers: [3]f32 = row;
+        for (numbers) |value| {
+            if (!std.math.isFinite(value)) return error.InvalidTransform;
+        }
+    }
     return matrix;
 }

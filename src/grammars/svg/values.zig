@@ -256,12 +256,15 @@ pub const Points = struct {
 pub const Declaration = struct {
     /// The name of the property.
     name: []const u8,
-    /// Its value, with no blanks at its ends.
+    /// Its value, with no blanks or comments at its ends and no `!important`.
     value: []const u8,
+    /// `true` for a value with `!important`, which a later value does not replace.
+    is_important: bool = false,
 };
 
-/// The declarations of a `style` attribute. It skips a part with no `:`, as a
-/// browser does.
+/// The declarations of a `style` attribute. It skips a part with no `:`, with no
+/// name or with no value, as a browser does. A comment at an end of a name or a
+/// value is not part of it.
 ///
 /// ```zig
 /// var style: stdx.grammars.svg.Style = .init("fill: red; stroke-width: 2");
@@ -298,39 +301,116 @@ pub const Style = struct {
     ) ?Declaration {
         // Each turn takes one part of the text.
         while (style.rest.len > 0) {
-            const end = partEnd(style.rest);
+            const end = findMark(style.rest, ';');
             const part = style.rest[0..end];
             style.rest = style.rest[@min(end + 1, style.rest.len)..];
 
-            const colon = std.mem.findScalar(u8, part, ':') orelse continue;
-            const name = std.mem.trim(u8, part[0..colon], " \t\r\n\x0c");
-            if (name.len == 0) continue;
+            const colon = findMark(part, ':');
+            if (colon == part.len) continue;
+            const name = significant(part[0..colon]);
+            var declaration: Declaration = .{ .name = name, .value = significant(part[colon + 1 ..]) };
+            if (withoutImportant(declaration.value)) |value| {
+                declaration.value = value;
+                declaration.is_important = true;
+            }
+            if (name.len == 0 or declaration.value.len == 0) continue;
 
-            return .{ .name = name, .value = std.mem.trim(u8, part[colon + 1 ..], " \t\r\n\x0c") };
+            return declaration;
         }
         return null;
     }
 };
 
-/// Gives the index of the `;` that ends the first declaration. A `;` in quotes or
-/// in parentheses does not.
-fn partEnd(
-    /// The declarations.
+/// One piece of CSS: enough to tell where a declaration and its parts end.
+const Piece = struct {
+    /// The number of bytes.
+    len: usize,
+    /// `true` for a blank or a comment.
+    is_space: bool = false,
+};
+
+/// Reads the piece at the start of a text: a blank, a comment, a text in quotes,
+/// an escape or one other byte.
+fn pieceAt(
+    /// The text, which is not empty.
     text: []const u8,
-) usize {
-    var quote: u8 = 0;
-    var depth: usize = 0;
-    for (text, 0..) |byte, index| {
-        if (quote != 0) {
-            if (byte == quote) quote = 0;
-            continue;
+) Piece {
+    switch (text[0]) {
+        ' ', '\t', '\r', '\n', '\x0c' => return .{ .len = 1, .is_space = true },
+        '\\' => return .{ .len = @min(2, text.len) },
+        '/' => {
+            if (text.len < 2 or text[1] != '*') return .{ .len = 1 };
+            // A comment with no end takes the rest.
+            const close = std.mem.findPos(u8, text, 2, "*/") orelse return .{ .len = text.len, .is_space = true };
+            return .{ .len = close + 2, .is_space = true };
+        },
+        '"', '\'' => {
+            var index: usize = 1;
+            // Each turn takes one byte or two.
+            while (index < text.len) : (index += 1) {
+                if (text[index] == '\\') {
+                    index += 1;
+                } else if (text[index] == text[0]) {
+                    return .{ .len = index + 1 };
+                }
+            }
+            return .{ .len = text.len };
+        },
+        // lint:allow switch_else: each other byte stands for itself.
+        else => return .{ .len = 1 },
+    }
+}
+
+/// Gives the text without the blanks and comments at its ends.
+fn significant(
+    /// A name or a value.
+    text: []const u8,
+) []const u8 {
+    var start: ?usize = null;
+    var end: usize = 0;
+    var index: usize = 0;
+    // Each turn takes one piece.
+    while (index < text.len) {
+        const piece = pieceAt(text[index..]);
+        if (!piece.is_space) {
+            if (start == null) start = index;
+            end = index + piece.len;
         }
-        switch (byte) {
-            '"', '\'' => quote = byte,
+        index += piece.len;
+    }
+    return text[start orelse return "" .. end];
+}
+
+/// Gives the value without its `!important`, or `null` when it has none.
+fn withoutImportant(
+    /// A value with no blanks at its ends.
+    value: []const u8,
+) ?[]const u8 {
+    const word = "important";
+    if (!std.ascii.endsWithIgnoreCase(value, word)) return null;
+    const head = significant(value[0 .. value.len - word.len]);
+    if (!std.mem.endsWith(u8, head, "!")) return null;
+
+    return significant(head[0 .. head.len - 1]);
+}
+
+/// Gives the index of the first `mark` that is not in quotes, in a comment or in
+/// parentheses, or else the length of the text.
+fn findMark(
+    /// The declarations, or one of them.
+    text: []const u8,
+    /// The byte to find.
+    comptime mark: u8,
+) usize {
+    var depth: usize = 0;
+    var index: usize = 0;
+    // Each turn takes one piece.
+    while (index < text.len) : (index += pieceAt(text[index..]).len) {
+        switch (text[index]) {
             '(' => depth += 1,
             ')' => depth -|= 1,
-            ';' => if (depth == 0) return index,
-            // lint:allow switch_else: each other byte is part of the declaration.
+            mark => if (depth == 0) return index,
+            // lint:allow switch_else: each other piece is part of the declaration.
             else => {},
         }
     }

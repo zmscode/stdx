@@ -302,7 +302,9 @@ pub fn parseFloat(
 ) ParseFloatError!T {
     if (!isDecimalNumber(text)) return error.InvalidCharacter;
 
-    const value = std.fmt.parseFloat(T, text) catch return error.InvalidCharacter;
+    // `std` rounds many `f80` numbers wrongly, and reads `f128` correctly.
+    const Read = if (T == f80) f128 else T;
+    const value: T = @floatCast(std.fmt.parseFloat(Read, text) catch return error.InvalidCharacter);
     if (!std.math.isFinite(value)) return error.Overflow;
 
     return value;

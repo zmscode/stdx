@@ -45,7 +45,7 @@ To read or write the XML of a file yourself, use `stdx.grammars.xml`.
 ### Colours
 
 - `Paint`: the value of `fill` or `stroke`.
-- `parseColour`: a colour in each form of CSS that SVG files use.
+- `parseColour`: a colour as `#` digits, a name, `rgb()` or `hsl()`.
 - `PaintError` and `ColourError`: why a text was no paint or no colour.
 
 ### Other values
@@ -90,7 +90,12 @@ The reader:
 - A value that has `parse` also has `format`, and reads back what it writes.
 - `PathData` gives each command before an error, as SVG says. A browser draws them.
 - A number that follows a command repeats it. After a move, it is a line.
-- `Style` skips a part with no `:`.
+- `Style` reads CSS: it knows comments, quotes, `\` escapes and `!important`. It
+  skips a part with no `:`, with no name or with no value. A comment in the
+  middle of a value stays.
+- `Document.property` ignores the case of a name in `style`.
+- `parseTransform` refuses a list whose matrix does not fit in `f32`. The matrix
+  of one `Transform` can have infinite numbers.
 - `scale(2)` has `y` also. `translate(1)` has a `y` of 0.
 - The functions of a `transform` apply from the right.
 - The numbers are `f32`. A number that `f32` cannot hold is an error.

@@ -36,7 +36,7 @@ The module is not a full XML processor. Read [Limits](#limits) first.
 - `Document.Options`: at most 1,048,576 nodes, a depth of 256 and 256 attributes
   for each element.
 - `Reader.Options.diagnostic`: `null`, so the caller gets no place of an error.
-- `Reader.Options.attributes_max`: 256 for each element.
+- `Reader.Options.attributes_max`: 256 for each element. It is 1024 at most.
 - The largest depth is the length of `Reader.Buffers.open`, which you give.
 - `Writer.Options.indent`: 0, which adds no line ends and no spaces.
 

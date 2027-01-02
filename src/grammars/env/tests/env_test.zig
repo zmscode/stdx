@@ -20,6 +20,33 @@ fn expectValue(text: []const u8, expected: []const u8) !void {
     try testing.expectEqualStrings(expected, map.get("A").?);
 }
 
+test "load accepts a file of exactly size_max bytes" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var folder = testing.tmpDir(.{});
+    defer folder.cleanup();
+    try folder.dir.writeFile(testing.io, .{ .sub_path = ".env", .data = "A=1\n" });
+    var map: std.process.Environ.Map = .init(testing.allocator);
+    defer map.deinit();
+    const Small = struct { A: u8 };
+
+    const exact = try env.load(Small, arena.allocator(), testing.io, &map, .{ .file = ".env", .dir = folder.dir, .size_max = 4 });
+    try testing.expectEqual(1, exact.A);
+    try testing.expectError(error.StreamTooLong, env.load(Small, arena.allocator(), testing.io, &map, .{ .file = ".env", .dir = folder.dir, .size_max = 3 }));
+}
+
+test "a # with no blank before it stays in the value, and export takes a tab" {
+    var entries: env.Entries = .init("A=#ff8800\nexport\tB= # none\nC=\t#x\nD=a#b #c\nexported=1\n");
+    defer entries.deinit(testing.allocator);
+    const expected = [_][2][]const u8{ .{ "A", "#ff8800" }, .{ "B", "" }, .{ "C", "" }, .{ "D", "a#b" }, .{ "exported", "1" } };
+    for (expected) |pair| {
+        const entry = (try entries.next(testing.allocator)).?;
+        try testing.expectEqualStrings(pair[0], entry.name);
+        try testing.expectEqualStrings(pair[1], entry.value);
+    }
+    try testing.expectEqual(null, try entries.next(testing.allocator));
+}
+
 test "parse reads plain values, comments and export" {
     try expectValue("A=1", "1");
     try expectValue("\xEF\xBB\xBFexport A = two words \r\n", "two words");

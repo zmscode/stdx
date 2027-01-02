@@ -7,6 +7,19 @@ const xml = @import("../xml.zig");
 const text =
     "<!--top--><svg w='1' h=\"2\"><g id='a&amp;b'><rect/></g> x &lt; y <![CDATA[<&]]></svg>";
 
+test "write with an indent keeps the text of an element" {
+    const xml_module = @import("../xml.zig");
+    var document: xml_module.Document = try .parse(testing.allocator, "<a><b/>tail<c><d/></c></a>", .{});
+    defer document.deinit(testing.allocator);
+    var bytes: [128]u8 = undefined;
+    var out: std.Io.Writer = .fixed(&bytes);
+    var open: [8]xml_module.Writer.Open = undefined;
+    var names: [8][]const u8 = undefined;
+    var writer: xml_module.Writer = .init(&out, .{ .open = &open, .attributes = &names }, .{ .indent = 2 });
+    try document.write(testing.allocator, &writer);
+    try testing.expectEqualStrings("<a><b/>tail<c>\n    <d/>\n  </c></a>\n", out.buffered());
+}
+
 test "Document.parse builds the tree and the attributes" {
     var document: xml.Document = try .parse(testing.allocator, text, .{});
     defer document.deinit(testing.allocator);

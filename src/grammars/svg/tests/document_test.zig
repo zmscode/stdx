@@ -75,6 +75,23 @@ test "Document refuses another root, and a length that needs more" {
     try testing.expectError(error.InvalidViewBox, document.viewBox(gpa));
 }
 
+test "Document reads auto radii, and an important property" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const gpa = arena.allocator();
+    var document: svg.Document = try .parse(gpa,
+        \\<svg><rect rx="auto" ry="2"/><ellipse rx="5"/><ellipse rx="auto" ry="4"/>
+        \\<g style="fill: red !important; FILL: blue; stroke:" stroke="teal"/></svg>
+    , .{});
+    var children = document.elements(document.root());
+    try testing.expectEqual(2, (try document.shape(gpa, children.next().?)).?.rect.rx);
+    try testing.expectEqual(svg.Ellipse{ .rx = 5, .ry = 5 }, (try document.shape(gpa, children.next().?)).?.ellipse);
+    try testing.expectEqual(svg.Ellipse{ .rx = 4, .ry = 4 }, (try document.shape(gpa, children.next().?)).?.ellipse);
+    const group = children.next().?;
+    try testing.expectEqualStrings("red", (try document.property(gpa, group, "fill")).?);
+    try testing.expectEqualStrings("teal", (try document.property(gpa, group, "stroke")).?);
+}
+
 test "Document refuses a negative size and a length that does not fit" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

@@ -13,7 +13,8 @@ pub const len_max = 512;
 pub const Error = error{
     /// The text does not fit in the buffer.
     ValueTooLong,
-    /// A float that is not finite, or an enum value with no name.
+    /// A float that is not finite, an enum value with no name, or an IPv6 address
+    /// with a flow or an interface.
     InvalidValue,
 };
 
@@ -40,6 +41,10 @@ pub fn format(
     if (T == bool) return if (value) "true" else "false";
     if (T == Io.Duration) return formatDuration(buffer, value);
     if (T == mem.ByteSize) return print(buffer, "{f}", .{value});
+    // The text does not keep these two parts, so a reader would lose them.
+    if (T == Io.net.IpAddress and value == .ip6) {
+        if (value.ip6.flow != 0 or value.ip6.interface.index != 0) return error.InvalidValue;
+    }
 
     switch (@typeInfo(T)) {
         .null => return "",

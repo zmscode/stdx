@@ -50,7 +50,9 @@ pub const Place = struct {
         std.debug.assert(offset <= text.len);
 
         const before = text[0..offset];
-        const line_start = if (std.mem.findScalarLast(u8, before, '\n')) |at| at + 1 else 0;
+        var line_start = if (std.mem.findScalarLast(u8, before, '\n')) |at| at + 1 else 0;
+        // A byte order mark at the start of a file has no column.
+        if (line_start == 0 and std.mem.startsWith(u8, before, "\xEF\xBB\xBF")) line_start = 3;
 
         return .{
             .offset = offset,

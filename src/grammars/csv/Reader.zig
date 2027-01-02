@@ -318,7 +318,11 @@ fn readWholeRow(
     // Only the `\r` of `\r\n` ends a line. A second one is part of the field.
     const len = @max(line.len, end -| 1);
     // A row that does not fit takes the other steps, which give the error.
-    if (len > reader.record.len - reader.record_len) return null;
+    if (len > reader.record.len - reader.record_len) {
+        // Do not scan the row again for each of its fields.
+        reader.whole_row_from = reader.offset + end + 1;
+        return null;
+    }
 
     @memcpy(reader.record[reader.record_len..][0..len], chunk[0..len]);
     try reader.splitFields(len);
@@ -485,16 +489,15 @@ fn skipMark(
     var matched: usize = 0;
     // Each turn takes a byte of the input.
     while (try reader.peekByte()) |byte| {
-        if (byte != byte_order_mark[matched] or byte == reader.delimiter) return;
+        if (byte != byte_order_mark[matched] or byte == reader.delimiter) break;
         reader.toss();
-        try reader.append(byte);
         matched += 1;
         if (matched < byte_order_mark.len) continue;
-        // The mark is not part of the first name, and has no column.
-        reader.record_len = reader.field_start;
+        // The mark is not part of the first name, takes no room and has no column.
         reader.line_start = reader.offset;
         matched = 0;
     }
+    for (byte_order_mark[0..matched]) |byte| try reader.append(byte);
 }
 
 /// Copies a run of the input into `record`, and takes the byte that stops it.

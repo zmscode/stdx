@@ -37,6 +37,23 @@ fn read(text: []const u8, gpa: std.mem.Allocator, arena: std.mem.Allocator, opti
     return reader.columns(Row, gpa, arena, options);
 }
 
+test "a byte order mark takes no room, and a long row of short fields is linear" {
+    var source: std.Io.Reader = .fixed("\xEF\xBB\xBFab\n");
+    var record: [2]u8 = undefined;
+    var fields: [1][]const u8 = undefined;
+    var reader: csv.Reader = .init(&source, .{ .record = &record, .fields = &fields }, .{});
+    try testing.expectEqualStrings("ab", (try reader.next()).?[0]);
+
+    // The data of the row fits, but the row with its delimiters does not.
+    const pairs: [20_000][2]u8 = @splat("a,".*);
+    var wide: std.Io.Reader = .fixed(std.mem.asBytes(&pairs) ++ "a\n");
+    var room: [20_001]u8 = undefined;
+    const many = try testing.allocator.alloc([]const u8, 20_001);
+    defer testing.allocator.free(many);
+    var long: csv.Reader = .init(&wide, .{ .record = &room, .fields = many }, .{});
+    try testing.expectEqual(20_001, (try long.next()).?.len);
+}
+
 test "columns reads one array for each field, and copies each text" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
