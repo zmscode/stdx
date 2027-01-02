@@ -117,6 +117,9 @@ pub fn Lexer(
         /// The kinds of token of this lexer.
         pub const TokenKind = Kind;
 
+        /// The modes of this lexer.
+        pub const LexerMode = Mode;
+
         /// One token.
         pub const Token = struct {
             /// The kind of the rule that matched.

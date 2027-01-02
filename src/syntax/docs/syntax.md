@@ -36,7 +36,7 @@ The module knows no format. It is the first part of a larger plan, in
 - `Lexer.take`: one token from your `Cursor`, in the mode that you give.
 - `Lexer.match`: the first rule that matches the start of a text.
 - `Parser`: one token of lookahead, a depth and a list of errors, for your own
-  grammar functions.
+  grammar functions. `Parser.peekExpecting` names what each mode can take.
 
 #### Trees
 

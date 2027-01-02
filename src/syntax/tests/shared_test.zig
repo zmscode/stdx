@@ -104,3 +104,17 @@ test "Stream counts its offset and lines" {
     stream.toss(1);
     try testing.expectEqual(null, try stream.peek());
 }
+
+test "peekExpecting names what the mode can take" {
+    const Parser = syntax.Parser(Table);
+    var diagnostics: [1]syntax.Diagnostic = .{.{}};
+    var parser: Parser = .init(try .init("?", .list), &diagnostics);
+    try testing.expectError(error.UnknownByte, parser.peekExpecting(.{ .list = "a word", .line = "a line" }));
+    try testing.expectEqualStrings("a word", diagnostics[0].expected);
+
+    // A full list keeps the first error.
+    parser.lexer.mode = .line;
+    parser.lexer.text = "";
+    try testing.expectEqual(null, try parser.peekExpecting(.{ .list = "", .line = "" }));
+    try testing.expectEqualStrings("a word", diagnostics[0].expected);
+}

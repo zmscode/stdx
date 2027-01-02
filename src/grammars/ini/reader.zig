@@ -50,9 +50,6 @@ pub const ParseError = Allocator.Error || error{
     InvalidValue,
 };
 
-/// The mark that some programs put at the start of a UTF-8 file.
-const byte_order_mark = "\xEF\xBB\xBF";
-
 /// Reads an INI text into a struct.
 ///
 /// A field with a struct type is a section, but a type with `parse`,
@@ -80,10 +77,12 @@ pub fn parse(
     /// The diagnostic, and what to do with an unknown name.
     options: Options,
 ) ParseError!T {
-    try checkUtf8(text, options.diagnostic);
+    if (syntax.findInvalidUtf8(text)) |at| {
+        return syntax.Diagnostic.failAt(options.diagnostic, error.InvalidUtf8, text, at, "UTF-8");
+    }
     var found: [1]syntax.Diagnostic = .{.{}};
     var lexer: Lexer = try .init(text, .line);
-    if (std.mem.startsWith(u8, text, byte_order_mark)) lexer.index = byte_order_mark.len;
+    if (std.mem.startsWith(u8, text, syntax.byte_order_mark)) lexer.index = syntax.byte_order_mark.len;
     var reader: Reader(T) = .{
         .parser = .init(lexer, &found),
         .arena = arena,
@@ -94,30 +93,6 @@ pub fn parse(
     };
 
     return reader.read();
-}
-
-/// Refuses a text that is not UTF-8, at its first wrong byte.
-fn checkUtf8(
-    /// The text.
-    text: []const u8,
-    /// Gets the place.
-    diagnostic: ?*syntax.Diagnostic,
-) error{
-    /// The text is not UTF-8.
-    InvalidUtf8,
-}!void {
-    if (std.unicode.utf8ValidateSlice(text)) return;
-    var index: usize = 0;
-    // Each turn moves past one character.
-    while (index < text.len) {
-        const length = std.unicode.utf8ByteSequenceLength(text[index]) catch break;
-        if (length > text.len - index) break;
-        if (!std.unicode.utf8ValidateSlice(text[index..][0..length])) break;
-        index += length;
-    }
-    if (diagnostic) |found| found.* = .init(.of(text, index), "UTF-8", "");
-
-    return error.InvalidUtf8;
 }
 
 /// The value of one key line.
@@ -203,19 +178,15 @@ fn Reader(
             /// The state.
             self: *Self,
         ) Lexer.Error!?Lexer.Token {
-            return self.parser.peek() catch |err| {
-                self.parser.diagnostics[0].expected = switch (self.parser.lexer.mode) {
-                    .line => "a key, a section or a comment",
-                    .section => "a `]`",
-                    .after_key => "a `=`",
-                    .value => "a closing quote",
-                    .after_value => "a line end",
-                };
-                return err;
-            };
+            return self.parser.peekExpecting(.{
+                .line = "a key, a section or a comment",
+                .section = "a `]`",
+                .after_key = "a `=`",
+                .value = "a closing quote",
+                .after_value = "a line end",
+            });
         }
 
-        /// Takes the next token, which must have this kind.
         fn expect(
             /// The state.
             self: *Self,
@@ -320,15 +291,11 @@ fn Reader(
             while (index < body.len) : (index += 1) {
                 var byte = body[index];
                 if (byte == '\\') {
-                    index += 1;
-                    byte = switch (body[index]) {
-                        'n' => '\n',
-                        'r' => '\r',
-                        't' => '\t',
-                        '"', '\\' => body[index],
-                        // lint:allow switch_else: each other byte has no meaning.
-                        else => return self.fail(error.InvalidEscape, start + index, "a known escape", ""),
+                    const found = syntax.matchEscape(body[index..], &lexer_module.escapes) orelse {
+                        return self.fail(error.InvalidEscape, start + 1 + index, "a known escape", "");
                     };
+                    byte = found.byte;
+                    index += found.len - 1;
                 }
                 out[len] = byte;
                 len += 1;

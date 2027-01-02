@@ -5,6 +5,7 @@ const Io = std.Io;
 const syntax = @import("../../syntax/syntax.zig");
 const value_text = @import("../value.zig");
 const SectionOf = @import("shape.zig").SectionOf;
+const escapes = @import("lexer.zig").escapes;
 
 /// The longest text of one value that `write` formats, in bytes. Text fields have
 /// no limit.
@@ -148,13 +149,7 @@ fn writeValue(
     if (!needs_quotes) return out.writeAll(text);
 
     try out.writeByte('"');
-    try syntax.writeEscaped(out, text, &.{
-        .{ .byte = '"', .text = "\\\"" },
-        .{ .byte = '\\', .text = "\\\\" },
-        .{ .byte = '\n', .text = "\\n" },
-        .{ .byte = '\r', .text = "\\r" },
-        .{ .byte = '\t', .text = "\\t" },
-    });
+    try syntax.writeEscaped(out, text, &escapes);
     try out.writeByte('"');
 }
 

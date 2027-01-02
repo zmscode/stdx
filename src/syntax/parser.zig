@@ -103,6 +103,34 @@ pub fn Parser(
             return parser.lookahead;
         }
 
+        /// Is `peek`, and tells in the diagnostic of a lexer error what could
+        /// start a token in the mode of the lexer.
+        ///
+        /// ```zig
+        /// const token = try parser.peekExpecting(.{ .start = "a name", .value = "a closing quote" });
+        /// ```
+        ///
+        /// Returns the token, or `null` at the end.
+        ///
+        /// Errors: those of `peek`.
+        pub fn peekExpecting(
+            /// The parser.
+            parser: *Self,
+            /// One text for each mode.
+            comptime expected: std.enums.EnumFieldStruct(Tokens.LexerMode, []const u8, null),
+        ) Tokens.Error!?Token {
+            const count = parser.error_count;
+            return parser.peek() catch |err| {
+                // A full `diagnostics` got no new one.
+                if (parser.error_count > count) {
+                    parser.diagnostics[count].expected = switch (parser.lexer.mode) {
+                        inline else => |mode| @field(expected, @tagName(mode)),
+                    };
+                }
+                return err;
+            };
+        }
+
         /// Takes the next token.
         ///
         /// ```zig

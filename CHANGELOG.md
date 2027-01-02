@@ -45,6 +45,7 @@ is released yet, so all changes are under "Unreleased", by the date of their com
   `Delimited.is_open_ended`.
 - `stdx.syntax.Cursor.eatTextIgnoreCase`, `skipSeparator` and
   `skipByteOrderMark`, and `ByteSet.digits`, `letters` and `complement`.
+- `stdx.syntax.Parser.peekExpecting`.
 
 #### Fixed
 
@@ -86,6 +87,8 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 - `stdx.grammars.xml.Reader` is built on `stdx.syntax.Lexer` tables.
 - `stdx.grammars.svg` uses the number, list and word functions of `stdx.syntax`,
   and `Style` uses a lexer table. `PathData` reads about 12 times faster.
+- `stdx.grammars.ini` uses the UTF-8 check, escapes and expected texts of
+  `stdx.syntax`.
 - `stdx.syntax.Cursor.takeWhile` takes a `comptime` set. A set that was made at
   each call cost more than the run.
 

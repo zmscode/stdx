@@ -37,16 +37,21 @@ pub const Mode = enum {
     after_value,
 };
 
-/// The bytes that are not in a set.
+/// The escapes of a value in quotes. The writer and the reader use them.
+pub const escapes = [_]syntax.Escape{
+    .{ .byte = '"', .text = "\\\"" },
+    .{ .byte = '\\', .text = "\\\\" },
+    .{ .byte = '\n', .text = "\\n" },
+    .{ .byte = '\r', .text = "\\r" },
+    .{ .byte = '\t', .text = "\\t" },
+};
+
+/// A set of each byte but these.
 fn without(
     /// The bytes to leave out.
     comptime bytes: []const u8,
 ) ByteSet {
-    @setEvalBranchQuota(10_000);
-    var set: ByteSet = .range(0, 255);
-    for (bytes) |byte| set.table[byte] = false;
-
-    return set;
+    return .complement(.init(bytes));
 }
 
 /// A run of the bytes of one set.
