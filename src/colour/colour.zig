@@ -14,6 +14,12 @@ const std = @import("std");
 const Io = std.Io;
 const fmt = @import("../fmt/fmt.zig");
 
+// docs:context var accent: Rgb = undefined;
+// docs:context var background: Rgb = undefined;
+// docs:context var text: Rgb = undefined;
+// docs:context var theme_background: Rgb = undefined;
+// docs:context var shadow: Rgba = undefined;
+
 /// One of the 16 colours that each colour terminal has. The user selects how each
 /// one looks.
 ///

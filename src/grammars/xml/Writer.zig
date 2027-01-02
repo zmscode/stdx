@@ -8,7 +8,20 @@ const chars = @import("chars.zig");
 
 const Writer = @This();
 
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context var writer: stdx.grammars.xml.Writer = undefined;
+// docs:context var open: [32]stdx.grammars.xml.Writer.Open = undefined;
+// docs:context var names: [32][]const u8 = undefined;
+
 /// One open element.
+///
+/// ```zig
+/// // One entry for each element that is open at the same time.
+/// var stack: [32]stdx.grammars.xml.Writer.Open = undefined;
+/// var seen: [32][]const u8 = undefined;
+/// var xml: stdx.grammars.xml.Writer = .init(out, .{ .open = &stack, .attributes = &seen }, .{});
+/// try xml.start("svg");
+/// ```
 pub const Open = struct {
     /// The name.
     name: []const u8,
@@ -34,6 +47,11 @@ pub const Buffers = struct {
 };
 
 /// The options of a writer.
+///
+/// ```zig
+/// // Put each element on its own line, with 2 spaces for each level.
+/// const options: stdx.grammars.xml.Writer.Options = .{ .indent = 2 };
+/// ```
 pub const Options = struct {
     /// The spaces of one level of indent. 0 adds no line ends and no spaces.
     indent: u8 = 0,

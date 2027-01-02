@@ -12,6 +12,12 @@
 const std = @import("std");
 const ColourDepth = @import("colour_depth.zig").ColourDepth;
 
+// docs:context var init: std.process.Init = undefined;
+// docs:context var session: *stdx.Io.Terminal.Session = undefined;
+// docs:context var replies: []u8 = undefined;
+// docs:context var bytes: []u8 = undefined;
+// docs:context var len: usize = undefined;
+
 /// This file is the type itself.
 const Capabilities = @This();
 

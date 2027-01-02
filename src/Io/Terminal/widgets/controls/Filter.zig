@@ -19,6 +19,11 @@ const safe = @import("../text/safe.zig");
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var names: []const []const u8 = undefined;
+// docs:context var field: stdx.Io.Terminal.TextField = undefined;
+// docs:context var open: *const fn ([]const u8) void = undefined;
+
 /// The type of this file.
 const Filter = @This();
 
@@ -53,6 +58,10 @@ pub const Options = struct {
 /// letters.
 ///
 /// Returns the byte where it starts, or `null`.
+///
+/// ```zig
+/// const start = stdx.Io.Terminal.Filter.matchStart("src/Trace.zig", "trace"); // 4
+/// ```
 pub fn matchStart(
     /// The text of an item.
     text: []const u8,

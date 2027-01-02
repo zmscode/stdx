@@ -9,6 +9,12 @@ const glyph_module = @import("../../screen/glyph.zig");
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context const name: []const u8 = "report.zig";
+// docs:context const path: []const u8 = "src/report.zig";
+// docs:context const Canvas = @import("../canvas.zig").Canvas;
+// docs:context var canvas: Canvas = undefined;
+
 /// The longest text that a widget shows on one line, in bytes.
 pub const line_len_max = 1024;
 
@@ -88,6 +94,10 @@ pub fn writeSafe(
 }
 
 /// Gives the number of cells of `text` as `writeSafe` shows it.
+///
+/// ```zig
+/// const cells = safeWidth("report.zig"); // 10
+/// ```
 pub fn safeWidth(
     /// Any bytes.
     text: []const u8,
@@ -196,6 +206,11 @@ pub fn truncate(
 /// Returns the cells that it used.
 ///
 /// Errors: those of `writeStyled`.
+///
+/// ```zig
+/// // Keep the end of a long path, in 20 cells.
+/// const used = try writeCut(&canvas, path, 20, .{ .dim = true }, .{ .cut = .start });
+/// ```
 pub fn writeCut(
     /// Gets the text.
     canvas: *Canvas,

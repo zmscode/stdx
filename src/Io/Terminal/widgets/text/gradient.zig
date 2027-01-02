@@ -10,6 +10,8 @@ const glyph_module = @import("../../screen/glyph.zig");
 const nextGlyph = glyph_module.next;
 const textWidth = glyph_module.textWidth;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+
 /// Colours that change in steps that look equal, from one to the next. It mixes
 /// them with `stdx.colour.Rgb.mix`.
 ///

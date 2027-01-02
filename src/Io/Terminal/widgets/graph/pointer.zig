@@ -10,6 +10,11 @@ const paint = @import("paint.zig");
 const overlay = @import("overlay.zig");
 const View = @import("View.zig");
 
+// docs:context var view: @import("View.zig") = undefined;
+// docs:context const mouse: @import("../../input/input_parser.zig").Mouse = undefined;
+// docs:context const calls: @import("graph.zig").Graph = .{ .nodes = &.{ .{ .label = "main" }, .{ .label = "parse" } }, .edges = &.{.{ .from = 0, .to = 1 }} };
+// docs:context var places: [2]@import("graph.zig").Place = undefined;
+
 const Graph = graph_module.Graph;
 const Place = graph_module.Place;
 const Position = terminal_module.Position;
@@ -23,6 +28,15 @@ const border_cells = 2;
 const side_max = 200;
 
 /// Handles the mouse. Returns what it did.
+///
+/// ```zig
+/// // Give each mouse event to the view. A new edge is then in `connection`.
+/// const action = handle(&view, mouse, calls, &places);
+/// if (action == .connected) {
+///     const from, const to = view.connection;
+///     try writer.print("{d} -> {d}\n", .{ from, to });
+/// }
+/// ```
 pub fn handle(
     /// The view.
     view: *View,
@@ -408,6 +422,11 @@ fn release(
 }
 
 /// Pans when a drag is near the border. Returns `true` when the view moved.
+///
+/// ```zig
+/// // On a timer, so that a drag at the border moves the view.
+/// const moved = step(&view, calls, &places);
+/// ```
 pub fn step(
     /// The view.
     view: *View,

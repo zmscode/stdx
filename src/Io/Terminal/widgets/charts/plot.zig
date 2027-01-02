@@ -10,6 +10,11 @@ const safe = @import("../text/safe.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var times: []const f64 = undefined;
+
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+
 /// The most series of one chart. More series do not show.
 pub const series_max = 6;
 
@@ -39,6 +44,11 @@ pub const Series = struct {
 };
 
 /// Gives the style of a series.
+///
+/// ```zig
+/// // The first series has no style of its own, so it is cyan.
+/// const style = styleOf(series, 0);
+/// ```
 pub fn styleOf(
     /// The series.
     series: Series,
@@ -51,6 +61,11 @@ pub fn styleOf(
 }
 
 /// Gives the pattern of a series.
+///
+/// ```zig
+/// // The second series is dotted unless it names a pattern.
+/// const pattern = patternOf(series, 1);
+/// ```
 pub fn patternOf(
     /// The series.
     series: Series,
@@ -63,6 +78,11 @@ pub fn patternOf(
 }
 
 /// The lowest and the highest value of an axis.
+///
+/// ```zig
+/// const bounds: Bounds = .{ .min = 0, .max = 200 };
+/// const half = bounds.fraction(100); // 0.5
+/// ```
 pub const Bounds = struct {
     /// The value at the bottom or the left.
     min: f64,
@@ -71,6 +91,11 @@ pub const Bounds = struct {
 
     /// Gives the place of a value, from 0 at `min` to 1 at `max`. A value outside
     /// goes to an end. It does not overflow with huge values.
+    ///
+    /// ```zig
+    /// // The row of a value in a plot of 10 rows, from the bottom.
+    /// const row: usize = @intFromFloat(bounds.fraction(42) * 9);
+    /// ```
     pub fn fraction(
         /// The bounds.
         bounds: Bounds,
@@ -86,6 +111,11 @@ pub const Bounds = struct {
 
 /// Makes bounds with `max` above `min`, from values that can be equal, reversed or
 /// not finite.
+///
+/// ```zig
+/// // All values are 5, so the axis gets room on both sides of it.
+/// const bounds = widen(5, 5); // 2.5 to 7.5
+/// ```
 pub fn widen(
     /// The lowest value, or infinity when there is none.
     low: f64,
@@ -102,6 +132,11 @@ pub fn widen(
 }
 
 /// The marks of an axis: their values and the step between them.
+///
+/// ```zig
+/// const ticks = ticksOf(.{ .min = 0, .max = 100 }, 4);
+/// for (ticks.values[0..ticks.len]) |value| try writer.print("{d}\n", .{value});
+/// ```
 pub const Ticks = struct {
     /// The values, from the lowest.
     values: [ticks_max]f64 = undefined,
@@ -128,6 +163,11 @@ fn roundStep(
 }
 
 /// Moves the bounds out to round values. A bound that the caller fixed stays.
+///
+/// ```zig
+/// // From 3 to 97 becomes 0 to 100 for 5 steps.
+/// const rounded = roundBounds(.{ .min = 3, .max = 97 }, 5, false, false);
+/// ```
 pub fn roundBounds(
     /// The bounds of the values.
     bounds: Bounds,
@@ -151,6 +191,11 @@ pub fn roundBounds(
 }
 
 /// Gives the marks at round values inside the bounds.
+///
+/// ```zig
+/// // The marks 0, 50 and 100.
+/// const ticks = ticksOf(.{ .min = 0, .max = 100 }, 2);
+/// ```
 pub fn ticksOf(
     /// The bounds.
     bounds: Bounds,
@@ -177,6 +222,11 @@ pub fn ticksOf(
 
 /// Writes a number as a label, with the decimals that `step` needs. A very large or
 /// very small number shows with an exponent.
+///
+/// ```zig
+/// var buffer: [32]u8 = undefined;
+/// const label = formatNumber(&buffer, 2.5, 0.5); // "2.5"
+/// ```
 pub fn formatNumber(
     /// Holds the text.
     buffer: *[32]u8,
@@ -195,6 +245,11 @@ pub fn formatNumber(
 }
 
 /// Writes `text` at a cell of a region, safe and cut to `width` cells.
+///
+/// ```zig
+/// // A title of at most 12 cells at the top left.
+/// put(area, 0, 0, "build time", 12, .{ .bold = true });
+/// ```
 pub fn put(
     /// The region.
     area: Region,
@@ -215,6 +270,12 @@ pub fn put(
 }
 
 /// The y axis at the left of a chart: its labels and its line.
+///
+/// ```zig
+/// const gutter: Gutter = .init(ticks, " ms", area.columns);
+/// // The plot starts after the labels and the axis.
+/// const plot_columns = area.columns - gutter.width;
+/// ```
 pub const Gutter = struct {
     /// The marks.
     ticks: Ticks,
@@ -226,6 +287,11 @@ pub const Gutter = struct {
     width: u16 = 0,
 
     /// Measures the labels. The gutter has no width when it leaves no plot.
+    ///
+    /// ```zig
+    /// const ticks = ticksOf(.{ .min = 0, .max = 100 }, 4);
+    /// const gutter: Gutter = .init(ticks, " ms", area.columns);
+    /// ```
     pub fn init(
         /// The marks.
         ticks: Ticks,
@@ -265,6 +331,11 @@ pub const Gutter = struct {
     }
 
     /// Writes the label of a mark and its character on one line.
+    ///
+    /// ```zig
+    /// // The label of 100 and its mark, on the top line.
+    /// gutter.mark(area, 0, 100, AxisGlyphs.of(.braille).tick, .{ .dim = true });
+    /// ```
     pub fn mark(
         /// The gutter.
         gutter: Gutter,
@@ -289,6 +360,11 @@ pub const Gutter = struct {
 };
 
 /// The characters of the axes of a chart.
+///
+/// ```zig
+/// const glyphs: AxisGlyphs = .of(.ascii);
+/// put(area, 0, 0, glyphs.vertical, 1, .{});
+/// ```
 pub const AxisGlyphs = struct {
     /// The y axis.
     vertical: []const u8,
@@ -300,6 +376,10 @@ pub const AxisGlyphs = struct {
     horizontal: []const u8,
 
     /// Gives the characters of `marks`.
+    ///
+    /// ```zig
+    /// const glyphs: AxisGlyphs = .of(.braille);
+    /// ```
     pub fn of(
         /// The characters of the chart.
         marks: Marks,
@@ -312,6 +392,11 @@ pub const AxisGlyphs = struct {
 };
 
 /// Writes the x axis on one line, from the corner to the right edge.
+///
+/// ```zig
+/// // The x axis on the last line, after a y axis of 6 cells.
+/// writeBaseline(area, area.rows -| 1, 6, .of(.braille), .{ .dim = true });
+/// ```
 pub fn writeBaseline(
     /// The chart.
     area: Region,
@@ -334,6 +419,11 @@ pub fn writeBaseline(
 }
 
 /// Tells if a chart has a legend: at least one series has a name.
+///
+/// ```zig
+/// // A chart with names keeps its first line for the legend.
+/// const legend_rows: u16 = if (hasNames(&.{series})) 1 else 0;
+/// ```
 pub fn hasNames(
     /// The series.
     series: []const Series,
@@ -346,6 +436,11 @@ pub fn hasNames(
 }
 
 /// Writes the names of the series on one line, each after a sample in its style.
+///
+/// ```zig
+/// // One sample of a line for each series, then its name.
+/// writeLegend(area, 0, &.{series}, &.{"──"}, .{});
+/// ```
 pub fn writeLegend(
     /// The line.
     area: Region,

@@ -4,6 +4,15 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
+// docs:context const Kind = enum { list, item };
+// docs:context const Tree = stdx.syntax.Tree(Kind);
+// docs:context var tree: Tree = undefined;
+// docs:context const text: []const u8 = "";
+// docs:context const token: struct { start: u32, end: u32 } = .{ .start = 0, .end = 0 };
+// docs:context const index: Tree.Index = .root;
+// docs:context var children: Tree.Children = undefined;
+// docs:context var count: usize = 0;
+
 /// Makes a tree type. Its nodes point into a text, which the caller keeps.
 ///
 /// ```zig
@@ -30,6 +39,12 @@ pub fn Tree(
         const Self = @This();
 
         /// The place of a node in `nodes`.
+        ///
+        /// ```zig
+        /// // The first node that you add is the root.
+        /// const root: Tree.Index = .root;
+        /// const text_of_root = tree.slice(root);
+        /// ```
         pub const Index = enum(u32) {
             /// The first node, which holds all others.
             root = 0,
@@ -37,6 +52,11 @@ pub fn Tree(
         };
 
         /// One part of the text.
+        ///
+        /// ```zig
+        /// const node: Tree.Node = tree.get(.root);
+        /// if (node.kind == .list) std.log.info("{d} bytes at {d}", .{ node.len, node.start });
+        /// ```
         pub const Node = struct {
             /// What it is.
             kind: Kind,
@@ -206,7 +226,7 @@ pub fn Tree(
         ///
         /// ```zig
         /// var children = tree.children(.root);
-        /// while (children.next()) |child| try visit(child);
+        /// while (children.next()) |child| std.log.info("{s}", .{tree.slice(child)});
         /// ```
         ///
         /// Returns the iterator.
@@ -226,6 +246,11 @@ pub fn Tree(
         }
 
         /// The children of one node. It steps over the children of each child.
+        ///
+        /// ```zig
+        /// var found: Tree.Children = tree.children(.root);
+        /// while (found.next()) |child| count += tree.slice(child).len;
+        /// ```
         pub const Children = struct {
             /// The `end` of each node of the tree.
             ends: []const Index,
@@ -237,7 +262,7 @@ pub fn Tree(
             /// Gives the next child.
             ///
             /// ```zig
-            /// while (children.next()) |child| count += 1;
+            /// while (children.next()) |_| count += 1;
             /// ```
             ///
             /// Returns its index, or `null` after the last one.

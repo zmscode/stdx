@@ -11,6 +11,10 @@ const Parser = @import("parser.zig");
 const Style = terminal_module.Style;
 const Colour = terminal_module.Colour;
 
+// docs:context var pen: stdx.Io.Terminal.Style = undefined;
+// docs:context var params: @import("parser.zig").Params = undefined;
+// docs:context var csi: @import("parser.zig").Csi = undefined;
+
 /// Changes a style with the numbers of an `SGR` code, which ends in `m`. A number
 /// that it does not know does nothing.
 ///

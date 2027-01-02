@@ -7,6 +7,8 @@ const value_text = @import("../value.zig");
 const SectionOf = @import("shape.zig").SectionOf;
 const escapes = @import("lexer.zig").escapes;
 
+// docs:context var out: *std.Io.Writer = undefined;
+
 /// The longest text of one value that `write` formats, in bytes. Text fields have
 /// no limit.
 pub const value_len_max = value_text.len_max;

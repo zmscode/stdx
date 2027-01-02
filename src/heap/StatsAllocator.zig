@@ -24,6 +24,10 @@ const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 const tracing = @import("../trace/trace.zig");
 
+// docs:context var loadIndex: *const fn (std.mem.Allocator) anyerror!void = undefined;
+// docs:context var stats: stdx.heap.StatsAllocator = undefined;
+// docs:context var stderr: std.Io.File.Writer = undefined;
+
 /// The recorder, which is this file.
 const StatsAllocator = @This();
 

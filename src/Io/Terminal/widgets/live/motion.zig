@@ -1,7 +1,7 @@
 //! Spinners of a line: a dot or a window that moves, and a wide bar. Each frame comes from a count of ticks only.
 //!
 //! ```zig
-//! const bar: stdx.Io.Terminal.draw.BounceBar = .{};
+//! const bar: stdx.Io.Terminal.draw.BarSpinner = .{};
 //! bar.draw(area.row(0), tick);
 //! ```
 
@@ -11,6 +11,11 @@ const Region = @import("../../screen/Region.zig");
 
 const Style = terminal_module.Style;
 const Rgb = terminal_module.Rgb;
+
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var tick: u64 = 0;
+// docs:context var spinner: stdx.Io.Terminal.draw.LinearSpinner = .{};
+// docs:context var bar: stdx.Io.Terminal.draw.BarSpinner = .{};
 
 /// The most cells of a spinner.
 const cells_max = 512;

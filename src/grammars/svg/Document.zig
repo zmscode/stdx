@@ -9,10 +9,27 @@ const Shape = shapes.Shape;
 
 const Document = @This();
 
+// docs:context const text: []const u8 = "<svg/>";
+// docs:context var element: stdx.grammars.svg.Document.Index = undefined;
+// docs:context var group: stdx.grammars.svg.Document.Index = undefined;
+// docs:context var children: stdx.grammars.svg.Document.Elements = undefined;
+// docs:context var count: usize = 0;
+// docs:context const draw = struct { fn call(_: anytype) !void {} }.call;
+// docs:context const visit = struct { fn call(_: anytype) !void {} }.call;
+
+// docs:context var document: stdx.grammars.svg.Document = undefined;
+// docs:context var count: usize = 0;
+
 /// The place of a node in the tree.
 pub const Index = grammar.Document.Index;
 
 /// The elements that the module knows.
+///
+/// ```zig
+/// // Count only the paths of a document.
+/// const tag: stdx.grammars.svg.Document.Tag = document.tag(element);
+/// if (tag == .path) count += 1;
+/// ```
 pub const Tag = enum {
     /// A drawing.
     svg,
@@ -143,6 +160,11 @@ pub fn tag(
 }
 
 /// The child elements of an element, in order.
+///
+/// ```zig
+/// var found: stdx.grammars.svg.Document.Elements = document.elements(document.root());
+/// while (found.next()) |child| try visit(child);
+/// ```
 pub const Elements = struct {
     /// The document.
     document: *const Document,
@@ -152,7 +174,7 @@ pub const Elements = struct {
     /// Gives the next child element. It skips text and comments.
     ///
     /// ```zig
-    /// while (children.next()) |child| count += 1;
+    /// while (children.next()) |_| count += 1;
     /// ```
     ///
     /// Returns its index, or `null` after the last one.

@@ -6,6 +6,24 @@
 const std = @import("std");
 const fmt = @import("../fmt/fmt.zig");
 
+// docs:context var heading: stdx.math.Angle = undefined;
+// docs:context var rotation: stdx.math.Angle = undefined;
+// docs:context var old: stdx.math.Angle = undefined;
+// docs:context var start: stdx.math.Angle = undefined;
+// docs:context var end: stdx.math.Angle = undefined;
+// docs:context var sweep: stdx.math.Angle = undefined;
+// docs:context var angle: stdx.math.Angle = undefined;
+// docs:context var radius: f64 = undefined;
+// docs:context var height: stdx.math.Distance = undefined;
+// docs:context var first_leg: stdx.math.Distance = undefined;
+// docs:context var second_leg: stdx.math.Distance = undefined;
+// docs:context var goal: stdx.math.Distance = undefined;
+// docs:context var travelled: stdx.math.Distance = undefined;
+// docs:context var one_way: stdx.math.Distance = undefined;
+// docs:context var gap: stdx.math.Distance = undefined;
+// docs:context var limit: stdx.math.Distance = undefined;
+// docs:context var range: stdx.math.Distance = undefined;
+
 /// The errors of `Angle.parse` and `Distance.parse`.
 pub const ParseUnitError = fmt.ParseFloatError || error{
     /// The text ends in no unit, or in a unit that the type does not know.
@@ -83,7 +101,7 @@ pub const Angle = struct {
     /// Returns the angle in turns.
     ///
     /// ```zig
-    /// const laps = travelled.turns();
+    /// const laps = rotation.turns();
     /// ```
     pub fn turns(
         /// The angle.

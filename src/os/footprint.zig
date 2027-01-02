@@ -7,6 +7,8 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Io = std.Io;
 
+// docs:context var pid: std.posix.pid_t = undefined;
+
 /// `struct rusage_info_v2` of macOS. This file reads only `phys_footprint`.
 const RusageInfo = extern struct {
     uuid: [16]u8,

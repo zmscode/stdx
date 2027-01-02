@@ -4,6 +4,12 @@
 const std = @import("std");
 const assert = std.debug.assert;
 
+// docs:context const Connection = struct { port: u16, fn close(_: @This()) void {} };
+// docs:context const Connections = stdx.mem.SlotMap(Connection);
+// docs:context var connections: Connections = undefined;
+// docs:context var handle: Connections.Handle = undefined;
+// docs:context var connection_max: usize = undefined;
+
 /// A map that gives a handle for each value that you add. The handle stays safe
 /// after the value is removed: it then finds nothing, also when a new value uses
 /// the same slot.

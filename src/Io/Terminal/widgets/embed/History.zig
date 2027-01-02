@@ -11,6 +11,8 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Cell = @import("../../screen/cell.zig").Cell;
 
+// docs:context var grid: @import("Grid.zig") = undefined;
+
 /// This file is the type itself.
 const History = @This();
 

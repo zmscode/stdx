@@ -7,6 +7,13 @@ const geometry = @import("../../math/geometry.zig");
 const number = @import("number.zig");
 const Point = @import("path.zig").Point;
 
+// docs:context const box: stdx.grammars.svg.ViewBox = .{ .x = 0, .y = 0, .width = 1, .height = 1 };
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context const view_width: f32 = 100;
+// docs:context const value: []const u8 = "0 0";
+// docs:context const add = struct { fn call(_: anytype) !void {} }.call;
+// docs:context const apply = struct { fn call(_: anytype) !void {} }.call;
+
 /// A rectangle of SVG. Its `y` goes down.
 pub const Rect = geometry.Geometry(f32, .{}).Rect;
 
@@ -88,6 +95,12 @@ pub const ViewBox = struct {
 };
 
 /// The unit of a length.
+///
+/// ```zig
+/// const width: stdx.grammars.svg.Length = try .parse("10mm");
+/// const unit: stdx.grammars.svg.Unit = width.unit;
+/// if (unit == .percent) std.log.info("the size depends on the parent", .{});
+/// ```
 pub const Unit = enum {
     /// No unit: a unit of the drawing.
     none,
@@ -253,6 +266,12 @@ pub const Points = struct {
 };
 
 /// One `name: value` pair of a `style` attribute.
+///
+/// ```zig
+/// var style: stdx.grammars.svg.Style = .init("fill: red !important");
+/// const found: ?stdx.grammars.svg.Declaration = style.next();
+/// if (found) |declaration| std.log.info("{s}={s}", .{ declaration.name, declaration.value });
+/// ```
 pub const Declaration = struct {
     /// The name of the property.
     name: []const u8,

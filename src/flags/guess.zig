@@ -5,6 +5,9 @@ const std = @import("std");
 const Io = std.Io;
 const field_shape = @import("shape.zig");
 
+// docs:context var input: *std.Io.Reader = undefined;
+// docs:context var output: *std.Io.Writer = undefined;
+
 /// What a wrong command or flag name does.
 ///
 /// ```zig

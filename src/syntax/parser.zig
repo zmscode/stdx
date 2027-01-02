@@ -4,6 +4,17 @@
 const std = @import("std");
 const Diagnostic = @import("Diagnostic.zig");
 
+// docs:context const Kind = enum { name, minus, close, semicolon };
+// docs:context const Mode = enum { start, value };
+// docs:context const Lexer = stdx.syntax.Lexer(Kind, Mode, &.{.{ .mode = .start, .match = .{ .literal = "-" }, .kind = .minus }});
+// docs:context const Parser = stdx.syntax.Parser(Lexer);
+// docs:context var lexer: Lexer = undefined;
+// docs:context var parser: Parser = undefined;
+// docs:context var token: Lexer.Token = undefined;
+// docs:context var diagnostics: [8]stdx.syntax.Diagnostic = undefined;
+// docs:context var count: usize = 0;
+// docs:context const text: []const u8 = "";
+
 /// Makes a parser type for the tokens of a lexer.
 ///
 /// ```zig
@@ -134,7 +145,7 @@ pub fn Parser(
         /// Takes the next token.
         ///
         /// ```zig
-        /// while (try parser.next()) |token| count += 1;
+        /// while (try parser.next()) |_| count += 1;
         /// ```
         ///
         /// Returns the token, or `null` at the end.
@@ -244,7 +255,8 @@ pub fn Parser(
         /// continue after an error and find more of them. It records nothing.
         ///
         /// ```zig
-        /// parser.statement() catch parser.skipPast(&.{.semicolon});
+        /// // After a wrong token, continue at the next statement.
+        /// if (parser.expect(.name, "a name")) |_| {} else |_| parser.skipPast(&.{.semicolon});
         /// ```
         pub fn skipPast(
             /// The parser.

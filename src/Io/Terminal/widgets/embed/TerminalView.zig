@@ -22,6 +22,14 @@ const Cell = cell_module.Cell;
 const Style = terminal_module.Style;
 const Colour = terminal_module.Colour;
 
+// docs:context var area: @import("../../screen/Region.zig") = undefined;
+// docs:context var view: stdx.Io.Terminal.TerminalView = undefined;
+// docs:context var emulator: stdx.Io.Terminal.Emulator = undefined;
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var input: std.Io.Writer = undefined;
+// docs:context var buffer: [64]u8 = undefined;
+// docs:context var program: std.Io.Writer = undefined;
+
 /// This file is the type itself.
 const TerminalView = @This();
 

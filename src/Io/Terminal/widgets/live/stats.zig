@@ -18,6 +18,13 @@ const digits = @import("digits.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var left: stdx.Io.Terminal.Region = undefined;
+// docs:context var right: stdx.Io.Terminal.Region = undefined;
+// docs:context var rates: [8]u64 = @splat(0);
+// docs:context var used: f64 = 1;
+// docs:context var size: f64 = 2;
+
 /// What `writeStat` shows.
 ///
 /// ```zig

@@ -25,6 +25,13 @@ const Allocator = std.mem.Allocator;
 const files = @import("files.zig");
 const Path = @import("Path.zig");
 
+// docs:context var init: std.process.Init = undefined;
+// docs:context var paths: stdx.Io.Path = undefined;
+// docs:context var parsed: struct { value: struct { watch: stdx.Io.Watcher.Settings } } = undefined;
+// docs:context var reload: *const fn ([]const u8) anyerror!void = undefined;
+// docs:context var forget: *const fn ([]const u8) void = undefined;
+// docs:context var settings: stdx.Io.Watcher.Settings = undefined;
+
 /// The type of this file.
 const Watcher = @This();
 

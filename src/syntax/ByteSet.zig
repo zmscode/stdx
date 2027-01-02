@@ -2,6 +2,8 @@
 
 const ByteSet = @This();
 
+// docs:context const blanks: stdx.syntax.ByteSet = .init(" \t");
+
 /// `true` at the index of each byte of the set.
 table: [256]bool,
 

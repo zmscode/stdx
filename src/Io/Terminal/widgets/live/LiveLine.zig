@@ -5,6 +5,12 @@ const std = @import("std");
 const Io = std.Io;
 const safe = @import("../text/safe.zig");
 
+// docs:context var is_tty: bool = true;
+// docs:context var live: stdx.Io.Terminal.draw.LiveLine = undefined;
+// docs:context var name: []const u8 = "lint";
+// docs:context var done: usize = 0;
+// docs:context var total: usize = 1;
+
 /// The type of this file: one line that changes in place.
 const LiveLine = @This();
 

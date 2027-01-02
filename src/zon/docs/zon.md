@@ -36,7 +36,7 @@ that grow.
 - `ListFile`: a file that holds one list and grows by one item at a time.
 
 A `Document` path is field names and list indexes with dots between them, such as
-`rules.long_functions.level`. The empty path is the whole file.
+`rules.long_functions.level`. The empty path is the whole file. <!-- docs:allow overview_names: an example path in a `.zon` file -->
 
 ## Defaults
 

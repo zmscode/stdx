@@ -9,6 +9,12 @@ const graph_module = @import("graph.zig");
 const paint = @import("paint.zig");
 const View = @import("View.zig");
 
+// docs:context var view: @import("View.zig") = undefined;
+// docs:context var area: @import("../../screen/Region.zig") = undefined;
+// docs:context var body: @import("../../screen/Region.zig") = undefined;
+// docs:context const calls: @import("graph.zig").Graph = .{ .nodes = &.{ .{ .label = "main" }, .{ .label = "parse" } }, .edges = &.{.{ .from = 0, .to = 1 }} };
+// docs:context var places: [2]@import("graph.zig").Place = undefined;
+
 const Graph = graph_module.Graph;
 const Node = graph_module.Node;
 const Place = graph_module.Place;
@@ -20,6 +26,11 @@ const Style = terminal_module.Style;
 pub const controls_rows = 3;
 
 /// The buttons of the controls.
+///
+/// ```zig
+/// // The view tells which button the mouse is on.
+/// const is_fit = buttonAt(&view, .{ .row = 20, .column = 10 }) == Button.fit;
+/// ```
 pub const Button = enum {
     /// A level nearer.
     zoom_in,
@@ -44,6 +55,15 @@ const widths = [_]u16{ 3, 3, 5, 6, 6, 5 };
 pub const controls_columns = 35;
 
 /// Where the map of the last `draw` is.
+///
+/// ```zig
+/// // A map of 8 by 24 cells that shows a graph of 100 by 40 cells.
+/// const small: Map = .{
+///     .corner = .{ .row = 10, .column = 50 },
+///     .size = .{ .rows = 8, .columns = 24 },
+///     .world = .{ .width = 100, .height = 40 },
+/// };
+/// ```
 pub const Map = struct {
     /// The cell of the screen at the top left of the map.
     corner: Position,
@@ -54,6 +74,13 @@ pub const Map = struct {
 
     /// Gives the cell of the graph for a cell of the screen. A cell outside the
     /// map gives the nearest one.
+    ///
+    /// ```zig
+    /// // Which cell of the graph did the user click on the map?
+    /// const target = map.locate(.{ .row = 12, .column = 60 });
+    /// const column = target[0];
+    /// const row = target[1];
+    /// ```
     pub fn locate(
         /// The map.
         map: Map,
@@ -70,6 +97,11 @@ pub const Map = struct {
     }
 
     /// Tells if the map has a cell of the screen.
+    ///
+    /// ```zig
+    /// // Send the mouse to the map only when it is on the map.
+    /// const on_map = map.contains(.{ .row = 12, .column = 60 });
+    /// ```
     pub fn contains(
         /// The map.
         map: Map,
@@ -95,6 +127,11 @@ fn share(
 }
 
 /// Tells if the controls or the map are over a part of a region.
+///
+/// ```zig
+/// // Do not draw your own widget below the controls or the map.
+/// if (!covers(&view, body)) body.clear();
+/// ```
 pub fn covers(
     /// The view, after a `draw`.
     view: *const View,
@@ -118,6 +155,11 @@ pub fn covers(
 }
 
 /// Draws all that goes over the graph.
+///
+/// ```zig
+/// // After the graph, put the grip, the drag, the map and the controls.
+/// draw(&view, area, calls, &places, .{});
+/// ```
 pub fn draw(
     /// The view.
     view: *View,
@@ -320,6 +362,11 @@ fn worldOf(
 
 /// Draws a map into a region, and records it for the mouse. With nodes, each one
 /// has its colour.
+///
+/// ```zig
+/// // A map in a panel of its own, with no node colours.
+/// drawMap(&view, area, &.{}, &places);
+/// ```
 pub fn drawMap(
     /// The view.
     view: *View,
@@ -390,6 +437,11 @@ fn nodeIn(
 }
 
 /// Tells if two rectangles share a cell.
+///
+/// ```zig
+/// // Do two nodes share a cell?
+/// const do_collide = overlaps(places[0], places[1]);
+/// ```
 pub fn overlaps(
     /// One rectangle.
     one: Place,
@@ -402,6 +454,13 @@ pub fn overlaps(
 }
 
 /// Finds the button of the controls at a cell of the screen.
+///
+/// ```zig
+/// // Is the click on a button of the controls? `null` means that it is not.
+/// if (buttonAt(&view, .{ .row = 20, .column = 2 })) |button| {
+///     if (button == .fit) view.fit();
+/// }
+/// ```
 pub fn buttonAt(
     /// The view.
     view: *const View,

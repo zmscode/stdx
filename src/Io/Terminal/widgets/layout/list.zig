@@ -9,6 +9,11 @@ const rule = @import("rule.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var names: []const []const u8 = undefined;
+// docs:context var state: stdx.Io.Terminal.ListState = undefined;
+// docs:context var files: []const struct { name: []const u8 } = undefined;
+
 /// The most columns of a table.
 pub const columns_max = 32;
 

@@ -1,0 +1,19 @@
+// The settings of `toolsx` for this repository.
+.{
+    .tools = .{
+        .docs = .{
+            // A list of rules replaces the default list, and a rule that is left out
+            // is `.allow`. Thus this list has each rule.
+            .rules = .{
+                .module_comment = .reject,
+                .declarations = .reject,
+                .members = .warn,
+                .parameters = .warn,
+                .private_globals = .allow,
+                .examples = .reject,
+                .overviews = .reject,
+                .overview_names = .reject,
+            },
+        },
+    },
+}

@@ -22,6 +22,13 @@ const glyph_module = @import("../../screen/glyph.zig");
 const draw_module = @import("../draw.zig");
 const Region = @import("../../screen/Region.zig");
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context var menu: stdx.Io.Terminal.Menu = undefined;
+// docs:context var result: stdx.Io.Terminal.Menu.Result = undefined;
+// docs:context var open_menu: ?stdx.Io.Terminal.Menu = undefined;
+// docs:context var act: *const fn (usize) anyerror!void = undefined;
+
 /// The type of this file.
 const Menu = @This();
 const Style = terminal_module.Style;
@@ -64,9 +71,9 @@ pub const DrawOptions = struct {
 /// switch (result) {
 ///     .chosen => |item| {
 ///         try act(item);
-///         menu = null;
+///         open_menu = null;
 ///     },
-///     .cancelled => menu = null,
+///     .cancelled => open_menu = null,
 ///     .used, .ignored => {},
 /// }
 /// ```

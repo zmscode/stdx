@@ -5,6 +5,11 @@ const Allocator = std.mem.Allocator;
 const fmt = @import("../../fmt/fmt.zig");
 const Reader = @import("Reader.zig");
 
+// docs:context const User = struct { name: []const u8, age: u8 = 0 };
+// docs:context var reader: stdx.grammars.csv.Reader = undefined;
+// docs:context var users: stdx.grammars.csv.Records(User) = undefined;
+// docs:context var total: u64 = 0;
+
 /// The errors of `Reader.records` and of `Records.next`.
 pub const RecordError = Reader.Error || error{
     /// The file has no column for a field that has no default.

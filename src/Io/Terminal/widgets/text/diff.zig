@@ -8,6 +8,12 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+// docs:context const old: []const u8 = "";
+// docs:context const new: []const u8 = "";
+// docs:context var added: usize = 0;
+// docs:context const patch: []const u8 = "";
+// docs:context const lines: []const stdx.Io.Terminal.diff.Line = &.{};
+
 /// The marked bytes of a line: see `code_line.Range`.
 pub const Range = @import("code_line.zig").Range;
 
@@ -18,10 +24,14 @@ pub const lines_max = 100_000;
 /// the old lines show as removed, and all of the new lines as added.
 pub const edits_max = 2000;
 
-/// The most words of one line that `words` compares.
+/// The most words of one line that `changedWords` compares.
 pub const words_max = 96;
 
 /// What a line of a diff is.
+///
+/// ```zig
+/// const kind: stdx.Io.Terminal.diff.Kind = .added;
+/// ```
 pub const Kind = enum {
     /// A line of both texts.
     same,
@@ -322,6 +332,10 @@ pub const Stats = struct {
 /// Counts the changed lines.
 ///
 /// Returns the counts.
+///
+/// ```zig
+/// const stats = countChanges(lines); // `stats.added` and `stats.removed`
+/// ```
 pub fn countChanges(
     /// The lines of a diff.
     lines: []const Line,
@@ -522,6 +536,10 @@ pub const Changes = struct {
     new_len: usize = 0,
 
     /// Gives the changed parts of the old line.
+    ///
+    /// ```zig
+    /// const ranges = changes.old(); // the parts of the old line to mark
+    /// ```
     pub fn old(
         /// The changes.
         changes: *const Changes,
@@ -530,6 +548,10 @@ pub const Changes = struct {
     }
 
     /// Gives the changed parts of the new line.
+    ///
+    /// ```zig
+    /// const ranges = changes.new(); // the parts of the new line to mark
+    /// ```
     pub fn new(
         /// The changes.
         changes: *const Changes,

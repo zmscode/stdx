@@ -2,13 +2,18 @@
 
 const std = @import("std");
 
+// docs:context const text: []const u8 = "";
+// docs:context const entry_start: usize = 0;
+// docs:context const next_start: usize = 0;
+// docs:context var cursor: stdx.syntax.Cursor = .{ .text = "" };
+
 /// The mark that some programs put at the start of a UTF-8 file.
 pub const byte_order_mark = "\xEF\xBB\xBF";
 
 /// Finds the first byte that is not a part of a UTF-8 character.
 ///
 /// ```zig
-/// if (stdx.syntax.findInvalidUtf8(text)) |at| return failAt(at);
+/// if (stdx.syntax.findInvalidUtf8(text)) |at| std.log.err("bad byte at {d}", .{at});
 /// ```
 ///
 /// Returns its index, or `null` when the whole text is UTF-8.

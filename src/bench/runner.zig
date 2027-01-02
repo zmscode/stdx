@@ -30,6 +30,12 @@ const log = std.log.scoped(.runner);
 /// The benchmarks of the module `benchmarks`.
 const found = bench.cases(@import("benchmarks"));
 
+// docs:context var b: *std.Build = undefined;
+// docs:context var runner: *std.Build.Step.Compile = undefined;
+// docs:context var bench_dependency: *std.Build.Dependency = undefined;
+// docs:context var target: std.Build.ResolvedTarget = undefined;
+// docs:context var benchmarks: *std.Build.Module = undefined;
+
 /// The text that shows the permitted arguments.
 const usage =
     \\Usage: runner list <file>

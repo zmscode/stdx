@@ -15,6 +15,8 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const fmt = @import("../fmt/fmt.zig");
 
+// docs:context var enableDebug: *const fn () void = undefined;
+
 /// The dictionary, which is this file.
 const Dict = @This();
 

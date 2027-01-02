@@ -4,10 +4,20 @@ const std = @import("std");
 const syntax = @import("../../syntax/syntax.zig");
 const chars = @import("chars.zig");
 
+// docs:context var width: ?[]const u8 = null;
+// docs:context var count: usize = 0;
+// docs:context var cursor: stdx.syntax.Cursor = .{ .text = "a='1'" };
+// docs:context const show = struct { fn call(_: anytype) !void {} }.call;
+
 /// The blanks of XML.
 pub const blanks: syntax.ByteSet = .init(" \t\r\n");
 
 /// One attribute of a start tag.
+///
+/// ```zig
+/// const attribute: stdx.grammars.xml.Attribute = .{ .name = "width", .value = "10" };
+/// std.log.info("{s}={s}", .{ attribute.name, attribute.value });
+/// ```
 pub const Attribute = struct {
     /// The name.
     name: []const u8,
@@ -64,6 +74,11 @@ pub const Element = struct {
 };
 
 /// The attributes of one tag, one at a time.
+///
+/// ```zig
+/// var found: stdx.grammars.xml.Attributes = element.attributes();
+/// while (found.next()) |attribute| std.log.info("{s}", .{attribute.name});
+/// ```
 pub const Attributes = struct {
     /// The place in the bytes of the tag.
     cursor: syntax.Cursor,
@@ -71,7 +86,7 @@ pub const Attributes = struct {
     /// Gives the next attribute.
     ///
     /// ```zig
-    /// while (attributes.next()) |attribute| count += 1;
+    /// while (attributes.next()) |_| count += 1;
     /// ```
     ///
     /// Returns the attribute, or `null` after the last one.

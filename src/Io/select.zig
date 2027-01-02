@@ -17,6 +17,8 @@ const Choices = @import("Terminal/widgets/controls/Choices.zig");
 const safe = @import("Terminal/widgets/text/safe.zig");
 const prompt = @import("prompt.zig");
 
+// docs:context var commits: []const []const u8 = undefined;
+
 /// Why `select` and `selectMany` have no answer.
 pub const SelectError = prompt.PromptError || RawMode.EnableError || error{
     /// The user pressed Escape or Ctrl-C.
@@ -59,6 +61,12 @@ pub const Picker = struct {
 
     /// Applies one event.
     ///
+    /// ```zig
+    /// // The user moves down, and then accepts.
+    /// _ = try picker.take(.{ .key = .{ .code = .down } });
+    /// const is_done = try picker.take(.{ .key = .{ .code = .enter } });
+    /// ```
+    ///
     /// Returns `true` when the user accepts. With one answer, it is the selected
     /// item, which is not disabled.
     ///
@@ -93,6 +101,11 @@ pub const Picker = struct {
 
     /// Writes the question, the items and the keys, over the lines of the last
     /// call.
+    ///
+    /// ```zig
+    /// // Show the question again after each key.
+    /// try picker.write(terminal, .{ .rows = 24, .columns = 80 });
+    /// ```
     ///
     /// Errors: those of `writeStyled`.
     pub fn write(
@@ -130,6 +143,11 @@ pub const Picker = struct {
     /// Replaces the lines of the question with one line: the question and the
     /// answer.
     ///
+    /// ```zig
+    /// // After `take` returns true, keep only the answer.
+    /// try picker.finish(terminal, 80);
+    /// ```
+    ///
     /// Errors: those of `writeStyled`.
     pub fn finish(
         /// The question.
@@ -159,6 +177,11 @@ pub const Picker = struct {
     }
 
     /// Removes the lines of the last `write`.
+    ///
+    /// ```zig
+    /// // The user cancelled, so leave no half list.
+    /// try picker.erase(terminal);
+    /// ```
     ///
     /// Errors: those of the writer.
     pub fn erase(

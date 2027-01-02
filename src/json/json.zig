@@ -15,6 +15,10 @@ const jsonc = @import("jsonc.zig");
 const json5 = @import("json5.zig");
 const fast = @import("fast.zig");
 
+// docs:context const Settings = struct { port: u16 = 8080, name: []const u8 = "" };
+// docs:context const Item = struct { name: []const u8 };
+// docs:context const text: []const u8 = "{}";
+
 /// Replaces the comments and trailing commas of JSONC text with spaces.
 pub const blankComments = jsonc.blankComments;
 /// A place in a text.

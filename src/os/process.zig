@@ -15,6 +15,10 @@ const ByteSize = @import("../mem/mem.zig").ByteSize;
 const footprint = @import("footprint.zig").footprint;
 const Slot = @import("signal_guard.zig").Slot;
 
+// docs:context var result: stdx.os.RunResult = undefined;
+// docs:context const Log = struct { fn append(_: *@This(), _: stdx.os.Stream, _: []const u8) std.Io.Cancelable!void {} };
+// docs:context var log: Log = undefined;
+
 /// The time between two looks at a program that has a limit.
 const watch_interval: Io.Duration = .fromMilliseconds(5);
 

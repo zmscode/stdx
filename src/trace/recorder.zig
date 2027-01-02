@@ -15,6 +15,10 @@ const assert = std.debug.assert;
 const Io = std.Io;
 const Writer = std.Io.Writer;
 
+// docs:context const Small = Recorder(2, 64);
+// docs:context const site: Site = .{ .name = "load index", .source = @src() };
+// docs:context var file_count: u64 = undefined;
+
 /// The static data of one call site. An event holds a pointer to it, so that no
 /// string is copied when the event is recorded.
 ///

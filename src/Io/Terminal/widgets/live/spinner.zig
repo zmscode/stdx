@@ -2,6 +2,9 @@
 
 const std = @import("std");
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var step: usize = 0;
+
 /// The frames of an animation that shows that work continues. Each frame is one
 /// cell wide.
 ///

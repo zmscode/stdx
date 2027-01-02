@@ -11,6 +11,11 @@ const byte_order_mark = @import("text.zig").byte_order_mark;
 
 const Cursor = @This();
 
+// docs:context const file: []const u8 = "";
+// docs:context var value: enum { none, some } = .some;
+// docs:context const blanks: stdx.syntax.ByteSet = comptime .init(" \t");
+// docs:context var lines: usize = 0;
+
 /// The full text. The caller keeps it while it uses the cursor.
 text: []const u8,
 /// The index of the next byte. It is never larger than the length of `text`.

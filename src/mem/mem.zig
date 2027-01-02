@@ -20,6 +20,21 @@ const std = @import("std");
 const assert = std.debug.assert;
 const kernels = @import("bytes.zig");
 
+// docs:context var buffer: [64]u8 = undefined;
+// docs:context var name: []const u8 = undefined;
+// docs:context var start: usize = undefined;
+// docs:context var end: usize = undefined;
+// docs:context var history: std.ArrayList(u8) = undefined;
+// docs:context var log_text: []const u8 = undefined;
+// docs:context var compiler_output: []const u8 = undefined;
+// docs:context var text: []const u8 = undefined;
+// docs:context var iterator: stdx.mem.LineIterator = undefined;
+// docs:context var config_text: []const u8 = undefined;
+// docs:context var parseLine: *const fn (usize, []const u8) anyerror!void = undefined;
+// docs:context var check: *const fn ([]const u8) anyerror!void = undefined;
+// docs:context var page: []const u8 = undefined;
+// docs:context var size: stdx.mem.ByteSize = undefined;
+
 /// A map from handles to values, for references that stay safe after a removal.
 pub const SlotMap = @import("SlotMap.zig").SlotMap;
 

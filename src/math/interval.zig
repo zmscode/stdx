@@ -11,6 +11,11 @@
 const std = @import("std");
 const Summary = @import("stats.zig").Summary;
 
+// docs:context var before: stdx.math.Summary = undefined;
+// docs:context var after: stdx.math.Summary = undefined;
+// docs:context var times: stdx.math.Summary = undefined;
+// docs:context var measure: *const fn () anyerror!f64 = undefined;
+
 /// The 95 % point of Student's t distribution, with two tails, for 1 to 30
 /// degrees of freedom.
 const t_table = [_]f64{

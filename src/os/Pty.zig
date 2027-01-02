@@ -28,6 +28,11 @@ const Io = std.Io;
 const posix = std.posix;
 const terminal_module = @import("../Io/Terminal/terminal.zig");
 
+// docs:context var init: std.process.Init = undefined;
+// docs:context var emulator: stdx.Io.Terminal.Emulator = undefined;
+// docs:context var buffer: [4096]u8 = undefined;
+// docs:context var report: *const fn (std.process.Child.Term) void = undefined;
+
 const Size = terminal_module.Size;
 /// This file is the type itself.
 const Pty = @This();

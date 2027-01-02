@@ -1,4 +1,5 @@
 //! Keys, mouse actions and pasted text from a terminal in raw mode.
+//! The overview is in `docs/input.md`.
 //!
 //! ```zig
 //! const raw = try stdx.Io.Terminal.RawMode.enable(io, .stdin(), .{});
@@ -19,6 +20,9 @@ const Capabilities = @import("../escape/Capabilities.zig");
 const builtin = @import("builtin");
 const ResizeWatcher = @import("../../../os/ResizeWatcher.zig");
 const windows_console = @import("../../../os/windows_console.zig");
+
+// docs:context var handle: *const fn (stdx.Io.Terminal.Event) void = undefined;
+// docs:context var capabilities: stdx.Io.Terminal.Capabilities = undefined;
 
 /// This file is the type itself.
 const Input = @This();

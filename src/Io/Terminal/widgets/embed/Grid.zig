@@ -13,6 +13,10 @@ const Allocator = std.mem.Allocator;
 const Size = @import("../../terminal.zig").Size;
 const Cell = @import("../../screen/cell.zig").Cell;
 
+// docs:context var size: @import("../../terminal.zig").Size = undefined;
+// docs:context var line: []@import("../../screen/cell.zig").Cell = undefined;
+// docs:context var grid: @import("Grid.zig") = undefined;
+
 /// This file is the type itself.
 const Grid = @This();
 

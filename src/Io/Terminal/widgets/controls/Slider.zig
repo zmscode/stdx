@@ -18,6 +18,11 @@ const control = @import("control.zig");
 const Style = terminal_module.Style;
 const Position = terminal_module.Position;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var volume: stdx.Io.Terminal.Slider = undefined;
+// docs:context var setVolume: *const fn (f64) void = undefined;
+
 /// The type of this file.
 const Slider = @This();
 

@@ -9,6 +9,8 @@ const safe = @import("safe.zig");
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+
 /// One pair of `writeFields`.
 ///
 /// ```zig

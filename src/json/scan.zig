@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+// docs:context const scan = @import("scan.zig");
+
 /// The number of bytes in one block: the vector length that the target suggests,
 /// or 16.
 const width = std.simd.suggestVectorLength(u8) orelse 16;

@@ -7,6 +7,8 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const jsonc = @import("jsonc.zig");
 
+// docs:context const json5 = @import("json5.zig");
+
 /// Why a JSON5 text cannot be made into JSON.
 pub const Json5Error = jsonc.SyntaxError || Allocator.Error || error{
     /// A token is not JSON5, such as a string with no end or a word.

@@ -14,6 +14,10 @@ const writeClipped = @import("rule.zig").writeClipped;
 const writeEdge = @import("rule.zig").writeEdge;
 const Lines = @import("../../screen/wrap.zig").Lines;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var files: []const []const u8 = undefined;
+
 /// A box that you write one line at a time: `top`, then `row` and `divider`, and
 /// then `bottom`. Use it when you do not have all the rows at the start. Use
 /// `writeBox` when you do.

@@ -13,6 +13,8 @@ const Io = std.Io;
 const windows = std.os.windows;
 const windows_console = @import("../../../os/windows_console.zig");
 
+// docs:context var raw: RawMode = undefined;
+
 /// This file is the type itself.
 const RawMode = @This();
 

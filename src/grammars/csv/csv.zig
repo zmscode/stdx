@@ -14,6 +14,9 @@
 //! while (try users.next()) |user| try out.print("{s} is {d}\n", .{ user.name, user.age });
 //! ```
 
+// docs:context var input: *std.Io.Reader = undefined;
+// docs:context var out: *std.Io.Writer = undefined;
+
 /// Reads rows from a `std.Io.Reader`.
 pub const Reader = @import("Reader.zig");
 /// Writes rows to a `std.Io.Writer`.

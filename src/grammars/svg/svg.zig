@@ -14,6 +14,8 @@ const shapes = @import("shapes.zig");
 const transform = @import("transform.zig");
 const values = @import("values.zig");
 
+// docs:context const draw = struct { fn call(_: anytype) !void {} }.call;
+
 /// A part of an ellipse, in path data.
 pub const Arc = path.Arc;
 /// A `<circle>`.

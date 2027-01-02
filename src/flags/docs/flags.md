@@ -84,7 +84,7 @@ Use 'greet --help' for more.
 
 Describe a flag with one `stdx.flags.Flag` in `flags`. Each entry and each part of
 it is optional. A name that is not a field stops the build, and so does a wrong
-part such as `.hlep`.
+part such as `.hlep`. <!-- docs:allow overview_names: a wrong name on purpose -->
 
 ```zig
 const Args = struct {

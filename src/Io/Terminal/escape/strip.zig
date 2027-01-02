@@ -3,6 +3,8 @@
 const std = @import("std");
 const Io = std.Io;
 
+// docs:context var out: *std.Io.Writer = undefined;
+
 /// The byte that starts each escape code.
 const escape = 0x1b;
 /// The byte that can end a code with text.

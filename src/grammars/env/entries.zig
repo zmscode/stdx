@@ -4,6 +4,10 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const syntax = @import("../../syntax/syntax.zig");
 
+// docs:context const text: []const u8 = "PORT=80";
+// docs:context var entries: stdx.grammars.env.Entries = undefined;
+// docs:context var names: std.ArrayList([]const u8) = .empty;
+
 /// Why a `.env` text cannot be read.
 pub const SyntaxError = Allocator.Error || error{
     /// A name does not start with a letter or `_`, or has another byte than a

@@ -9,7 +9,11 @@
 //! // In each frame:
 //! view.draw(area, calls, &places, .{});
 //! // For each event:
-//! if (view.handle(event, calls, &places) == .activated) open(view.selected.?);
+//! if (view.handle(event, calls, &places) == .activated) {
+//!     // Open the item that this node shows.
+//!     const opened = view.selected.?;
+//!     try writer.print("open {s}\n", .{nodes[opened].label});
+//! }
 //! // On a timer, so that a drag at the border moves the view:
 //! _ = view.step(calls, &places);
 //! ```
@@ -32,6 +36,24 @@ const DrawOptions = paint.DrawOptions;
 const Position = terminal_module.Position;
 const Key = input_parser.Key;
 const nodes_max = graph_module.nodes_max;
+
+// docs:context const graph = @import("graph.zig");
+// docs:context var nodes: [2]graph.Node = undefined;
+// docs:context var edges: [1]graph.Edge = undefined;
+// docs:context var calls: graph.Graph = undefined;
+// docs:context var places: [4]graph.Place = undefined;
+// docs:context var event: input_parser.Event = undefined;
+// docs:context var mouse: input_parser.Mouse = undefined;
+// docs:context const input_parser = @import("../../input/input_parser.zig");
+// docs:context const Region = @import("../../screen/Region.zig");
+// docs:context var key: input_parser.Key = undefined;
+// docs:context var area: Region = undefined;
+// docs:context var index: usize = 0;
+// docs:context var found: usize = 0;
+// docs:context var node_count: usize = 0;
+// docs:context var edge_count: usize = 0;
+// docs:context var redraw: bool = false;
+// docs:context var names: std.ArrayList([]const u8) = .empty;
 
 /// The type of this file.
 const View = @This();
@@ -151,7 +173,10 @@ pub const Drag = struct {
 /// What an event did.
 ///
 /// ```zig
-/// if (view.handle(event, calls, &places) == .ignored) handleKeys(event);
+/// if (view.handle(event, calls, &places) == .ignored) {
+///     // Use the event for the keys of your program.
+///     redraw = true;
+/// }
 /// ```
 pub const Action = enum {
     /// The event is not for the view.
@@ -365,7 +390,7 @@ pub fn reveal(
 /// Tells if a node is in the selection.
 ///
 /// ```zig
-/// if (view.isSelected(index)) names.append(nodes[index].label);
+/// if (view.isSelected(index)) try names.append(gpa, nodes[index].label);
 /// ```
 ///
 /// Returns `true` for `selected` and for a node of `chosen`.
@@ -383,7 +408,7 @@ pub fn isSelected(
 /// Tells if a node or an edge is selected, such as to decide what Escape does.
 ///
 /// ```zig
-/// if (key.is(.escape) and !view.hasSelection()) quit();
+/// if (key.is(.escape) and !view.hasSelection()) return;
 /// ```
 ///
 /// Returns `true` when the selection is not empty.

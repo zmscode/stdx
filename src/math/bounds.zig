@@ -7,6 +7,22 @@ const std = @import("std");
 const debug = @import("../debug/debug.zig");
 const fmt = @import("../fmt/fmt.zig");
 
+// docs:context const Port = stdx.math.Bounded(u16, 1, 65535);
+// docs:context const Volume = stdx.math.Bounded(u8, 0, 100);
+// docs:context var tryOnce: *const fn () void = undefined;
+// docs:context var options: struct { size_max: ?u64 } = undefined;
+// docs:context var limit: stdx.math.Limit(u32) = undefined;
+// docs:context var retries: stdx.math.Limit(u32) = undefined;
+// docs:context var upload_max: stdx.math.Limit(u64) = undefined;
+// docs:context var read_max: stdx.math.Limit(u64) = undefined;
+// docs:context var user_limit: stdx.math.Limit(u32) = undefined;
+// docs:context var server_limit: stdx.math.Limit(u32) = undefined;
+// docs:context var size: u64 = undefined;
+// docs:context var remaining: u64 = undefined;
+// docs:context var number: u16 = undefined;
+// docs:context var previous: u8 = undefined;
+// docs:context var step: u8 = undefined;
+
 /// A maximum that can be infinite: a number, or no limit.
 ///
 /// It is a tagged union, so a `switch` must handle both cases. In `config.zon`
@@ -306,6 +322,7 @@ pub fn Bounded(
         /// Writes the number. Use it with `{f}`.
         ///
         /// ```zig
+        /// const port: Port = .constant(8080);
         /// std.log.info("port {f}", .{port});
         /// ```
         ///

@@ -7,6 +7,10 @@ const terminal_module = @import("../terminal.zig");
 const Style = terminal_module.Style;
 const Colour = terminal_module.Colour;
 
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context var next: Cell = undefined;
+// docs:context var shown: Cell = undefined;
+
 /// The most bytes of the text of one cell.
 pub const text_len_max = 14;
 

@@ -12,10 +12,19 @@ const std = @import("std");
 const stdx = @import("stdx");
 const trace = stdx.trace;
 
+// docs:context const trace = stdx.trace;
+
 /// A panic writes the crash dump of the trace first.
 pub const panic = std.debug.FullPanic(trace.onPanic);
 
 /// A segmentation fault writes the crash dump too.
+///
+/// ```zig
+/// // `std` reads this declaration from the root file of the program.
+/// pub const debug = struct {
+///     pub const handleSegfault = trace.onSegfault;
+/// };
+/// ```
 pub const debug = struct {
     pub const handleSegfault = trace.onSegfault;
 };

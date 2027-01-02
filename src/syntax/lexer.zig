@@ -7,6 +7,14 @@ const ByteSet = @import("ByteSet.zig");
 const Cursor = @import("Cursor.zig");
 const scan = @import("scan.zig");
 
+// docs:context const Kind = enum { number, plus };
+// docs:context const Mode = enum { start, sum };
+// docs:context const Lexer = stdx.syntax.Lexer(Kind, Mode, &.{.{ .mode = .sum, .match = .{ .literal = "+" }, .kind = .plus }});
+// docs:context var lexer: Lexer = undefined;
+// docs:context var token: Lexer.Token = undefined;
+// docs:context var count: usize = 0;
+// docs:context const text: []const u8 = "";
+
 /// One way to make a token, in one mode.
 ///
 /// ```zig
@@ -37,6 +45,11 @@ pub fn Rule(
 }
 
 /// The bytes that a rule takes.
+///
+/// ```zig
+/// // A comment starts with two slashes and ends with the line.
+/// const match: stdx.syntax.Match = .{ .delimited = .{ .open = "//", .close = "\n", .is_open_ended = true } };
+/// ```
 pub const Match = union(enum) {
     /// This text, which is not empty.
     literal: []const u8,
@@ -50,6 +63,12 @@ pub const Match = union(enum) {
 };
 
 /// A run of bytes of two sets.
+///
+/// ```zig
+/// // A name starts with a letter. Letters and digits can follow.
+/// const letters: stdx.syntax.ByteSet = .range('a', 'z');
+/// const name: stdx.syntax.Run = .{ .first = letters, .rest = letters.join(.range('0', '9')) };
+/// ```
 pub const Run = struct {
     /// The bytes that can start the token.
     first: ByteSet,
@@ -58,6 +77,11 @@ pub const Run = struct {
 };
 
 /// A text between two marks, such as a string or a comment.
+///
+/// ```zig
+/// // A string in quotes, where `\"` does not end it.
+/// const string: stdx.syntax.Delimited = .{ .open = "\"", .close = "\"", .escape = '\\' };
+/// ```
 pub const Delimited = struct {
     /// The text that starts the token. It is not empty.
     open: []const u8,
@@ -82,7 +106,7 @@ pub const Delimited = struct {
 /// const syntax = stdx.syntax;
 /// const Kind = enum { number, plus };
 /// const Mode = enum { sum };
-/// const digits: syntax.ByteSet = .range('0', '9');
+/// const digits: syntax.ByteSet = comptime .range('0', '9');
 /// const Lexer = syntax.Lexer(Kind, Mode, &.{
 ///     .{ .mode = .sum, .match = .{ .run = .{ .first = .init(" "), .rest = .init(" ") } }, .kind = null },
 ///     .{ .mode = .sum, .match = .{ .run = .{ .first = digits, .rest = digits } }, .kind = .number },
@@ -121,6 +145,11 @@ pub fn Lexer(
         pub const LexerMode = Mode;
 
         /// One token.
+        ///
+        /// ```zig
+        /// // The bytes of a token are between `start` and `end`.
+        /// const length = token.end - token.start;
+        /// ```
         pub const Token = struct {
             /// The kind of the rule that matched.
             kind: Kind,
@@ -142,6 +171,11 @@ pub fn Lexer(
         };
 
         /// What a rule matched at the start of a text.
+        ///
+        /// ```zig
+        /// const found = try Lexer.match(.sum, "+ 1");
+        /// if (found.kind == null) std.log.info("skipped {d} bytes", .{found.len});
+        /// ```
         pub const Found = struct {
             /// The kind of the rule, or `null` for bytes to skip.
             kind: ?Kind,
@@ -152,6 +186,12 @@ pub fn Lexer(
         };
 
         /// A token that `take` read from a cursor.
+        ///
+        /// ```zig
+        /// var cursor: stdx.syntax.Cursor = .{ .text = "+" };
+        /// const lexeme: ?Lexer.Lexeme = try Lexer.take(&cursor, .sum);
+        /// if (lexeme) |found| std.log.info("{t} at {d}: {s}", .{ found.kind, found.start, found.text });
+        /// ```
         pub const Lexeme = struct {
             /// The kind of the rule that matched.
             kind: Kind,
@@ -245,7 +285,7 @@ pub fn Lexer(
         /// Reads the next token, and skips the bytes of rules with no kind.
         ///
         /// ```zig
-        /// while (try lexer.next()) |token| count += 1;
+        /// while (try lexer.next()) |_| count += 1;
         /// ```
         ///
         /// Returns the token, or `null` at the end.

@@ -12,6 +12,8 @@ const Attributes = cell_module.Attributes;
 const Position = terminal_module.Position;
 const ColourDepth = terminal_module.ColourDepth;
 
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+
 /// Starts a frame: synchronized output, a hidden cursor and no style.
 const frame_start = "\x1b[?2026h\x1b[?25l\x1b[0m";
 /// Ends synchronized output.

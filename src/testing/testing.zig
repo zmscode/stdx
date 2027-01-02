@@ -28,6 +28,8 @@ const check_file = @import("check.zig");
 
 /// An allocator that stops the program at a use of freed memory.
 pub const GuardAllocator = @import("GuardAllocator.zig");
+
+// docs:context var text: []const u8 = undefined;
 pub const check = check_file.check;
 pub const CheckOptions = check_file.CheckOptions;
 pub const Gen = check_file.Gen;
@@ -40,12 +42,14 @@ pub const Gen = check_file.Gen;
 /// length.
 ///
 /// ```zig
-/// try std.testing.fuzz({}, fuzzParser, .{ .corpus = stdx.testing.corpus(&.{ "a=1", "b=" }) });
-///
 /// fn fuzzParser(_: void, smith: *std.testing.Smith) !void {
 ///     var buffer: [64]u8 = undefined;
 ///     const text = buffer[0..smith.slice(&buffer)]; // "a=1", then "b="
-///     try parse(text); // the code under test
+///     try std.testing.expect(text.len <= buffer.len); // run the code under test here
+/// }
+///
+/// test "fuzz the parser" {
+///     try std.testing.fuzz({}, fuzzParser, .{ .corpus = stdx.testing.corpus(&.{ "a=1", "b=" }) });
 /// }
 /// ```
 ///

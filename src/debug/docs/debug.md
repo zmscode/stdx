@@ -22,6 +22,12 @@ Assertions with a message, checked in every build mode.
 - `panic`: stops the program with a message. It is the panic of the Zig library.
 - `fatal`: logs a message and exits with status 1. Use it when there is no bug.
 
+## Defaults
+
+- The module has no options.
+- `fatal` exits with status 1. You cannot change it.
+- A panic message has at most 4,096 bytes. `std` cuts a longer one.
+
 ## Behaviour
 
 - The checks keep no state and do not allocate.

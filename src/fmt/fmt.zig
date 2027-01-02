@@ -219,6 +219,9 @@ pub fn parseIpAddress(
 /// - `error.UnknownName`: no tag of the enum has this name.
 /// - The errors of the parser of `T`, such as `error.InvalidCharacter` and
 ///   `error.Overflow`.
+///
+/// The error set is inferred, because `T` can have its own `parse` function.
+/// One named set cannot hold the errors of each such function.
 pub fn parseValue(
     /// The type of the value.
     comptime T: type,

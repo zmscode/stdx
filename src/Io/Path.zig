@@ -34,6 +34,10 @@ const assert = @import("../debug/debug.zig").assert;
 const files = @import("files.zig");
 const Watcher = @import("Watcher.zig");
 
+// docs:context var init: std.process.Init = undefined;
+// docs:context var paths: stdx.Io.Path = undefined;
+// docs:context var file: []const u8 = undefined;
+
 /// The type of this file.
 const Path = @This();
 

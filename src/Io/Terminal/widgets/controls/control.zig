@@ -13,6 +13,17 @@ const safe = @import("../text/safe.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var mouse: stdx.Io.Terminal.Mouse = undefined;
+// docs:context var key: stdx.Io.Terminal.Key = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var slider: stdx.Io.Terminal.Slider = undefined;
+// docs:context var toggle: stdx.Io.Terminal.Toggle = undefined;
+// docs:context const line: stdx.Io.Terminal.Region = undefined;
+// docs:context const place: ?stdx.Io.Terminal.Region.Rect = null;
+// docs:context var setVolume: *const fn (f64) void = undefined;
+// docs:context var save: *const fn (bool) void = undefined;
+
 /// What an event did to a control.
 ///
 /// ```zig
@@ -30,6 +41,12 @@ pub const Result = enum {
 /// Writes one line of text from a column, safe and cut to the cells that remain.
 ///
 /// Returns the column after the last character.
+///
+/// ```zig
+/// // Draw a mark, then the label after it.
+/// const column = put(line, 0, "[x] ", .{ .bold = true });
+/// _ = put(line, column, "Wrap lines", .{});
+/// ```
 pub fn put(
     /// One line.
     line: Region,
@@ -51,6 +68,11 @@ pub fn put(
 /// screen.
 ///
 /// Returns `false` for `null`.
+///
+/// ```zig
+/// var result: Result = .ignored;
+/// if (isClick(place, mouse)) result = .changed;
+/// ```
 pub fn isClick(
     /// Where the control was drawn, or `null` before the first draw.
     place: ?Region.Rect,
@@ -63,6 +85,11 @@ pub fn isClick(
 /// Tells if the pointer is in a rectangle of the screen.
 ///
 /// Returns `false` for `null`.
+///
+/// ```zig
+/// // The wheel works only over the control.
+/// const takes_wheel = mouse.action == .scroll_up and contains(place, mouse);
+/// ```
 pub fn contains(
     /// Where the control was drawn, or `null` before the first draw.
     place: ?Region.Rect,
@@ -77,6 +104,11 @@ pub fn contains(
 /// Tells if a key has no modifier.
 ///
 /// Returns `true` with no Shift, Alt, Ctrl and Super.
+///
+/// ```zig
+/// // Leave Ctrl+Enter to the program.
+/// const takes_key = key.is(.enter) and isPlain(key);
+/// ```
 pub fn isPlain(
     /// The key.
     key: input_parser.Key,

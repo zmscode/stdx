@@ -20,6 +20,22 @@ const Dialog = @import("widgets/controls/Dialog.zig");
 const Menu = @import("widgets/controls/Menu.zig");
 const Region = @import("screen/Region.zig");
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var line: stdx.Io.Terminal.Region = undefined;
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var names: []const []const u8 = undefined;
+// docs:context var rows: []const []const []const u8 = undefined;
+// docs:context var list: stdx.Io.Terminal.ListState = undefined;
+// docs:context var state: stdx.Io.Terminal.ListState = undefined;
+// docs:context var text: []const u8 = undefined;
+// docs:context var view: stdx.Io.Terminal.TextView = undefined;
+// docs:context var focus: stdx.Io.Terminal.Focus(enum { files, other }) = undefined;
+// docs:context var tabs: stdx.Io.Terminal.Tabs = undefined;
+// docs:context var menu: stdx.Io.Terminal.Menu = undefined;
+// docs:context var dialog: stdx.Io.Terminal.Dialog = undefined;
+
 /// This file is the type itself.
 const Theme = @This();
 const Style = terminal_module.Style;
@@ -283,7 +299,7 @@ pub fn of(
 ///
 /// ```zig
 /// try theme.box(area, "Files", focus.is(.files));
-/// files.draw(area.inset(1));
+/// draw.writeList(area.inset(1), names, &state, theme.list());
 /// ```
 ///
 /// Errors: those of `draw.writeBox`.

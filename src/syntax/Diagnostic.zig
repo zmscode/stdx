@@ -9,6 +9,13 @@ const byte_order_mark = @import("text.zig").byte_order_mark;
 
 const Diagnostic = @This();
 
+// docs:context var options: struct { diagnostic: ?*stdx.syntax.Diagnostic } = undefined;
+// docs:context var diagnostic: ?*stdx.syntax.Diagnostic = null;
+// docs:context const place: stdx.syntax.Place = .{};
+// docs:context const text: []const u8 = "";
+// docs:context const at: usize = 0;
+// docs:context var cursor: stdx.syntax.Cursor = .{ .text = "" };
+
 /// Where the error is. It is all zeros before an error.
 place: Place = .{},
 /// What the parser expected, such as `a closing quote`. It is empty when the error

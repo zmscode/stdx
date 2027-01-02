@@ -19,6 +19,13 @@ const Region = @import("../../screen/Region.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var key: stdx.Io.Terminal.Key = undefined;
+// docs:context var buffer: [6]u8 = undefined;
+// docs:context var code: stdx.Io.Terminal.CodeField = undefined;
+// docs:context var check: *const fn ([]const u8) void = undefined;
+
 /// The type of this file.
 const CodeField = @This();
 
@@ -64,6 +71,10 @@ pub const DrawOptions = struct {
 /// Gives the typed characters.
 ///
 /// Returns them, as part of `buffer`.
+///
+/// ```zig
+/// if (code.isComplete()) check(code.text());
+/// ```
 pub fn text(
     /// The field.
     field: *const CodeField,
@@ -74,6 +85,11 @@ pub fn text(
 /// Tells if each box has a character.
 ///
 /// Returns `false` for a field with no boxes.
+///
+/// ```zig
+/// // Send the code only when each box has a character.
+/// if (code.isComplete()) check(code.text());
+/// ```
 pub fn isComplete(
     /// The field.
     field: *const CodeField,

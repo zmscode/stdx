@@ -16,6 +16,10 @@ const Region = @import("../../screen/Region.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var used: f64 = undefined;
+// docs:context var size: f64 = undefined;
+
 /// What chooses the style of a mark.
 ///
 /// ```zig

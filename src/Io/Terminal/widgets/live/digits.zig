@@ -6,6 +6,8 @@ const Region = @import("../../screen/Region.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+
 /// The rows of a large character.
 pub const height = 3;
 
@@ -13,6 +15,11 @@ pub const height = 3;
 const text_len_max = 64;
 
 /// One large character.
+///
+/// ```zig
+/// // A minus sign of 2 cells, with its 3 rows from the top.
+/// const dash: Glyph = .{ .char = '-', .width = 2, .rows = .{ "  ", "▀▀", "  " } };
+/// ```
 pub const Glyph = struct {
     /// The character that it shows.
     char: u8,
@@ -47,6 +54,11 @@ const glyphs = [_]Glyph{
 };
 
 /// Finds the large form of a character, or `null`.
+///
+/// ```zig
+/// const glyph = find('7') orelse return; // A letter such as 'x' gives `null`.
+/// const cells = glyph.width; // 3
+/// ```
 pub fn find(
     /// One byte of the text.
     char: u8,

@@ -10,6 +10,9 @@
 //! while (try reader.next()) |row| try out.print("{s}\n", .{row[0]});
 //! ```
 
+// docs:context var input: *std.Io.Reader = undefined;
+// docs:context var out: *std.Io.Writer = undefined;
+
 /// CSV and other delimited text.
 pub const csv = @import("csv/csv.zig");
 /// Settings from environment variables and `.env` files.

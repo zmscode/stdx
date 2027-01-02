@@ -4,6 +4,9 @@
 const std = @import("std");
 const graph_module = @import("graph.zig");
 
+// docs:context var view: @import("View.zig") = undefined;
+// docs:context var places: [2]@import("graph.zig").Place = undefined;
+
 const Place = graph_module.Place;
 
 /// How far the view of a graph is from it.

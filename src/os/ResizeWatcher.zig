@@ -14,6 +14,10 @@ const std = @import("std");
 const Io = std.Io;
 const terminal = @import("../Io/Terminal/terminal.zig");
 
+// docs:context var buffer: [256]u8 = undefined;
+// docs:context var watcher: stdx.os.ResizeWatcher = undefined;
+// docs:context var redraw: *const fn () anyerror!void = undefined;
+
 /// This file as a type.
 const ResizeWatcher = @This();
 

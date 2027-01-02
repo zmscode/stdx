@@ -10,6 +10,14 @@ const Managed = std.math.big.int.Managed;
 const Const = std.math.big.int.Const;
 const Mutable = std.math.big.int.Mutable;
 
+// docs:context var total: stdx.math.BigInt = undefined;
+// docs:context var other: stdx.math.BigInt = undefined;
+// docs:context var balance: stdx.math.BigInt = undefined;
+// docs:context var price: stdx.math.BigInt = undefined;
+// docs:context var hash: stdx.math.BigInt = undefined;
+// docs:context var debt: stdx.math.BigInt = undefined;
+// docs:context var difference: stdx.math.BigInt = undefined;
+
 /// The type of this file.
 const BigInt = @This();
 

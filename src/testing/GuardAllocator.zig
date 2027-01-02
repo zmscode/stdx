@@ -15,6 +15,9 @@ const posix = std.posix;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 
+// docs:context var guard: GuardAllocator = undefined;
+// docs:context var runTheCodeUnderTest: *const fn (std.mem.Allocator) anyerror!void = undefined;
+
 /// Each allocation gets its own pages, and one more page after them that no code
 /// can use. A small allocation ends where that page starts.
 ///

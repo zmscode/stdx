@@ -6,6 +6,8 @@ const std = @import("std");
 const graph_module = @import("graph.zig");
 const Direction = @import("layout.zig").Direction;
 
+// docs:context var places: [2]@import("graph.zig").Place = undefined;
+
 const Place = graph_module.Place;
 
 /// The largest position that a line can reach. Places outside it are moved in.
@@ -14,6 +16,11 @@ pub const limit = 1 << 20;
 const lanes_max = 512;
 
 /// A cell in flow cells.
+///
+/// ```zig
+/// // 4 cells across the flow and 2 cells along it.
+/// const corner: Point = .{ .u = 4, .v = 2 };
+/// ```
 pub const Point = struct {
     /// Across the flow.
     u: i32,
@@ -50,6 +57,12 @@ const Box = struct {
 };
 
 /// The corners of one line, from its first cell to the cell of the arrow head.
+///
+/// ```zig
+/// // The first corner is the start, and the last one is the arrow head.
+/// const line = find(&places, 0, 1, .top_down);
+/// const head = line.points[line.len - 1];
+/// ```
 pub const Route = struct {
     /// The corners, with equal `u` or equal `v` for each pair of neighbours.
     points: [6]Point = undefined,
@@ -69,6 +82,12 @@ pub const Route = struct {
 };
 
 /// Finds the line from one node to another.
+///
+/// ```zig
+/// // The line from node 0 to node 1, as corners.
+/// const line = find(&places, 0, 1, .top_down);
+/// for (line.points[0..line.len]) |corner| try writer.print("{d},{d} ", .{ corner.u, corner.v });
+/// ```
 pub fn find(
     /// The places of all nodes, which the line avoids.
     places: []const Place,

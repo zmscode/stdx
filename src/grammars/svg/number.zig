@@ -4,6 +4,9 @@
 const std = @import("std");
 const syntax = @import("../../syntax/syntax.zig");
 
+// docs:context var cursor: stdx.syntax.Cursor = .{ .text = "1" };
+// docs:context var count: usize = 0;
+
 /// The blanks of SVG.
 pub const blanks: syntax.ByteSet = .init(" \t\r\n\x0c");
 

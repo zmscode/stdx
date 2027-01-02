@@ -84,6 +84,20 @@ Allocators that `std.heap` does not have, and a dictionary of strings.
 - Use it for settings and variables. Use `std.StringHashMapUnmanaged` for a
   cache or for other types of value.
 
+## Defaults
+
+- `BumpArenaAllocator.Options.chunk_size_min`: 64 KiB. Set it in `initOptions`.
+- `BumpArenaAllocator.Options.chunk_size_max`: 4 MiB. Set it in `initOptions`.
+- `CountingAllocator.init`: no limit on the live bytes. Use `initLimit` to set one.
+- `StartupAllocator.init`: the state `open`. `lock` changes it.
+- `StatsAllocator.Options.stack_depth`: 1 address. Set up to
+  `stack_depth_max`, which is 16.
+- `StatsAllocator.Options.trace_counter`: `null`, so there is no graph. Set a
+  counter of `stdx.trace`.
+- `StatsAllocator.ReportOptions.sites_max`: 20 sites. Set the field.
+- `ScopeArenaAllocator.scope_depth_max`: 15 open scopes. You cannot change it.
+- `ScopeArenaAllocator.poison_byte`: `0xAA`. You cannot change it.
+
 ## Configuration
 
 - The build option `-Dtrace`: a boolean, off by default. With it on,

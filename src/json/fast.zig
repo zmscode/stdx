@@ -11,6 +11,11 @@ const scan = @import("scan.zig");
 const Uuid = @import("../uuid/Uuid.zig");
 const jsonc = @import("jsonc.zig");
 
+// docs:context const fast = @import("fast.zig");
+// docs:context const Item = struct { name: []const u8 };
+// docs:context var buffer: []u8 = undefined;
+// docs:context const text: []const u8 = "{}";
+
 /// Why this parser stops.
 pub const FastError = Allocator.Error || error{
     /// `std.json` must read the text.
@@ -188,12 +193,12 @@ fn supportsVariants(
 ///
 /// ```zig
 /// // Try this parser first. `std.json` reads each text that it refuses.
-/// if (fast.parse(Item, arena, text, .{})) |item| {
-///     return item;
-/// } else |err| switch (err) {
+/// const item = fast.parse(Item, arena, text, .{}) catch |err| switch (err) {
 ///     error.OutOfMemory => return err,
-///     error.Fallback => {},
-/// }
+///     // Call `std.json` here.
+///     error.Fallback => return,
+/// };
+/// std.log.info("{s}", .{item.name});
 /// ```
 pub fn parse(
     /// A type that `supports` accepts.

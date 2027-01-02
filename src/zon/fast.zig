@@ -11,6 +11,10 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const scan = @import("../json/scan.zig");
 
+// docs:context const fast = @import("fast.zig");
+// docs:context const Item = struct { name: []const u8 };
+// docs:context const text: []const u8 = ".{}";
+
 /// The compile-time branches that the loops over the fields of a type can use.
 const comptime_quota = 1_000_000;
 
@@ -143,12 +147,12 @@ fn supportsVariants(
 ///
 /// ```zig
 /// // Try this parser first. `std.zon` reads each text that it refuses.
-/// if (fast.parse(Item, arena, text)) |item| {
-///     return item;
-/// } else |err| switch (err) {
+/// const item = fast.parse(Item, arena, text) catch |err| switch (err) {
 ///     error.OutOfMemory => return err,
-///     error.Fallback => {},
-/// }
+///     // Call `std.zon` here.
+///     error.Fallback => return,
+/// };
+/// std.log.info("{s}", .{item.name});
 /// ```
 pub fn parse(
     /// A type that `supports` accepts.

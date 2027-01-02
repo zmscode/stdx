@@ -21,6 +21,12 @@ const safe = @import("../text/safe.zig");
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context var key: stdx.Io.Terminal.Key = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context const items = [_]stdx.Io.Terminal.Choices.Item{ .{ .label = "minmax" }, .{ .label = "sort" }, .{ .label = "uuid" } };
+// docs:context const Canvas = @import("../canvas.zig").Canvas;
+// docs:context var canvas: Canvas = undefined;
+
 /// The type of this file.
 const Choices = @This();
 
@@ -182,6 +188,12 @@ pub fn draw(
 /// Writes one item, with no new line.
 ///
 /// Errors: those of `writeStyled`.
+///
+/// ```zig
+/// // One item on its own line, such as in a summary.
+/// var canvas: Canvas = .of(area.row(0));
+/// try choices.writeItem(&canvas, 0, items[0], .{});
+/// ```
 pub fn writeItem(
     /// The choices.
     choices: *const Choices,

@@ -22,6 +22,11 @@ const builtin = @import("builtin");
 /// The choices of one run, one integer for each decision of `Gen`.
 const Choices = std.ArrayList(u64);
 
+// docs:context var names: []const []const u8 = undefined;
+// docs:context var list: std.ArrayList(u8) = undefined;
+// docs:context var choices: std.ArrayList(u64) = undefined;
+// docs:context const testOne = struct { fn run(_: void, _: *Gen) anyerror!void {} }.run;
+
 /// The most edits of the choices that `shrink` tries for one failure.
 pub const shrink_tries_max = 5000;
 
@@ -63,8 +68,8 @@ pub const CheckOptions = struct {
 /// ```zig
 /// // Property: to set the low bit never makes a number smaller.
 /// try stdx.testing.check({}, struct {
-///     fn run(_: void, gen: *stdx.testing.Gen) !void {
-///         const a = gen.value(u32);
+///     fn run(_: void, random: *stdx.testing.Gen) !void {
+///         const a = random.value(u32);
 ///         try std.testing.expect(a | 1 >= a);
 ///     }
 /// }.run, .{});
@@ -171,8 +176,8 @@ fn printValue(
 /// Makes the values for one run of a `check` body.
 ///
 /// ```zig
-/// fn testOne(_: void, gen: *stdx.testing.Gen) !void {
-///     const size = gen.intRangeAtMost(u32, 1, 4096);
+/// fn testOne(_: void, random: *stdx.testing.Gen) !void {
+///     const size = random.intRangeAtMost(u32, 1, 4096);
 ///     try std.testing.expect(size > 0);
 /// }
 /// ```
@@ -298,7 +303,7 @@ pub const Gen = struct {
     /// Returns `true` to do one more step, and `false` to stop.
     ///
     /// ```zig
-    /// while (gen.more()) list.push(gen.value(u8));
+    /// while (gen.more()) try list.append(gpa, gen.value(u8));
     /// ```
     pub noinline fn more(
         /// The generator of this run.

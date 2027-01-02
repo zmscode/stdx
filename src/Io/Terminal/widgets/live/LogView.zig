@@ -23,6 +23,12 @@ const copy = @import("store.zig").copy;
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var log: stdx.Io.Terminal.LogView = undefined;
+// docs:context var field: stdx.Io.Terminal.TextField = undefined;
+// docs:context var err: anyerror = error.Unexpected;
+
 /// The type of this file.
 const LogView = @This();
 

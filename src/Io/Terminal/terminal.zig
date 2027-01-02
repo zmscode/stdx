@@ -24,6 +24,14 @@ pub const draw = @import("widgets/draw.zig");
 pub const Screen = @import("screen/Screen.zig");
 pub const Region = @import("screen/Region.zig");
 pub const Session = @import("Session.zig");
+
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var theme: stdx.Io.Terminal.Theme = undefined;
+// docs:context var buffer: [256]u8 = undefined;
+// docs:context var session: *stdx.Io.Terminal.Session = undefined;
+// docs:context var token: []const u8 = undefined;
+// docs:context var input: stdx.Io.Terminal.Input = undefined;
+
 /// Puts the terminal of a `Session` back before the message of a panic. Declare
 /// it in the root file: `pub const panic = stdx.Io.Terminal.panic;`.
 pub const panic = @import("../../os/TerminalGuard.zig").panic;

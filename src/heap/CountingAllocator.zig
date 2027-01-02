@@ -12,6 +12,13 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 
+// docs:context var parseRequest: *const fn (std.mem.Allocator) anyerror!void = undefined;
+// docs:context var handleRequest: *const fn (std.mem.Allocator) anyerror!void = undefined;
+// docs:context var parse: *const fn (std.mem.Allocator, []const u8) anyerror!void = undefined;
+// docs:context var counting: stdx.heap.CountingAllocator = undefined;
+// docs:context var text: []const u8 = undefined;
+// docs:context var runs: usize = undefined;
+
 /// The counter, which is this file.
 const CountingAllocator = @This();
 

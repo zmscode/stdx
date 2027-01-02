@@ -6,6 +6,20 @@ const Io = std.Io;
 const windows = std.os.windows;
 const HANDLE = windows.HANDLE;
 
+// docs:context const builtin = @import("builtin");
+// docs:context const windows_console = @import("windows_console.zig");
+// docs:context var input: std.os.windows.HANDLE = undefined;
+// docs:context var output: std.os.windows.HANDLE = undefined;
+// docs:context var console: std.os.windows.HANDLE = undefined;
+// docs:context var saved_mode: u32 = undefined;
+// docs:context var saved_code_page: u32 = undefined;
+// docs:context var before: u32 = undefined;
+// docs:context var decoder: Utf16Decoder = undefined;
+// docs:context var unit: u16 = undefined;
+// docs:context var out: [8]u8 = undefined;
+// docs:context var buffer: [64]u8 = undefined;
+// docs:context var handle: *const fn ([]const u8) anyerror!void = undefined;
+
 /// The code page of UTF-8.
 const utf8_code_page: u32 = 65001;
 
@@ -100,8 +114,14 @@ extern "kernel32" fn ReadConsoleInputW(
 /// Adds or removes a handler of console events.
 ///
 /// ```zig
-/// try setControlHandler(&onConsoleEvent, .add);
-/// defer setControlHandler(&onConsoleEvent, .remove) catch {};
+/// if (builtin.os.tag != .windows) return; // only Windows has a console
+/// const Console = struct {
+///     fn onEvent(event: u32) callconv(.winapi) c_int {
+///         return @intFromBool(event == 0); // 1: the program handles Ctrl-C
+///     }
+/// };
+/// try windows_console.setControlHandler(&Console.onEvent, .add);
+/// defer windows_console.setControlHandler(&Console.onEvent, .remove) catch {};
 /// ```
 ///
 /// Errors:
@@ -127,7 +147,8 @@ pub fn setControlHandler(
 /// ignores a failure and a short write.
 ///
 /// ```zig
-/// write(output, "\x1b[0m");
+/// if (builtin.os.tag != .windows) return; // only Windows has a console
+/// windows_console.write(output, "\x1b[0m");
 /// ```
 pub fn write(
     /// The file or the console.
@@ -144,7 +165,8 @@ pub fn write(
 /// has no `Io`. It ignores a failure.
 ///
 /// ```zig
-/// restore(input, saved_mode, saved_code_page);
+/// if (builtin.os.tag != .windows) return; // only Windows has a console
+/// windows_console.restore(input, saved_mode, saved_code_page);
 /// ```
 pub fn restore(
     /// The console input.
@@ -161,8 +183,9 @@ pub fn restore(
 /// Makes the console read output as UTF-8, and gives the code page from before.
 ///
 /// ```zig
-/// const before = useUtf8Output();
-/// defer setOutputCodePage(before);
+/// if (builtin.os.tag != .windows) return; // only Windows has a console
+/// const before = windows_console.useUtf8Output();
+/// defer windows_console.setOutputCodePage(before);
 /// ```
 ///
 /// Returns the code page, or 0 when Windows gave none.
@@ -176,7 +199,8 @@ pub fn useUtf8Output() u32 {
 /// Sets the code page of the console output. It ignores a failure.
 ///
 /// ```zig
-/// setOutputCodePage(before);
+/// if (builtin.os.tag != .windows) return; // only Windows has a console
+/// windows_console.setOutputCodePage(before);
 /// ```
 pub fn setOutputCodePage(
     /// The number of the code page.
@@ -252,7 +276,8 @@ pub const Utf16Decoder = struct {
 /// What `read` got.
 ///
 /// ```zig
-/// switch (try read(io, console, &buffer, null, &decoder)) {
+/// if (builtin.os.tag != .windows) return; // only Windows has a console
+/// switch (try windows_console.read(io, console, &buffer, null, &decoder)) {
 ///     .count => |count| try handle(buffer[0..count]),
 ///     .timeout, .not_console => {},
 /// }
@@ -270,9 +295,10 @@ pub const Read = union(enum) {
 /// time limit, and it uses the code page of the console.
 ///
 /// ```zig
+/// if (builtin.os.tag != .windows) return; // only Windows has a console
 /// var buffer: [64]u8 = undefined;
 /// var decoder: Utf16Decoder = .{};
-/// const got = try read(io, console, &buffer, .fromMilliseconds(100), &decoder);
+/// const got = try windows_console.read(io, console, &buffer, .fromMilliseconds(100), &decoder);
 /// ```
 ///
 /// It blocks until a key comes or the time ends. It drops records that are not

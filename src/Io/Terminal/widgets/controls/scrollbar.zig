@@ -6,6 +6,8 @@ const Region = @import("../../screen/Region.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context const bar: stdx.Io.Terminal.Region = undefined;
+
 /// The settings of `writeScrollbar`.
 ///
 /// ```zig

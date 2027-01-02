@@ -14,6 +14,14 @@ const std = @import("std");
 const input_parser = @import("../../input/input_parser.zig");
 const Region = @import("../../screen/Region.zig");
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var key: stdx.Io.Terminal.Key = undefined;
+// docs:context var focus: stdx.Io.Terminal.Focus(enum { filter, files, preview }) = undefined;
+// docs:context var list: stdx.Io.Terminal.ListState = undefined;
+// docs:context const count: usize = 0;
+// docs:context var border_style: stdx.Io.Terminal.Style = .{};
+// docs:context const files_area: stdx.Io.Terminal.Region = undefined;
+
 /// Makes the focus for the parts that `Id` names, in the order of `Id`.
 ///
 /// ```zig

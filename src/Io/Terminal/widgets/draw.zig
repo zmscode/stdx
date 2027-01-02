@@ -45,6 +45,12 @@ const banner_module = @import("text/banner.zig");
 const meter_module = @import("charts/meter.zig");
 const treemap_module = @import("charts/treemap.zig");
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var done: f64 = undefined;
+// docs:context var total: f64 = undefined;
+// docs:context var files: []const []const u8 = undefined;
+
 /// The rows of a banner.
 pub const banner_height = banner_module.banner_height;
 /// How `writeBanner` looks.

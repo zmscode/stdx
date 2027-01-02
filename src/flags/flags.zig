@@ -20,6 +20,8 @@ const Date = @import("../time/Date.zig");
 const field_shape = @import("shape.zig");
 const guess = @import("guess.zig");
 const completions = @import("completions.zig");
+
+// docs:context var init: std.process.Init = undefined;
 const Scalar = field_shape.Scalar;
 const dashed = field_shape.dashed;
 const description = field_shape.description;

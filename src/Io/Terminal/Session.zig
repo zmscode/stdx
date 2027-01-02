@@ -31,6 +31,11 @@ const TerminalGuard = @import("../../os/TerminalGuard.zig");
 const ResizeWatcher = @import("../../os/ResizeWatcher.zig");
 const windows_console = @import("../../os/windows_console.zig");
 
+// docs:context var init: std.process.Init = undefined;
+// docs:context var field: stdx.Io.Terminal.TextField = undefined;
+// docs:context var queue: std.Io.Queue([]const u8) = undefined;
+// docs:context var line: []const u8 = undefined;
+
 /// This file is the type itself.
 const Session = @This();
 

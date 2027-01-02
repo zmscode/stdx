@@ -30,6 +30,13 @@ const log = @import("../log/log.zig");
 const zon = @import("../zon/zon.zig");
 const terminal = @import("../Io/Terminal/terminal.zig");
 
+// docs:context const Settings = struct { port: u16 = 8080, log: stdx.log.Settings = .{} };
+// docs:context const App = stdx.config.File(Settings, ".{\n}\n");
+// docs:context var parsed: stdx.zon.Parsed(Settings) = undefined;
+// docs:context var args: struct { log_level: ?std.log.Level } = undefined;
+// docs:context var init: std.process.Init = undefined;
+// docs:context var stdout: *std.Io.Writer = undefined;
+
 /// The `interface` section of `config.zon`: how the program looks to the person
 /// who runs it. Put it in your settings type, and `File` adds its text at the top
 /// of a new file.
@@ -66,7 +73,7 @@ pub const TemplateError = zon.ParseError || zon.Document.Error || error{
 /// The config file of a settings type.
 ///
 /// ```zig
-/// const App = stdx.config.File(Settings, @embedFile("default.zon"));
+/// const App = stdx.config.File(Settings, ".{\n    // .port = 8080,\n}\n");
 /// try App.writeDefault(io, .cwd(), "config.zon");
 /// ```
 ///

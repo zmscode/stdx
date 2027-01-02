@@ -22,6 +22,11 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
+// docs:context const kernels = @import("bytes.zig");
+// docs:context var dest: []u8 = undefined;
+// docs:context var source: []const u8 = undefined;
+// docs:context var buffer: []u8 = undefined;
+
 /// The bytes of one load or store in a long loop. It is two vectors on a
 /// machine with 16-byte vectors.
 const lane = @max(32, std.simd.suggestVectorLength(u8) orelse 16);

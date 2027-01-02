@@ -8,6 +8,10 @@ const tag = @import("tag.zig");
 
 const Reader = @This();
 
+// docs:context const text: []const u8 = "<svg/>";
+// docs:context var reader: stdx.grammars.xml.Reader = undefined;
+// docs:context const show = struct { fn call(_: anytype) !void {} }.call;
+
 /// The largest number of attributes that `Options.attributes_max` can permit.
 const attributes_limit = 1024;
 
@@ -99,6 +103,14 @@ pub const Error = error{
 };
 
 /// One part of a document.
+///
+/// ```zig
+/// const event: ?stdx.grammars.xml.Reader.Event = try reader.next();
+/// if (event) |found| switch (found) {
+///     .text, .cdata => |content| std.log.info("{s}", .{content}),
+///     .element_start, .element_end, .comment => {},
+/// };
+/// ```
 pub const Event = union(enum) {
     /// A start tag. A tag such as `<a/>` gives this, and then `element_end`.
     element_start: tag.Element,

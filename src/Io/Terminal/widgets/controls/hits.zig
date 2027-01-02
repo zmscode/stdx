@@ -21,6 +21,21 @@ const Region = @import("../../screen/Region.zig");
 
 const Position = terminal_module.Position;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var mouse: stdx.Io.Terminal.Mouse = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context const Part = enum { files, preview };
+// docs:context var hits: stdx.Io.Terminal.Hits(Part) = undefined;
+// docs:context const files_area: stdx.Io.Terminal.Region = undefined;
+// docs:context const preview_area: stdx.Io.Terminal.Region = undefined;
+// docs:context const list_area: stdx.Io.Terminal.Region = undefined;
+// docs:context var view: stdx.Io.Terminal.TextView = undefined;
+// docs:context var selected: usize = 0;
+// docs:context const pointer_at: stdx.Io.Terminal.Position = undefined;
+// docs:context var clickRow: *const fn (u16) void = undefined;
+// docs:context var shapeOf: *const fn (Part) stdx.Io.Terminal.Pointer = undefined;
+
 /// The most parts of one frame.
 pub const parts_max = 64;
 

@@ -9,6 +9,9 @@
 const std = @import("std");
 const terminal_module = @import("../terminal.zig");
 
+// docs:context var init: std.process.Init = undefined;
+// docs:context var depth: stdx.Io.Terminal.ColourDepth = undefined;
+
 const Colour = terminal_module.Colour;
 const Rgb = terminal_module.Rgb;
 

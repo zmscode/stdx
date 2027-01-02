@@ -17,6 +17,11 @@ const files = @import("files.zig");
 const Io = std.Io;
 
 pub const Watcher = @import("Watcher.zig");
+
+// docs:context var name: []const u8 = undefined;
+// docs:context var count: usize = undefined;
+// docs:context var message: []const u8 = undefined;
+
 /// A file or a folder that `Path.list` found.
 pub const Entry = files.Entry;
 /// The result of `Path.list`.

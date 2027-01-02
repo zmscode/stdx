@@ -31,6 +31,13 @@ const ListState = @import("ListState.zig");
 const Style = terminal_module.Style;
 const Guides = tree_module.Tree.Guides;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context const nodes = [_]stdx.Io.Terminal.TreeView.Node{.{ .name = "src", .depth = 0 }};
+// docs:context var tree: stdx.Io.Terminal.TreeView = undefined;
+// docs:context var open: *const fn ([]const u8) anyerror!void = undefined;
+// docs:context var load: *const fn (stdx.Io.Terminal.TreeView.Node) anyerror!void = undefined;
+
 /// The type of this file.
 const TreeView = @This();
 

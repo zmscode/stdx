@@ -9,6 +9,11 @@ const safe = @import("../text/safe.zig");
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var samples: []const f64 = undefined;
+// docs:context var counts: [16]u64 = undefined;
+// docs:context var edges: [17][]const u8 = undefined;
+
 /// The counts of `bin`, and the range of each one.
 ///
 /// ```zig
@@ -24,6 +29,11 @@ pub const Bins = struct {
     counts: []const u64,
 
     /// Gives the lower edge of a bin.
+    ///
+    /// ```zig
+    /// // The second bin holds the samples from this value up.
+    /// const second_edge = bins.edge(1);
+    /// ```
     ///
     /// Returns the edge.
     pub fn edge(

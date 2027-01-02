@@ -9,6 +9,9 @@ const SectionOf = @import("shape.zig").SectionOf;
 const Lexer = lexer_module.Lexer;
 const Parser = syntax.Parser(Lexer);
 
+// docs:context const Settings = struct { name: []const u8 = "" };
+// docs:context const text: []const u8 = "name = demo";
+
 /// The options of `parse`.
 ///
 /// ```zig

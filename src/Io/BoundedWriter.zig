@@ -19,6 +19,15 @@ const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 const ByteSize = @import("../mem/mem.zig").ByteSize;
 
+// docs:context var item_count: usize = undefined;
+// docs:context var out: stdx.Io.BoundedWriter = undefined;
+// docs:context var page: stdx.Io.BoundedWriter = undefined;
+// docs:context var rows: []const []const u8 = undefined;
+// docs:context var stdout: std.Io.File.Writer = undefined;
+// docs:context var id: u32 = undefined;
+// docs:context var name: []const u8 = undefined;
+// docs:context var count: usize = undefined;
+
 /// The type of this file.
 const BoundedWriter = @This();
 

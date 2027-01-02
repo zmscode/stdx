@@ -7,6 +7,10 @@
 //! if (button.locate(mouse_position) != null) screen.pointer = .pointer;
 //! ```
 
+// docs:context var button: stdx.Io.Terminal.Region = undefined;
+// docs:context var mouse_position: stdx.Io.Terminal.Position = undefined;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+
 /// A shape, by its CSS name.
 ///
 /// ```zig

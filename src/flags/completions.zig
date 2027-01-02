@@ -6,6 +6,9 @@ const shell = @import("../shell/shell.zig");
 const field_shape = @import("shape.zig");
 const Options = @import("flags.zig").Options;
 
+// docs:context const Args = struct { port: u16 = 8080 };
+// docs:context var out: *std.Io.Writer = undefined;
+
 /// Why `writeFishCompletions` failed.
 pub const Error = Io.Writer.Error || error{
     /// Fish can only write `=` between a flag and its value.

@@ -4,6 +4,11 @@
 const std = @import("std");
 const fmt = @import("../fmt/fmt.zig");
 
+// docs:context const UserId = stdx.math.Id(opaque {}, u64);
+// docs:context var row: struct { user_id: u64 } = undefined;
+// docs:context var id: UserId = undefined;
+// docs:context var writeInt: *const fn (u64) anyerror!void = undefined;
+
 /// Makes an ID type. Two different tags give two types, so the compiler refuses a
 /// user ID where an order ID belongs.
 ///

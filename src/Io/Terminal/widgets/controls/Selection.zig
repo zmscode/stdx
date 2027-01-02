@@ -25,6 +25,16 @@ const Style = terminal_module.Style;
 const Position = terminal_module.Position;
 const Mouse = input_parser.Mouse;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var key: stdx.Io.Terminal.Key = undefined;
+// docs:context const body: stdx.Io.Terminal.Region = undefined;
+// docs:context var session: *stdx.Io.Terminal.Session = undefined;
+// docs:context var code: stdx.Io.Terminal.CodeBlock = undefined;
+// docs:context var buffer: [4096]u8 = undefined;
+// docs:context var selection: stdx.Io.Terminal.Selection = undefined;
+// docs:context const draw = stdx.Io.Terminal.draw;
+
 /// The type of this file.
 const Selection = @This();
 

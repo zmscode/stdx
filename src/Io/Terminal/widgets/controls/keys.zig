@@ -11,6 +11,13 @@ const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 const Key = input_parser.Key;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var key: stdx.Io.Terminal.Key = undefined;
+// docs:context const Action = enum { up, quit };
+// docs:context const bindings = [_]stdx.Io.Terminal.Binding(Action){.{ .action = .up, .show = "k", .label = "move", .keys = &.{.up} }};
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context const popup: stdx.Io.Terminal.Region = undefined;
+
 /// The keys of one action, and how the help shows it. `Action` is a type of the
 /// program, such as an enum.
 ///

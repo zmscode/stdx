@@ -3,6 +3,8 @@
 const std = @import("std");
 const stats = @import("stats.zig");
 
+// docs:context var times: std.ArrayList(f64) = undefined;
+
 /// A description of a list of numbers, such as the times of the runs of a program.
 ///
 /// `Summary` needs no list, and has no median. `SampleSummary` needs all the

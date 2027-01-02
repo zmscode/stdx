@@ -5,7 +5,7 @@
 //!
 //! ```zig
 //! // Read the key and the value of a line such as "port=8080".
-//! const digits: stdx.syntax.ByteSet = .range('0', '9');
+//! const digits: stdx.syntax.ByteSet = comptime .range('0', '9');
 //! var cursor: stdx.syntax.Cursor = .{ .text = line };
 //! const key = cursor.takeUntil("=");
 //! if (!cursor.eat('=')) return error.MissingEquals;
@@ -20,6 +20,8 @@ const scan = @import("scan.zig");
 const stream = @import("stream.zig");
 const text = @import("text.zig");
 const tree = @import("tree.zig");
+
+// docs:context const line: []const u8 = "port=8080";
 
 /// A set of byte values, for a test of one byte.
 pub const ByteSet = @import("ByteSet.zig");

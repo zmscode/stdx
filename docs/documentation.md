@@ -100,8 +100,8 @@ the file. Use a value in the text instead.
 1. Give each public function and public type a short example in a `zig` code block
    in its `///` comment.
 2. Give the root file of a module an example in its `//!` comment.
-3. Do not put an example test in a source file. The compiler does not check a code
-   block, so read it again when the type changes.
+3. Do not put an example test in a source file. `zig build test` compiles each
+   `zig` block of a comment, as the body of a function. It does not run the block.
 4. Test each public function in the `_test.zig` file.
 5. Show the usual use first. Give the example a realistic task.
 6. Explain the example with comments: the problem, each step and the result.
@@ -139,6 +139,23 @@ pub fn clampIndex(
     return @min(index, len - 1);
 }
 ````
+
+## Names in an example
+
+A block can use a name that it does not declare. `tools/doc_examples.zig` takes
+the declaration of the name from the first of these:
+
+1. A `// docs:context` line of the same file, such as
+   `// docs:context var item_count: usize = undefined;`. Write one declaration
+   on each line.
+2. A public declaration of the same file.
+3. A value of a public type of the file. For `ScopeArena`, the name is
+   `scope_arena`.
+4. `gpa`, `allocator`, `arena`, `io`, `writer`, `reader` and `terminal`.
+
+A compile error gives the `.doc.zig` file of the source. The function `line_40`
+holds the block that starts on line 40. Use `text` as the language of a block
+that is not Zig.
 
 ## Design notes
 

@@ -7,6 +7,10 @@ const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 const Gradient = @import("../text/gradient.zig").Gradient;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var done: f64 = undefined;
+// docs:context var total: f64 = undefined;
+
 /// The characters of a progress bar. Each one must be one cell wide.
 ///
 /// ```zig

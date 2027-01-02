@@ -20,6 +20,16 @@ const Cell = cell_module.Cell;
 const Style = terminal_module.Style;
 const Position = terminal_module.Position;
 const Size = terminal_module.Size;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context var area: Region = undefined;
+// docs:context var popup: Region = undefined;
+// docs:context var list: Region = undefined;
+// docs:context var panel: Region = undefined;
+// docs:context var mouse: stdx.Io.Terminal.Mouse = undefined;
+// docs:context var state: stdx.Io.Terminal.ListState = undefined;
+// docs:context var count: usize = undefined;
+// docs:context var name: []const u8 = undefined;
+
 /// The type of this file: a rectangle of a screen.
 const Region = @This();
 
@@ -368,6 +378,8 @@ fn putScaled(
 ///
 /// ```zig
 /// const header, const body = area.splitRows(.{ .{ .fixed = 1 }, .fill });
+/// header.print("Files", .{ .bold = true });
+/// body.print("a.zig", .{});
 /// ```
 ///
 /// Returns the parts, in order. `lengths` is a list with one
@@ -395,6 +407,8 @@ pub fn splitRows(
 ///
 /// ```zig
 /// const files, const detail = area.splitColumns(.{ .{ .percent = 30 }, .fill });
+/// files.print("a.zig", .{});
+/// detail.print("12 lines", .{});
 /// ```
 ///
 /// Returns the parts, in order. `lengths` is a list with one

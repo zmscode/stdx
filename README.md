@@ -5,6 +5,23 @@ Things that could be in Zig's `std`, but are not.
 It depends on `std` alone and needs Zig 0.17.1. It is at version 0.1.0, and the
 API can change.
 
+## Platforms
+
+The CI workflow runs the tests on Linux and macOS.
+
+Windows is not tested, and the test suite does not compile for it. The terminal,
+file and folder code has Windows branches, but not all parts work there:
+
+| Part                                  | Where it works                                                     |
+| ------------------------------------- | ------------------------------------------------------------------ |
+| `stdx.os.run`, `stdx.os.runStreaming` | macOS and Linux. Other targets get a compile error.                |
+| `stdx.vcs`                            | macOS and Linux, because it runs its programs with `stdx.os.run`   |
+| `stdx.os.Pty`                         | macOS and Linux. Other systems get `error.Unsupported`.            |
+| `stdx.Io.Terminal.TerminalPane`       | macOS and Linux, because it needs `stdx.os.Pty`                    |
+| `stdx.testing.GuardAllocator`         | macOS and Linux. Other targets get a compile error.                |
+
+Other systems, such as FreeBSD and WASI, are not tested and are not supported.
+
 ## What is in it
 
 | Module         | What it does                                                                                             | Notes                                  |

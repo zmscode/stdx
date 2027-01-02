@@ -2,12 +2,15 @@
 //!
 //! ```zig
 //! const kind = stdx.Io.FileType.fromPath("photos/cat.JPG") orelse return error.UnknownType;
-//! if (kind.category() == .image) try response.setHeader("content-type", kind.mediaType());
+//! if (kind.category() == .image) try writer.print("content-type: {s}\n", .{kind.mediaType()});
 //! ```
 //!
 //! The list has the common types only. It does not try to have them all.
 
 const std = @import("std");
+
+// docs:context var kind: stdx.Io.FileType = undefined;
+// docs:context var file: std.Io.File = undefined;
 
 /// A common type of file.
 ///

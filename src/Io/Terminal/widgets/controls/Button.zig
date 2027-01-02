@@ -16,6 +16,12 @@ const safe = @import("../text/safe.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var save: stdx.Io.Terminal.Button = undefined;
+// docs:context var saveFile: *const fn () anyerror!void = undefined;
+// docs:context var submit: *const fn () void = undefined;
+
 /// The type of this file.
 const Button = @This();
 

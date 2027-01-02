@@ -5,6 +5,11 @@ const graph_module = @import("graph.zig");
 const safe = @import("../text/safe.zig");
 
 /// The size of a label.
+///
+/// ```zig
+/// // A label of two lines.
+/// const size: Size = sizeOf("parse\n12 ms");
+/// ```
 pub const Size = struct {
     /// The cells of the longest line.
     width: u16,
@@ -13,6 +18,11 @@ pub const Size = struct {
 };
 
 /// Gives the size of a label as it shows, within the limits of the graph.
+///
+/// ```zig
+/// // The box of a node needs 5 cells and 2 lines inside its outline.
+/// const size = sizeOf("parse\n12 ms");
+/// ```
 pub fn sizeOf(
     /// Any bytes. A new line starts a new line.
     label: []const u8,

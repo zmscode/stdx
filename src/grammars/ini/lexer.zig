@@ -4,6 +4,12 @@ const syntax = @import("../../syntax/syntax.zig");
 const ByteSet = syntax.ByteSet;
 
 /// The kinds of token.
+///
+/// ```zig
+/// // A token that the reader can skip is the end of a line.
+/// const kind: Kind = .line_end;
+/// const is_end = kind == .line_end;
+/// ```
 pub const Kind = enum {
     /// `[`.
     section_open,
@@ -24,6 +30,12 @@ pub const Kind = enum {
 };
 
 /// What the lexer reads next.
+///
+/// ```zig
+/// // A file starts in the mode that reads the start of a line.
+/// const mode: Mode = .line;
+/// const is_at_start = mode == .line;
+/// ```
 pub const Mode = enum {
     /// The start of a line.
     line,

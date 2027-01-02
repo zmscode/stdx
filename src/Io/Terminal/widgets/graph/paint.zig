@@ -11,6 +11,19 @@ const route_module = @import("route.zig");
 const Zoom = @import("zoom.zig").Zoom;
 const Direction = @import("layout.zig").Direction;
 
+// docs:context const calls: @import("graph.zig").Graph = .{ .nodes = &.{ .{ .label = "main" }, .{ .label = "parse" } }, .edges = &.{.{ .from = 0, .to = 1 }} };
+// docs:context const graph = @import("graph.zig");
+// docs:context var options: @import("paint.zig").DrawOptions = .{};
+// docs:context var count: usize = 0;
+// docs:context var view: @import("View.zig") = undefined;
+// docs:context var index: usize = 0;
+// docs:context var area: @import("../../screen/Region.zig") = undefined;
+// docs:context var screen: @import("../../screen/Screen.zig") = undefined;
+// docs:context var places: []@import("graph.zig").Place = undefined;
+// docs:context var selected: ?usize = null;
+// docs:context const draw = @import("../draw.zig");
+// docs:context const latency = [_]u64{ 3, 5, 4 };
+
 const Style = terminal_module.Style;
 const Graph = graph_module.Graph;
 const Node = graph_module.Node;
@@ -1073,11 +1086,11 @@ fn drawFrame(
 }
 
 /// Gives the region inside the outline of a node, to draw a widget of your own
-/// into it. Use `Node.min_width` and `min_height` to make room.
+/// into it. Use `Node.width_min` and `height_min` to make room.
 ///
 /// ```zig
 /// if (graph.inner(area, places[2], view.offset)) |body| {
-///     draw.writeSparkline(body, &latency, .{});
+///     try draw.writeSparkline(body, &latency, .{});
 /// }
 /// ```
 ///
@@ -1161,6 +1174,13 @@ fn drawZoomed(
 }
 
 /// Finds the edge with a line in a cell, the last one first.
+///
+/// ```zig
+/// // Which edge is below the pointer?
+/// if (edgeAt(calls, places, .top_down, 4, 3)) |found| {
+///     if (found.is_head) selected = found.index;
+/// }
+/// ```
 pub fn edgeAt(
     /// The nodes and edges.
     graph: Graph,

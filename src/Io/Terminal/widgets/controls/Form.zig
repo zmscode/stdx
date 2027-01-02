@@ -13,7 +13,7 @@
 //! var form: stdx.Io.Terminal.Form = .{ .fields = &fields };
 //! // For each event:
 //! switch (form.handle(event)) {
-//!     .submitted => try save(name.text(), wrap.is_on),
+//!     .submitted => try saveFields(name.text(), wrap.is_on),
 //!     .cancelled => return,
 //!     .ignored, .used, .changed => {},
 //! }
@@ -37,6 +37,18 @@ const NumberStepper = @import("NumberStepper.zig");
 const Select = @import("Select.zig");
 
 const Style = terminal_module.Style;
+
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var volume: stdx.Io.Terminal.Slider = undefined;
+// docs:context var password: stdx.Io.Terminal.TextField = undefined;
+// docs:context var targets: stdx.Io.Terminal.Choices = undefined;
+// docs:context const items = [_]stdx.Io.Terminal.Choices.Item{.{ .label = "test" }};
+// docs:context var mode: stdx.Io.Terminal.Select = undefined;
+// docs:context var field: stdx.Io.Terminal.Form.Field = undefined;
+// docs:context var form: stdx.Io.Terminal.Form = undefined;
+// docs:context var save: *const fn () anyerror!void = undefined;
+// docs:context var saveFields: *const fn ([]const u8, bool) anyerror!void = undefined;
 
 /// The type of this file.
 const Form = @This();

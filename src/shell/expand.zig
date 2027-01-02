@@ -5,6 +5,9 @@
 const std = @import("std");
 const Io = std.Io;
 
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context var init: std.process.Init = undefined;
+
 /// Writes `text` with the value of each `$NAME` and `${NAME}`.
 ///
 /// A name is letters, digits and `_`, and does not start with a digit. A name
@@ -12,9 +15,11 @@ const Io = std.Io;
 /// not read quotes: `'$HOME'` changes too.
 ///
 /// ```zig
-/// fn lookup(environ: *const std.process.Environ.Map, name: []const u8) ?[]const u8 {
-///     return environ.get(name);
-/// }
+/// const lookup = struct {
+///     fn call(environ: *const std.process.Environ.Map, name: []const u8) ?[]const u8 {
+///         return environ.get(name);
+///     }
+/// }.call;
 ///
 /// try stdx.shell.expand(out, "$HOME/notes", init.environ_map, lookup);
 /// ```

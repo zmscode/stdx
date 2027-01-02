@@ -15,6 +15,9 @@ const std = @import("std");
 const Io = std.Io;
 const posix = std.posix;
 
+// docs:context var pid: std.posix.pid_t = undefined;
+// docs:context var child: std.process.Child = undefined;
+
 /// The signals that interrupt a program, and that a person or the system sends.
 const signals = [_]posix.SIG{ .INT, .TERM, .HUP, .QUIT };
 

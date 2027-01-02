@@ -15,6 +15,11 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const mem = std.mem;
+
+// docs:context var lines: []const []const u8 = undefined;
+// docs:context var parse: *const fn (std.mem.Allocator, []const u8) anyerror!void = undefined;
+// docs:context var arena: stdx.heap.BumpArenaAllocator = undefined;
+
 const Allocator = mem.Allocator;
 const Alignment = mem.Alignment;
 

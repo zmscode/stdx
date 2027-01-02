@@ -6,6 +6,8 @@ const Canvas = @import("../canvas.zig").Canvas;
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+
 /// The characters of a sparkline, from the lowest to the highest. A sparkline is a
 /// chart in one line of text.
 ///

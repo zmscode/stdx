@@ -4,12 +4,22 @@
 //!
 //! ```zig
 //! var parser: Parser = .{};
-//! for ("\x1b[31m") |byte| {
-//!     if (parser.next(byte)) |action| handle(action);
+//! var printed: usize = 0;
+//! for ("\x1b[31mred") |byte| {
+//!     // The escape code arrives one byte at a time, and completes at `m`.
+//!     const action = parser.next(byte) orelse continue;
+//!     if (action == .print) printed += 1; // `r`, `e` and `d`.
 //! }
 //! ```
 
 const std = @import("std");
+
+// docs:context const Parser = @import("parser.zig");
+// docs:context var parser: Parser = undefined;
+// docs:context var params: Parser.Params = undefined;
+// docs:context var csi: Parser.Csi = undefined;
+// docs:context var action: Parser.Action = undefined;
+// docs:context var byte: u8 = undefined;
 
 /// This file is the type itself.
 const Parser = @This();
@@ -55,7 +65,8 @@ pub const Params = struct {
     /// Tells if a number follows a `:`.
     ///
     /// ```zig
-    /// if (params.isSub(1)) skip();
+    /// // In `4:3`, the `3` is the shape of the underline, not a code of its own.
+    /// const is_shape = params.isSub(1);
     /// ```
     ///
     /// Returns `true` for a part of the number before it.
@@ -72,7 +83,10 @@ pub const Params = struct {
 /// A control sequence: `ESC [`, then numbers, then one final byte.
 ///
 /// ```zig
-/// if (csi.final == 'H') move(csi.params.get(0, 1), csi.params.get(1, 1));
+/// // `ESC [ 5;10 H` puts the cursor at row 5, column 10, both from 1.
+/// const moves_cursor = csi.final == 'H';
+/// const row = csi.params.get(0, 1);
+/// const column = csi.params.get(1, 1);
 /// ```
 pub const Csi = struct {
     /// The numbers.
@@ -89,7 +103,8 @@ pub const Csi = struct {
 ///
 /// ```zig
 /// switch (action) {
-///     .print => |code| draw(code),
+///     // A printed character is never a control character.
+///     .print => |code| std.debug.assert(code >= 0x20),
 ///     .control, .escape, .csi, .osc => {},
 /// }
 /// ```
@@ -137,7 +152,10 @@ const replacement = 0xfffd;
 /// Takes one byte.
 ///
 /// ```zig
-/// if (parser.next(byte)) |action| handle(action);
+/// if (parser.next(byte)) |done| {
+///     // The byte completed a character or a code.
+///     if (done == .csi) std.debug.assert(done.csi.final != 0);
+/// }
 /// ```
 ///
 /// Returns what the byte completes, or `null`. A byte that ends a wrong UTF-8

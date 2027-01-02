@@ -29,6 +29,14 @@ const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 const Line = diff.Line;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context const original: []const u8 = "";
+// docs:context const mutant: []const u8 = "";
+// docs:context const lines: []const stdx.Io.Terminal.diff.Line = &.{};
+// docs:context var view: stdx.Io.Terminal.DiffView = undefined;
+// docs:context const path: []const u8 = "src/a.zig";
+
 /// The type of this file.
 const DiffView = @This();
 

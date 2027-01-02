@@ -2,6 +2,9 @@
 
 const std = @import("std");
 
+// docs:context var entry: struct { bytes: [64]u8, len: u16 } = undefined;
+// docs:context var text: []const u8 = "";
+
 /// Copies as much of `text` as fits, and never a part of a UTF-8 character.
 ///
 /// ```zig

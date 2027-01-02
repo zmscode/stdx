@@ -9,6 +9,10 @@ const Style = terminal_module.Style;
 const Position = terminal_module.Position;
 const Error = terminal_module.StyleError;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var target: std.Io.Terminal = undefined;
+// docs:context var options: struct { at: ?stdx.Io.Terminal.Position } = undefined;
+
 /// A target of `draw`, with the place of the next character in a region.
 ///
 /// ```zig

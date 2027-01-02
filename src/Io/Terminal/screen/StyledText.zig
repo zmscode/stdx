@@ -13,6 +13,13 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const terminal_module = @import("../terminal.zig");
 
+// docs:context var output_of_a_program: []const u8 = undefined;
+// docs:context var log: StyledText = undefined;
+// docs:context var diff: StyledText = undefined;
+// docs:context var view: stdx.Io.Terminal.TextView = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var bytes: []const u8 = undefined;
+
 /// The type of this file: text with styles.
 const StyledText = @This();
 const Style = terminal_module.Style;

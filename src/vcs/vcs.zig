@@ -17,6 +17,9 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const os = @import("../os/os.zig");
 
+// docs:context var args: []const []const u8 = undefined;
+// docs:context var repository: Repository = undefined;
+
 /// The program that manages a repository.
 ///
 /// ```zig

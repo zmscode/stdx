@@ -35,7 +35,7 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&tests.step);
 
-    addExampleTests(b, test_step, module, target, optimize);
+    addExampleTests(b, test_step, module, bench, target, optimize, settings);
     addBenchRunnerTest(b, test_step, bench, target, optimize);
     addTraceTests(b, test_step, bench, target, optimize, settings);
 
@@ -49,6 +49,8 @@ pub fn build(b: *std.Build) void {
         .{ .step = "trace-example", .file = "examples/trace.zig", .description = "Write an example trace" },
         .{ .step = "csv-speed", .file = "examples/csv_speed.zig", .description = "Measure stdx.grammars.csv" },
         .{ .step = "json-speed", .file = "examples/json_speed.zig", .description = "Measure stdx.json" },
+        .{ .step = "simd-speed", .file = "examples/simd_speed.zig", .description = "Measure stdx.simd" },
+        .{ .step = "sort-speed", .file = "examples/sort_speed.zig", .description = "Measure stdx.sort" },
         .{ .step = "zon-speed", .file = "examples/zon_speed.zig", .description = "Measure stdx.zon" },
     };
     for (examples) |example| {
@@ -154,13 +156,16 @@ fn addTraceTest(
     test_step.dependOn(&run_api_test.step);
 }
 
-/// Compiles the programs of each `examples.md`, and runs the one of `-Dexample`.
+/// Compiles the programs of each `examples.md` and the examples of the doc
+/// comments, and runs the program of `-Dexample`.
 fn addExampleTests(
     b: *std.Build,
     test_step: *std.Build.Step,
     module: *std.Build.Module,
+    bench: *std.Build.Module,
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
+    settings: Settings,
 ) void {
     const extract = b.addExecutable(.{
         .name = "doc-examples",
@@ -172,14 +177,19 @@ fn addExampleTests(
     const run = b.addRunArtifact(extract);
     run.addDirectoryArg(b.path("src"));
     const files = run.addOutputDirectoryArg("doc-examples");
+    run.addDirectoryArg(b.path("examples"));
     // The build does not track the Markdown files in the directory.
     run.has_side_effects = true;
-    const tests = b.addTest(.{ .root_module = b.createModule(.{
-        .root_source_file = files.path(b, "root.zig"),
+    // A copy of the library that also holds the examples.
+    const documented = b.createModule(.{
+        .root_source_file = files.path(b, "stdx.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "stdx", .module = module }},
-    }) });
+        .imports = &.{.{ .name = "bench", .module = bench }},
+    });
+    documented.addOptions("build_options", settings.options(b));
+    documented.addImport("stdx", documented);
+    const tests = b.addTest(.{ .root_module = documented });
     // The examples are only compiled. Some of them need a terminal or files.
     test_step.dependOn(&tests.step);
 

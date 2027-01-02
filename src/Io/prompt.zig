@@ -13,6 +13,12 @@ const Input = @import("Terminal/input/Input.zig");
 const RawMode = @import("Terminal/input/RawMode.zig");
 const parser = @import("Terminal/input/input_parser.zig");
 
+// docs:context var start: *const fn ([]const u8) anyerror!void = undefined;
+// docs:context var delete: *const fn () anyerror!void = undefined;
+// docs:context var nextEvent: *const fn () anyerror!stdx.Io.Terminal.Event = undefined;
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context var buffer: [128]u8 = undefined;
+
 /// How many wrong answers `confirm` and `choose` permit.
 const attempts_max = 3;
 

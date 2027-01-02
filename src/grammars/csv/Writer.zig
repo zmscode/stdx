@@ -8,6 +8,12 @@ const Io = std.Io;
 const syntax = @import("../../syntax/syntax.zig");
 const value_text = @import("../value.zig");
 
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context const csv: stdx.grammars.csv.Writer = undefined;
+// docs:context const User = struct { name: []const u8, age: u8 };
+// docs:context const Sale = struct { item: []const u8, price: u32 };
+// docs:context var table: std.MultiArrayList(Sale) = undefined;
+
 /// The writer type, which is this file.
 const Writer = @This();
 

@@ -17,6 +17,22 @@ Readers and writers of text formats, each one in its own namespace.
 - `xml`: XML documents, one event at a time.
 - `svg`: the paths, transforms and colours of SVG.
 
+## Defaults
+
+- `value_len_max`: 512 bytes for the text of one value that the writer of
+  `csv`, `env` or `ini` formats. Text fields have no limit. You cannot change it.
+- The overview of each format gives its other defaults.
+
+## Behaviour
+
+- Allocation: each format tells what it allocates. The `csv` and `xml` readers
+  use the buffers that you give.
+- Threads: the formats have no global state.
+- Each format reads and writes bytes that you give, or a `std.Io` reader or
+  writer. The code does not depend on the platform.
+- Errors: a reader can give the place of an error in a `stdx.syntax.Diagnostic`.
+  `svg` has no diagnostic.
+
 ## Design
 
 Each format uses the parts of `stdx.syntax` that it needs. The plan for the other

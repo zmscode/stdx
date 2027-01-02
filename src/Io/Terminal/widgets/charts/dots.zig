@@ -6,6 +6,11 @@ const Region = @import("../../screen/Region.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var cells: [80 * 24]stdx.Io.Terminal.draw.Dots.Cell = undefined;
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var theme: stdx.Io.Terminal.Theme = undefined;
+
 /// The characters of a dot canvas and of a chart.
 ///
 /// ```zig
@@ -19,6 +24,11 @@ pub const Marks = enum {
 
     /// Gives the number of dots across one cell.
     ///
+    /// ```zig
+    /// // A chart of 40 cells has this many dots across.
+    /// const dots_across = 40 * marks.across(); // 80 with Braille
+    /// ```
+    ///
     /// Returns 2 or 1.
     pub fn across(
         /// The characters.
@@ -31,6 +41,11 @@ pub const Marks = enum {
     }
 
     /// Gives the number of dots down one cell.
+    ///
+    /// ```zig
+    /// // A chart of 10 cells has this many dots down.
+    /// const dots_down = 10 * marks.down(); // 40 with Braille
+    /// ```
     ///
     /// Returns 4 or 1.
     pub fn down(
@@ -154,6 +169,11 @@ pub const Dots = struct {
 
     /// Gives the number of dots across.
     ///
+    /// ```zig
+    /// // The last dot at the right.
+    /// const right = dots.width() - 1;
+    /// ```
+    ///
     /// Returns the number.
     pub fn width(
         /// The grid.
@@ -163,6 +183,11 @@ pub const Dots = struct {
     }
 
     /// Gives the number of dots down.
+    ///
+    /// ```zig
+    /// // The last dot at the bottom.
+    /// const bottom = dots.height() - 1;
+    /// ```
     ///
     /// Returns the number.
     pub fn height(

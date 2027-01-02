@@ -21,6 +21,12 @@ const ListState = @import("ListState.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context var mode: stdx.Io.Terminal.Select = undefined;
+// docs:context var apply: *const fn (usize) void = undefined;
+
 /// The type of this file.
 const Select = @This();
 

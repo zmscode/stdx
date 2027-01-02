@@ -9,6 +9,16 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 #### Added
 
+- `zig build test` compiles each `zig` block of the `///` and `//!` comments. A
+  `// docs:context` line declares a name that a block uses.
+- Each public function and type has an example, and many wrong examples are fixed.
+- `stdx.Io.Terminal` input, screen and graph have an overview and examples.
+- `README.md` says which platforms `stdx` supports.
+- `benchmark.md` for `simd` and `sort`, and `zig build simd-speed` and
+  `zig build sort-speed`.
+- `toolsx.zon` turns on each rule of `toolsx docs --check`.
+- Overviews have the missing "Defaults", "Configuration" and "Behaviour" parts.
+
 - `docs/stdx_documentation.md`, the requirements of the documentation.
 - The documentation files of a module are in its `docs` directory.
 - `zig build test` compiles the programs of each `examples.md`, and

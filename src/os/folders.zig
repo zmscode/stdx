@@ -5,6 +5,9 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Environ = std.process.Environ;
 
+// docs:context var init: std.process.Init = undefined;
+// docs:context var environ: std.process.Environ.Map = undefined;
+
 /// What a folder holds.
 ///
 /// ```zig

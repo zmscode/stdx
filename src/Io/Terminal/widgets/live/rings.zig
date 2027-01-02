@@ -14,6 +14,9 @@ const Region = @import("../../screen/Region.zig");
 const Style = terminal_module.Style;
 const Size = terminal_module.Size;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var tick: u64 = 0;
+
 /// The most rows of a ring.
 const rows_max = 64;
 /// The most columns of a ring.

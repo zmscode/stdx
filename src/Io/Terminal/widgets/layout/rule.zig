@@ -9,6 +9,10 @@ const glyph_module = @import("../../screen/glyph.zig");
 const nextGlyph = glyph_module.next;
 const textWidth = glyph_module.textWidth;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+
+// docs:context var canvas: @import("../canvas.zig").Canvas = undefined;
+
 /// The characters of one kind of line, for rules and boxes. Each one must be one
 /// cell wide. Use a constant such as `.rounded`, or give your own characters.
 ///
@@ -141,6 +145,12 @@ pub const Alignment = enum {
 };
 
 /// Writes as much of `text` as fits in `width_max` cells, in whole characters.
+///
+/// ```zig
+/// // A name of any length takes at most 12 cells.
+/// const cells = try writeClipped(&canvas, "a very long file name", 12, .{});
+/// ```
+///
 /// Returns the number of cells that it wrote.
 ///
 /// Errors: those of `writeStyled`.
@@ -215,6 +225,18 @@ const Edge = struct {
 /// Writes `edge`, `width` cells wide. The title has a space on each side, and one
 /// cell of the line before and after it. It writes nothing when `width` has no
 /// room for the two ends.
+///
+/// ```zig
+/// // ── Tests ─────────
+/// try writeEdge(&canvas, 18, .{
+///     .fill = "─",
+///     .title = "Tests",
+///     .alignment = .left,
+///     .style = .{},
+///     .title_style = .{ .bold = true },
+/// });
+/// try canvas.newline();
+/// ```
 ///
 /// Errors: those of `writeStyled`.
 pub fn writeEdge(

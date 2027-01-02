@@ -9,6 +9,11 @@ const safe = @import("../text/safe.zig");
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var table: draw.Columns = undefined;
+// docs:context var names: [3][]const u8 = undefined;
+// docs:context var rows: []const []const stdx.Io.Terminal.draw.Columns.Cell = undefined;
+
 /// The most columns.
 pub const columns_max = 32;
 

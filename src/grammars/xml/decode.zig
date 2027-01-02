@@ -5,7 +5,16 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const chars = @import("chars.zig");
 
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context const raw: []const u8 = "a &lt; b";
+
 /// Where the text is in the file, which decides what changes.
+///
+/// ```zig
+/// // An attribute value turns each line end and tab into a space.
+/// const how: stdx.grammars.xml.Decoding = .attribute;
+/// try stdx.grammars.xml.decode(out, "a\tb", how);
+/// ```
 pub const Decoding = enum {
     /// Between tags: references and line ends.
     text,

@@ -11,6 +11,12 @@ const input_parser = @import("../../input/input_parser.zig");
 const Region = @import("../../screen/Region.zig");
 const scrollbar = @import("../controls/scrollbar.zig");
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context const bar: stdx.Io.Terminal.Region = undefined;
+// docs:context const line_count: usize = 0;
+// docs:context var scroller: stdx.Io.Terminal.Scroller = undefined;
+
 /// The type of this file.
 const Scroller = @This();
 

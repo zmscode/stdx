@@ -30,6 +30,11 @@ const root = @import("root");
 const recording = @import("recorder.zig");
 
 const Io = std.Io;
+
+// docs:context const trace = stdx.trace;
+// docs:context var queue: []const u8 = undefined;
+// docs:context var queued: stdx.trace.Counter = undefined;
+// docs:context var out: std.Io.Writer.Allocating = undefined;
 const Site = recording.Site;
 
 /// True when the build option `trace` is on.
@@ -151,7 +156,7 @@ pub const Counter = struct {
 ///
 /// ```zig
 /// // A test of a server wants no crash dump.
-/// trace.start(init.io, .{ .crash_path = null });
+/// trace.start(io, .{ .crash_path = null });
 /// ```
 pub const StartOptions = struct {
     /// Where `onPanic` and `onSegfault` write the events, or `null` for no dump.
@@ -164,7 +169,7 @@ pub const StartOptions = struct {
 /// Removes all events and starts to record.
 ///
 /// ```zig
-/// trace.start(init.io, .{ .crash_path = "/var/tmp/server-trace.json" });
+/// trace.start(io, .{ .crash_path = "/var/tmp/server-trace.json" });
 /// ```
 ///
 /// Call it before the program has other threads that record. It does nothing
@@ -288,7 +293,7 @@ pub const WriteFileError = Io.File.OpenError || Io.File.Writer.Error;
 /// is off.
 ///
 /// ```zig
-/// try trace.writeFile(init.io, "trace.json");
+/// try trace.writeFile(io, "trace.json");
 /// ```
 ///
 /// It replaces a file that exists. It blocks until the file is written. It does

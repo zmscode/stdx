@@ -4,7 +4,7 @@
 //! ```zig
 //! var slots: [8]stdx.Io.Terminal.Toasts.Slot = undefined;
 //! var toasts: stdx.Io.Terminal.Toasts = .{ .slots = &slots };
-//! toasts.push(now_ms, .success, "All 214 tests passed", .{ .title = "Build" });
+//! _ = toasts.push(now_ms, .success, "All 214 tests passed", .{ .title = "Build" });
 //! // For each event:
 //! if (toasts.handle(event)) continue;
 //! // In each frame, after all other parts:
@@ -21,6 +21,12 @@ const safe = @import("../text/safe.zig");
 const copy = @import("store.zig").copy;
 
 const Style = terminal_module.Style;
+
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context var now_ms: u64 = 0;
+// docs:context var id: u32 = 1;
 
 /// The type of this file.
 const Toasts = @This();
@@ -44,7 +50,7 @@ next_id: u32 = 1,
 /// What a message is about.
 ///
 /// ```zig
-/// toasts.push(now_ms, .err, "Connection lost", .{});
+/// _ = toasts.push(now_ms, .err, "Connection lost", .{});
 /// ```
 pub const Level = enum {
     /// A fact.
@@ -86,7 +92,7 @@ pub const Slot = struct {
 /// The parts of a message that you do not always give.
 ///
 /// ```zig
-/// toasts.push(now_ms, .warn, "Disk is 91% full", .{ .title = "Storage", .duration_ms = 0 });
+/// _ = toasts.push(now_ms, .warn, "Disk is 91% full", .{ .title = "Storage", .duration_ms = 0 });
 /// ```
 pub const PushOptions = struct {
     /// A bold first line, or `""`.
@@ -215,7 +221,7 @@ pub fn update(
 /// Removes one message.
 ///
 /// ```zig
-/// toasts.dismiss(id);
+/// _ = toasts.dismiss(id);
 /// ```
 ///
 /// Returns `true` when the queue had it.

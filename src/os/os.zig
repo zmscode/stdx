@@ -15,6 +15,8 @@ pub const TerminalGuard = @import("TerminalGuard.zig");
 pub const ResizeWatcher = @import("ResizeWatcher.zig");
 pub const Pty = @import("Pty.zig");
 
+// docs:context var init: std.process.Init = undefined;
+
 pub const Folder = folders.Folder;
 pub const FolderPathError = folders.FolderPathError;
 pub const folderPath = folders.folderPath;

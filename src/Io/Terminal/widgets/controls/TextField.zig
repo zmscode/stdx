@@ -17,6 +17,14 @@ const input_parser = @import("../../input/input_parser.zig");
 const terminal_module = @import("../../terminal.zig");
 const Region = @import("../../screen/Region.zig");
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var key: stdx.Io.Terminal.Key = undefined;
+// docs:context var field: stdx.Io.Terminal.TextField = undefined;
+// docs:context var buffer: [128]u8 = undefined;
+// docs:context const commands = [_][]const u8{ "trace", "test" };
+// docs:context var submit: *const fn ([]const u8) void = undefined;
+
 /// The type of this file.
 const TextField = @This();
 

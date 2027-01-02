@@ -8,6 +8,9 @@ const number = @import("number.zig");
 const colour_names = @import("colour_names.zig").colour_names;
 const Rgba = colour_module.Rgba;
 
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context const fill: stdx.grammars.svg.Paint = .none;
+
 /// Why a text is not a paint.
 pub const PaintError = error{
     /// The text is not `none`, `currentColor`, a colour or `url(…)`.

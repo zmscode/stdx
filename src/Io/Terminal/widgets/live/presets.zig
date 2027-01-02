@@ -12,6 +12,8 @@ const Spinner = @import("spinner.zig").Spinner;
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context var tick: u64 = 0;
+
 /// A Braille dot that goes around its cell.
 pub const orbit: Spinner = .{ .frames = &.{ "⠁", "⠈", "⠐", "⠠", "⢀", "⡀", "⠄", "⠂" } };
 

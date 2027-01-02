@@ -1,6 +1,8 @@
 //! Node graphs and flowcharts, such as a call graph. The program owns the nodes
 //! and the edges, `layout` gives each node a place, and `draw` shows them.
 //!
+//! See `docs/graph.md`.
+//!
 //! ```zig
 //! const graph = stdx.Io.Terminal.graph;
 //! const calls: graph.Graph = .{
@@ -19,6 +21,14 @@ const layout_module = @import("layout.zig");
 const paint = @import("paint.zig");
 
 const Style = terminal_module.Style;
+
+// docs:context var calls: Graph = undefined;
+// docs:context var places: []Place = undefined;
+// docs:context var all: Extent = .{};
+// docs:context var column: i32 = 0;
+// docs:context var row: i32 = 0;
+// docs:context var index: usize = 0;
+// docs:context var selected: usize = 0;
 
 pub const View = @import("View.zig");
 pub const Zoom = @import("zoom.zig").Zoom;

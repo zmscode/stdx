@@ -5,6 +5,8 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 
+// docs:context var paths: stdx.Io.Path = undefined;
+
 /// The most entries of one folder tree that `copyTree` copies.
 const copy_entries_max = 1_000_000;
 

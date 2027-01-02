@@ -11,6 +11,21 @@
 const std = @import("std");
 const Position = @import("../terminal.zig").Position;
 
+// docs:context var key: Key = undefined;
+// docs:context var saveFile: *const fn () anyerror!void = undefined;
+// docs:context var word_left: *const fn () void = undefined;
+// docs:context var openPalette: *const fn () void = undefined;
+// docs:context var showHelp: *const fn () void = undefined;
+// docs:context var selectWord: *const fn () void = undefined;
+// docs:context var selected: usize = undefined;
+// docs:context var offset: usize = undefined;
+// docs:context var openMenu: *const fn (stdx.Io.Terminal.Position) void = undefined;
+// docs:context var theme: stdx.Io.Terminal.Theme = undefined;
+// docs:context var onKey: *const fn (Key) anyerror!void = undefined;
+// docs:context var field: stdx.Io.Terminal.TextField = undefined;
+// docs:context var bytes: []const u8 = undefined;
+// docs:context var start: usize = 0;
+
 /// The keys that were down with a key or a mouse button. The order of the bits is
 /// that of the escape codes.
 ///
@@ -272,8 +287,8 @@ pub const ColourScheme = enum {
 ///
 /// ```zig
 /// switch (event) {
-///     .key => |key| try onKey(key),
-///     .text => |text| try field.insert(text),
+///     .key => |pressed| try onKey(pressed),
+///     .text => |text| field.insert(text),
 ///     .mouse, .resize, .focus, .colour_scheme, .unknown, .wake => {},
 /// }
 /// ```

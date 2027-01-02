@@ -9,6 +9,12 @@ const Span = @import("StyledText.zig").Span;
 
 const Style = terminal_module.Style;
 
+// docs:context var row: stdx.Io.Terminal.Region = undefined;
+// docs:context var text: []const u8 = undefined;
+// docs:context var start: usize = undefined;
+// docs:context var end: usize = undefined;
+// docs:context var options: LineOptions = undefined;
+
 /// How to write a line.
 ///
 /// ```zig

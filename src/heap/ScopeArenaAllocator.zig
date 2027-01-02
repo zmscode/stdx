@@ -17,6 +17,12 @@ const FixedBufferAllocator = std.heap.FixedBufferAllocator;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 
+// docs:context var arena: stdx.heap.ScopeArenaAllocator = undefined;
+// docs:context var buffer: [4096]u8 = undefined;
+// docs:context var name: []u8 = undefined;
+// docs:context var held: stdx.heap.ScopeArenaAllocator.Ref([]u8) = undefined;
+// docs:context var use: *const fn ([]u8) void = undefined;
+
 /// The arena, which is this file.
 const ScopeArenaAllocator = @This();
 

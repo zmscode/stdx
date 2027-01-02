@@ -7,6 +7,10 @@ const Canvas = @import("../canvas.zig").Canvas;
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var tree: draw.Tree = undefined;
+// docs:context var node: struct { depth: u16, is_last: bool } = undefined;
+
 /// The guides of a tree, one node at a time. Walk your own data in the order that
 /// it shows, and write each name after its guide. It keeps only which levels
 /// continue, so it needs no memory.

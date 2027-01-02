@@ -31,6 +31,18 @@ const Alignment = @import("../layout/rule.zig").Alignment;
 
 const Style = terminal_module.Style;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var key: stdx.Io.Terminal.Key = undefined;
+// docs:context var mouse: stdx.Io.Terminal.Mouse = undefined;
+// docs:context const rows: []const stdx.Io.Terminal.DataTable.Row = &.{};
+// docs:context const columns: []const stdx.Io.Terminal.DataTable.Column = &.{};
+// docs:context const filter: []const u8 = "";
+// docs:context const shown: []const usize = &.{};
+// docs:context var table: stdx.Io.Terminal.DataTable = undefined;
+// docs:context var services: []const []const u8 = undefined;
+// docs:context var open: *const fn ([]const u8) void = undefined;
+// docs:context const theme_options: stdx.Io.Terminal.DataTable.DrawOptions = .{};
+
 /// The type of this file: the state of one table.
 const DataTable = @This();
 

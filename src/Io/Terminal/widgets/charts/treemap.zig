@@ -20,6 +20,12 @@ const Rgb = terminal_module.Rgb;
 const Size = terminal_module.Size;
 const Position = terminal_module.Position;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var items: []const stdx.Io.Terminal.draw.TreemapItem = undefined;
+// docs:context var size: stdx.Io.Terminal.Size = undefined;
+// docs:context var cell: stdx.Io.Terminal.Position = undefined;
+// docs:context var selected: usize = undefined;
+
 /// The most items of one level. More fail an assertion.
 pub const treemap_items_max = 64;
 

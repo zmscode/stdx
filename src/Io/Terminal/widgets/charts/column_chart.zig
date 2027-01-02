@@ -11,6 +11,9 @@ const safe = @import("../text/safe.zig");
 const Style = terminal_module.Style;
 const Series = plot.Series;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+
 /// How `writeColumnChart` draws.
 ///
 /// ```zig

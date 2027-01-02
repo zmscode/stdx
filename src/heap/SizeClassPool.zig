@@ -14,6 +14,10 @@
 const std = @import("std");
 const assert = std.debug.assert;
 
+// docs:context var buffer: [64 * 1024]u8 = undefined;
+// docs:context var messages: stdx.heap.SizeClassPool(&.{ 64, 256 }) = undefined;
+// docs:context var message: []align(16) u8 = undefined;
+
 /// A pool of byte blocks over a buffer that the caller owns. Each block has the
 /// size of a class. It never allocates.
 ///

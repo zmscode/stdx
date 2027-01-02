@@ -2,7 +2,17 @@
 
 const values = @import("values.zig");
 
+// docs:context const point: stdx.grammars.svg.Point = .{ .x = 1, .y = 1 };
+
+// docs:context var svg: stdx.grammars.svg.Writer = undefined;
+
 /// A `<rect>`, which can have round corners.
+///
+/// ```zig
+/// // A card with round corners.
+/// const card: stdx.grammars.svg.Rectangle = .{ .width = 80, .height = 50, .rx = 4, .ry = 4 };
+/// const area = card.bounds();
+/// ```
 pub const Rectangle = struct {
     /// The left edge.
     x: f32 = 0,
@@ -33,6 +43,11 @@ pub const Rectangle = struct {
 };
 
 /// A `<circle>`.
+///
+/// ```zig
+/// const dot: stdx.grammars.svg.Circle = .{ .cx = 12, .cy = 12, .r = 3 };
+/// try svg.circle(dot, .{});
+/// ```
 pub const Circle = struct {
     /// The `x` of the centre.
     cx: f32 = 0,
@@ -43,6 +58,11 @@ pub const Circle = struct {
 };
 
 /// An `<ellipse>`.
+///
+/// ```zig
+/// const shadow: stdx.grammars.svg.Ellipse = .{ .cx = 12, .cy = 20, .rx = 8, .ry = 2 };
+/// try svg.ellipse(shadow, .{});
+/// ```
 pub const Ellipse = struct {
     /// The `x` of the centre.
     cx: f32 = 0,
@@ -55,6 +75,11 @@ pub const Ellipse = struct {
 };
 
 /// A `<line>`.
+///
+/// ```zig
+/// const axis: stdx.grammars.svg.Line = .{ .y1 = 20, .x2 = 100, .y2 = 20 };
+/// try svg.line(axis, .{ .stroke = .current_colour });
+/// ```
 pub const Line = struct {
     /// The `x` of the start.
     x1: f32 = 0,
@@ -67,6 +92,14 @@ pub const Line = struct {
 };
 
 /// One basic shape of a document.
+///
+/// ```zig
+/// const shape: stdx.grammars.svg.Shape = .{ .circle = .{ .r = 5 } };
+/// switch (shape) {
+///     .circle => |round| std.log.info("radius {d}", .{round.r}),
+///     .rect, .ellipse, .line, .polyline, .polygon, .path => {},
+/// }
+/// ```
 pub const Shape = union(enum) {
     /// A `<rect>`.
     rect: Rectangle,

@@ -28,6 +28,8 @@
 const std = @import("std");
 const debug = @import("../debug/debug.zig");
 
+// docs:context var top: stdx.math.TopK(u16, 2) = undefined;
+
 /// The count, range, mean and spread of a stream of finite numbers.
 ///
 /// ```zig

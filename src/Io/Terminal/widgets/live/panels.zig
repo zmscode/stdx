@@ -14,11 +14,16 @@ const Length = @import("../../../../math/layout.zig").Length;
 
 const Style = terminal_module.Style;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var tile: stdx.Io.Terminal.Region = undefined;
+
 /// Divides a region into rows and columns of equal size. The first tiles get the
 /// cells that do not divide.
 ///
 /// ```zig
 /// const top, const bottom = stdx.Io.Terminal.draw.grid(2, 3, area);
+/// top[0].print("requests", .{});
+/// bottom[2].print("errors", .{});
 /// ```
 ///
 /// Returns the tiles, as `tiles[row][column]`.

@@ -23,6 +23,9 @@ const safe = @import("../text/safe.zig");
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context var width: u16 = 80;
+// docs:context var view: stdx.Io.Terminal.draw.InlineView = undefined;
+
 /// The type of this file.
 const InlineView = @This();
 

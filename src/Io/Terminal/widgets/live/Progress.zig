@@ -24,6 +24,14 @@ const copy = @import("store.zig").copy;
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var tick: u64 = 0;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context var width: u16 = 80;
+// docs:context var build: stdx.Io.Terminal.Progress.Task = undefined;
+// docs:context var bytes_read: u64 = 0;
+// docs:context var files: []const []const u8 = &.{};
+
 /// The type of this file.
 const Progress = @This();
 

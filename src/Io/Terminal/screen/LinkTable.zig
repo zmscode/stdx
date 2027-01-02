@@ -8,6 +8,11 @@
 
 const std = @import("std");
 
+// docs:context var table: *LinkTable = undefined;
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context var uri: []const u8 = undefined;
+// docs:context var cell: @import("cell.zig").Cell = undefined;
+
 /// The type of this file: the links and their numbers.
 const LinkTable = @This();
 

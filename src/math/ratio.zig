@@ -7,6 +7,18 @@ const std = @import("std");
 const debug = @import("../debug/debug.zig");
 const fmt = @import("../fmt/fmt.zig");
 
+// docs:context var measured: f64 = undefined;
+// docs:context var used_bytes: f64 = undefined;
+// docs:context var total_bytes: f64 = undefined;
+// docs:context var bill: f64 = undefined;
+// docs:context var dropPacket: *const fn () void = undefined;
+// docs:context var hits: f64 = undefined;
+// docs:context var requests: f64 = undefined;
+// docs:context var loss: stdx.math.Probability = undefined;
+// docs:context var disk_failure: stdx.math.Probability = undefined;
+// docs:context var power_failure: stdx.math.Probability = undefined;
+// docs:context var random: std.Random = undefined;
+
 /// A number of hundredths, such as 25 %. It can be negative or more than 100,
 /// as a price change or a load can be. It is always finite.
 ///

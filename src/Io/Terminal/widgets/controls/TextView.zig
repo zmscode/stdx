@@ -18,6 +18,14 @@ const Lines = @import("../../screen/wrap.zig").Lines;
 const StyledText = @import("../../screen/StyledText.zig");
 const drawText = @import("../../screen/line.zig").drawText;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var view: stdx.Io.Terminal.TextView = undefined;
+// docs:context const log_text: []const u8 = "";
+// docs:context const source: []const u8 = "";
+// docs:context const file_text: []const u8 = "";
+// docs:context const finding: struct { line: usize } = undefined;
+
 /// The type of this file.
 const TextView = @This();
 const Style = terminal_module.Style;

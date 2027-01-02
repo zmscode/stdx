@@ -6,6 +6,9 @@ const graph_module = @import("graph.zig");
 const text_module = @import("text.zig");
 const order_module = @import("order.zig");
 
+// docs:context const graph = @import("graph.zig");
+// docs:context var calls: graph.Graph = undefined;
+
 const Graph = graph_module.Graph;
 const Place = graph_module.Place;
 const nodes_max = graph_module.nodes_max;

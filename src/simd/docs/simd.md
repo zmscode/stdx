@@ -45,14 +45,7 @@ additions, so it adds one value at a time.
 `sum` and `dot` keep four totals, so that the CPU can do four additions at the same
 time. Thus the order of the additions is not that of a simple loop.
 
-One measurement on an Apple M6 with `-O fast` and 65,536 items, the median of 2,000
-runs:
-
-- `f32` sum: about 33 µs for a loop, and 2.5 µs for `sum`.
-- `u32` sum: about 15 µs for a loop, and 2 µs for `sum`.
-- `f32` dot product: about 35 µs for a loop, and 4 µs for `dot`.
-- One of 4 bytes, no match: about 29 µs for `std.mem.findAny`, and 2 µs for
-  `findAny`.
+[benchmark.md](benchmark.md) has the measured speed.
 
 For integers, `sum` adds in a type that is wider than `T`, then
 checks the result. Thus no step can overflow, and a sum that fits never panics.

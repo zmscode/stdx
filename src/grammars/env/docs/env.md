@@ -15,7 +15,7 @@ struct into a `.env` file.
 - `load`: a struct from the environment and a `.env` file.
 - `read`: a struct from a map of variables, with no file.
 
-#### The file
+### The file
 
 - `parse`: the variables of a `.env` text into a map.
 - `Entries`: one variable at a time, with its line.
@@ -58,11 +58,6 @@ struct into a `.env` file.
   From a file, `load` also gives the line, and column 0.
 
 ### The format of a `.env` file
-
-- `parse`: the variables of a `.env` text into a map.
-- `Entries`: one variable at a time, with its line.
-
-## The file
 
 ```text
 # A comment.

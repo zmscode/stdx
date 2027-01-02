@@ -422,7 +422,10 @@ pub fn format(
 /// std.debug.assert(std.mem.startsWith(u8, json, "{\"id\":\"00000000-"));
 /// ```
 ///
-/// Errors: those of the writer.
+/// Errors: those of the writer, such as `error.WriteFailed`.
+///
+/// The error set is inferred, because `json` is `anytype` and `std.json` calls
+/// this function.
 pub fn jsonStringify(
     /// The UUID.
     uuid: Uuid,
@@ -447,6 +450,9 @@ pub fn jsonStringify(
 /// Errors:
 /// - `error.UnexpectedToken`: the value is not the text form of a UUID.
 /// - The errors of `std.json` for bad JSON or a failed allocation.
+///
+/// The error set is inferred, because `source` is `anytype`. Its errors depend on
+/// the type of the scanner or reader that `std.json` gives.
 pub fn jsonParse(
     /// Holds the string while it is parsed, when necessary. `std.json` gives an arena.
     allocator: std.mem.Allocator,

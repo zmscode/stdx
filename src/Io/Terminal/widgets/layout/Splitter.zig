@@ -4,6 +4,8 @@
 //! var split: stdx.Io.Terminal.Splitter = .{ .percent = 30, .min = 12 };
 //! // In each frame:
 //! const side, const main = split.areas(body);
+//! side.print("files", .{});
+//! main.print("text", .{});
 //! // For each mouse event:
 //! if (split.handle(mouse)) continue;
 //! ```
@@ -15,6 +17,14 @@ const Region = @import("../../screen/Region.zig");
 const Pointer = @import("../../escape/pointer.zig").Pointer;
 
 const Position = terminal_module.Position;
+// docs:context var split: stdx.Io.Terminal.Splitter = undefined;
+// docs:context var body: stdx.Io.Terminal.Region = undefined;
+// docs:context var main: stdx.Io.Terminal.Region = undefined;
+// docs:context var mouse: stdx.Io.Terminal.Mouse = undefined;
+// docs:context var mouse_position: stdx.Io.Terminal.Position = undefined;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context var mark: *const fn () void = undefined;
+
 /// The type of this file.
 const Splitter = @This();
 
@@ -57,6 +67,8 @@ first: u16 = 0,
 ///
 /// ```zig
 /// const top, const bottom = split.areas(main);
+/// top.print("log", .{});
+/// bottom.print("status", .{});
 /// ```
 ///
 /// Returns the first part and the second part.

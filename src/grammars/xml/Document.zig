@@ -9,7 +9,17 @@ const Writer = @import("Writer.zig");
 
 const Document = @This();
 
+// docs:context const text: []const u8 = "<svg/>";
+// docs:context var element: stdx.grammars.xml.Document.Index = undefined;
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context var buffers: stdx.grammars.xml.Writer.Buffers = undefined;
+
 /// What a node of the tree is.
+///
+/// ```zig
+/// const kind: stdx.grammars.xml.Document.Kind = document.tree.get(element).kind;
+/// if (kind == .element) std.log.info("{s}", .{document.content(element)});
+/// ```
 pub const Kind = enum {
     /// The root of the tree, which holds the root element and the comments
     /// around it.
@@ -31,6 +41,12 @@ pub const Tree = syntax.Tree(Kind);
 pub const Index = Tree.Index;
 
 /// What a node holds beside its place.
+///
+/// ```zig
+/// // The name of an element, and the number of its attributes.
+/// const data: stdx.grammars.xml.Document.Data = document.data.get(0);
+/// std.log.info("{s}: {d}", .{ data.content, data.attributes_len });
+/// ```
 pub const Data = struct {
     /// The name of an element, or the bytes of a text, a CDATA part or a comment
     /// as the file has them. Empty for the document.
@@ -42,6 +58,14 @@ pub const Data = struct {
 };
 
 /// One attribute of one element.
+///
+/// ```zig
+/// // Look at all attributes of all elements.
+/// for (0..document.attributes.len) |number| {
+///     const entry: stdx.grammars.xml.Document.Attribute = document.attributes.get(number);
+///     std.log.info("{s}={s}", .{ entry.name, entry.value });
+/// }
+/// ```
 pub const Attribute = struct {
     /// The element.
     owner: Index,

@@ -15,6 +15,9 @@ const Io = std.Io;
 const RawMode = @import("../Io/Terminal/input/RawMode.zig");
 const windows_console = @import("windows_console.zig");
 
+// docs:context var raw: stdx.Io.Terminal.RawMode = undefined;
+// docs:context var guard: stdx.os.TerminalGuard = undefined;
+
 /// This file as a type. Its value proves that `install` was called.
 const TerminalGuard = @This();
 

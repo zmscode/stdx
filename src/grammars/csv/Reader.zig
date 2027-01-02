@@ -8,6 +8,14 @@ const Io = std.Io;
 const syntax = @import("../../syntax/syntax.zig");
 const records_module = @import("records.zig");
 
+// docs:context var input: *std.Io.Reader = undefined;
+// docs:context var record: [4096]u8 = undefined;
+// docs:context var fields: [16][]const u8 = undefined;
+// docs:context const Sale = struct { item: []const u8, price: u32 };
+// docs:context var total: u64 = 0;
+
+// docs:context var reader: stdx.grammars.csv.Reader = undefined;
+
 /// The reader type, which is this file.
 const Reader = @This();
 

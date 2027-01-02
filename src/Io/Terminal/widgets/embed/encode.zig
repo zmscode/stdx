@@ -14,6 +14,10 @@ const Key = input_parser.Key;
 const Mouse = input_parser.Mouse;
 const Modes = Emulator.Modes;
 
+// docs:context var out: std.Io.Writer = undefined;
+// docs:context var modes: @import("Emulator.zig").Modes = undefined;
+// docs:context var event: @import("../../input/input_parser.zig").Mouse = undefined;
+
 /// Writes the bytes of a key.
 ///
 /// ```zig

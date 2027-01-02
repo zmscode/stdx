@@ -6,6 +6,13 @@ const syntax = @import("../../syntax/syntax.zig");
 const linear = @import("../../math/linear.zig");
 const number = @import("number.zig");
 
+// docs:context const x: f32 = 1;
+// docs:context const y: f32 = 2;
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context const value: []const u8 = "scale(2)";
+// docs:context var list: stdx.grammars.svg.Transforms = undefined;
+// docs:context const apply = struct { fn call(_: anytype) !void {} }.call;
+
 /// A transform as a matrix of 3 by 3, for points with a third part of 1.
 pub const Matrix = linear.Matrix(f32, 3, 3);
 
@@ -17,6 +24,11 @@ pub const TransformError = error{
 };
 
 /// A move of the origin.
+///
+/// ```zig
+/// const move: stdx.grammars.svg.Transform = .{ .translate = stdx.grammars.svg.Translate{ .x = 10 } };
+/// try out.print("{f}", .{move});
+/// ```
 pub const Translate = struct {
     /// The horizontal move.
     x: f32,
@@ -25,6 +37,12 @@ pub const Translate = struct {
 };
 
 /// A change of size.
+///
+/// ```zig
+/// // Twice as wide, with the same height.
+/// const wide: stdx.grammars.svg.Transform = .{ .scale = stdx.grammars.svg.Scale{ .x = 2, .y = 1 } };
+/// try out.print("{f}", .{wide});
+/// ```
 pub const Scale = struct {
     /// The horizontal factor.
     x: f32,
@@ -33,6 +51,12 @@ pub const Scale = struct {
 };
 
 /// A turn round a point.
+///
+/// ```zig
+/// // A quarter turn about the centre of a 24 by 24 image.
+/// const turn: stdx.grammars.svg.Transform = .{ .rotate = stdx.grammars.svg.Rotate{ .degrees = 90, .cx = 12, .cy = 12 } };
+/// try out.print("{f}", .{turn});
+/// ```
 pub const Rotate = struct {
     /// The angle. A positive angle turns the `x` axis towards the `y` axis.
     degrees: f32,

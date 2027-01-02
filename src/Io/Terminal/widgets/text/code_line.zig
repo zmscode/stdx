@@ -10,6 +10,9 @@ const highlight = @import("highlight.zig");
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context const Canvas = @import("../canvas.zig").Canvas;
+// docs:context var canvas: Canvas = undefined;
+
 /// A part of a line, in bytes.
 ///
 /// ```zig
@@ -91,6 +94,10 @@ const Run = struct {
 /// them, and the attributes of both.
 ///
 /// Returns the style.
+///
+/// ```zig
+/// const style = over(.{ .bold = true }, .{ .foreground = .{ .basic = .cyan } }); // bold and cyan
+/// ```
 pub fn over(
     /// The style below.
     base: Style,
@@ -129,6 +136,10 @@ fn cellsOf(
 /// Gives the cells of a line as `writeCodeLine` shows it.
 ///
 /// Returns the number of cells.
+///
+/// ```zig
+/// const cells = lineWidth("\tconst a = 1;", 4); // 4 for the tab, and 12 for the rest
+/// ```
 pub fn lineWidth(
     /// One line. Any bytes are permitted.
     text: []const u8,
@@ -174,6 +185,11 @@ fn styleAt(
 /// Returns the cells that it used.
 ///
 /// Errors: those of `writeStyled`.
+///
+/// ```zig
+/// // Write a line of source, cut to 40 cells.
+/// const used = try writeCodeLine(&canvas, "const a = 1;", .{ .width = 40 });
+/// ```
 pub fn writeCodeLine(
     /// Gets the line.
     canvas: *Canvas,

@@ -6,6 +6,8 @@
 const std = @import("std");
 const Io = std.Io;
 
+// docs:context var source: *std.Io.Reader = undefined;
+
 /// The number of bytes in one block: the vector length that the target suggests,
 /// or 16.
 const width = std.simd.suggestVectorLength(u8) orelse 16;

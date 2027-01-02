@@ -7,6 +7,8 @@ const Canvas = @import("../canvas.zig").Canvas;
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+
 /// The characters of a diverging bar. Each one takes one cell, and a half is
 /// empty for a set with no half cells.
 ///

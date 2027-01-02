@@ -41,9 +41,7 @@ An input can give bad pivots again and again. After about `2 * log2(len)` rounds
 the function sorts the part that remains with `std.mem.sortUnstable`. Thus the
 cost has a limit.
 
-One measurement on an Apple M6 with `-O fast`, on 1,000,000 random `u64` values,
-the median of 21 runs: `select` took about 9 ms and `std.mem.sortUnstable` about
-27 ms.
+[benchmark.md](benchmark.md) has the measured speed.
 
 ## Limits
 

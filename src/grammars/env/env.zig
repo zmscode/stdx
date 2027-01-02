@@ -19,6 +19,10 @@ const syntax = @import("../../syntax/syntax.zig");
 const entries_module = @import("entries.zig");
 const value_text = @import("../value.zig");
 
+// docs:context const Settings = struct { database_url: []const u8, port: u16 = 8080 };
+// docs:context var init: std.process.Init = undefined;
+// docs:context var out: *std.Io.Writer = undefined;
+
 /// The lines of a `.env` text, one variable at a time.
 pub const Entries = entries_module.Entries;
 /// One variable of a `.env` text.

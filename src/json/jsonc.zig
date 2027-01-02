@@ -3,6 +3,10 @@
 const std = @import("std");
 const scan = @import("scan.zig");
 
+// docs:context const jsonc = @import("jsonc.zig");
+// docs:context const Settings = struct { port: u16 = 8080 };
+// docs:context const text: []const u8 = "{}";
+
 /// The three bytes of the UTF-8 byte order mark. Some editors write them at the
 /// start of a file.
 pub const byte_order_mark = "\xEF\xBB\xBF";

@@ -4,7 +4,6 @@
 //! It depends only on `std`, so a tool can compile it together with `runner.zig`.
 //!
 //! ```zig
-//! const std = @import("std");
 //! const Bench = @import("bench").Bench;
 //!
 //! pub const sizes = [_]usize{ 1_000, 10_000 };
@@ -21,6 +20,13 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
+
+// docs:context const bench = @import("bench");
+// docs:context const Root = struct {};
+// docs:context const benchmarks = struct {};
+// docs:context var cases: []const bench.Case = undefined;
+// docs:context var result: bench.Result = undefined;
+// docs:context var file_writer: std.Io.File.Writer = undefined;
 
 /// The most iterations in one sample.
 const iteration_count_max = 1 << 32;
@@ -102,7 +108,10 @@ pub const Bench = struct {
     /// the clock only between samples, and not in each iteration.
     ///
     /// ```zig
-    /// while (b.loop()) b.keep(parse(input));
+    /// fn benchHash(b: *bench.Bench) !void {
+    ///     const input = "the data that each iteration reads";
+    ///     while (b.loop()) b.keep(std.hash.Wyhash.hash(0, input));
+    /// }
     /// ```
     ///
     /// Returns `false` when there are enough samples. The timer then stops.
@@ -125,8 +134,11 @@ pub const Bench = struct {
     /// This is not the memory that the work allocates, which `gpa` counts.
     ///
     /// ```zig
-    /// b.setIterationBytes(input.len);
-    /// while (b.loop()) b.keep(parse(input));
+    /// fn benchHash(b: *bench.Bench) !void {
+    ///     const input = "the data that each iteration reads";
+    ///     b.setIterationBytes(input.len);
+    ///     while (b.loop()) b.keep(std.hash.Wyhash.hash(0, input));
+    /// }
     /// ```
     pub fn setIterationBytes(
         /// The benchmark.
@@ -145,7 +157,10 @@ pub const Bench = struct {
     /// give such an input to `keep` first.
     ///
     /// ```zig
-    /// while (b.loop()) b.keep(std.hash.Wyhash.hash(0, bytes));
+    /// fn benchHash(b: *bench.Bench) !void {
+    ///     const bytes = "the data that each iteration reads";
+    ///     while (b.loop()) b.keep(std.hash.Wyhash.hash(0, bytes));
+    /// }
     /// ```
     pub inline fn keep(
         /// The benchmark.
@@ -485,7 +500,7 @@ pub fn run(
 /// One benchmark that `cases` found.
 ///
 /// ```zig
-/// for (comptime bench.cases(@import("benchmarks"))) |case| {
+/// for (comptime bench.cases(benchmarks)) |case| { // benchmarks is a root file of yours
 ///     // A case with sizes runs one time for each size.
 ///     std.debug.print("{s}: {d} sizes\n", .{ case.name, case.sizes.len });
 /// }
@@ -508,7 +523,7 @@ pub const Case = struct {
 ///
 /// ```zig
 /// // benchmarks.zig has: pub const hash = @import("hash_bench.zig");
-/// for (comptime bench.cases(@import("benchmarks"))) |case| std.debug.print("{s}\n", .{case.name});
+/// for (comptime bench.cases(benchmarks)) |case| std.debug.print("{s}\n", .{case.name});
 /// ```
 ///
 /// Returns the benchmarks, in the order of the declarations. Call it at compile

@@ -15,6 +15,9 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 
+// docs:context const Server = struct { fn init(_: std.mem.Allocator) !@This() { return .{}; } fn run(_: *@This()) !void {} fn deinit(_: *@This()) void {} };
+// docs:context var startup: stdx.heap.StartupAllocator = undefined;
+
 /// The wrapper, which is this file.
 const StartupAllocator = @This();
 

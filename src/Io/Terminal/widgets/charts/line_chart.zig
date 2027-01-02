@@ -13,6 +13,18 @@ const Marks = dots_module.Marks;
 const Series = plot.Series;
 const Bounds = plot.Bounds;
 
+// docs:context const draw = stdx.Io.Terminal.draw;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var drawn: draw.ChartPlot = undefined;
+// docs:context var series: []const stdx.Io.Terminal.draw.Series = undefined;
+// docs:context var options: draw.LineChartOptions = undefined;
+// docs:context var mouse: stdx.Io.Terminal.Mouse = undefined;
+// docs:context var times: []const f64 = undefined;
+// docs:context var column: u16 = undefined;
+// docs:context var cell: stdx.Io.Terminal.Position = undefined;
+// docs:context var status: stdx.Io.Terminal.Region = undefined;
+// docs:context var format: *const fn (f64) []const u8 = undefined;
+
 /// The most cells of a plot. A larger plot has fewer rows.
 pub const plot_cells_max = 32 * 1024;
 
@@ -65,7 +77,7 @@ pub const LineChartOptions = struct {
 /// The values of one series in one column of a plot.
 ///
 /// ```zig
-/// if (drawn.sample(series, column)) |sample| status.print(format(sample.high), .{});
+/// if (drawn.sample(series[0], column)) |sample| status.print(format(sample.high), .{});
 /// ```
 pub const ChartSample = struct {
     /// The first value of the column, as an index of `values`.

@@ -15,6 +15,13 @@ const input_parser = @import("../../input/input_parser.zig");
 const glyph_module = @import("../../screen/glyph.zig");
 const Region = @import("../../screen/Region.zig");
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context const line: stdx.Io.Terminal.Region = undefined;
+// docs:context const below: stdx.Io.Terminal.Region = undefined;
+// docs:context var tabs: stdx.Io.Terminal.Tabs = undefined;
+// docs:context var drawInfo: *const fn (stdx.Io.Terminal.Region) void = undefined;
+
 /// The type of this file.
 const Tabs = @This();
 const Style = terminal_module.Style;

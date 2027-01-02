@@ -21,6 +21,12 @@ const draw_module = @import("../draw.zig");
 const Region = @import("../../screen/Region.zig");
 const Lines = @import("../../screen/wrap.zig").Lines;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context var result: stdx.Io.Terminal.Dialog.Result = undefined;
+// docs:context var open_dialog: ?stdx.Io.Terminal.Dialog = undefined;
+// docs:context var quit: *const fn () anyerror!void = undefined;
+
 /// The type of this file.
 const Dialog = @This();
 const Style = terminal_module.Style;
@@ -65,7 +71,7 @@ pub const DrawOptions = struct {
 /// ```zig
 /// // Close the dialog when the user chose a button or pressed Escape.
 /// switch (result) {
-///     .chosen, .cancelled => dialog = null,
+///     .chosen, .cancelled => open_dialog = null,
 ///     .used, .ignored => {},
 /// }
 /// ```

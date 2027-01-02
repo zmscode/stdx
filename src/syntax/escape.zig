@@ -4,6 +4,8 @@ const std = @import("std");
 const Io = std.Io;
 const simd = @import("../simd/simd.zig");
 
+// docs:context var out: *std.Io.Writer = undefined;
+
 /// A byte that a format cannot hold as it is, and what to write for it.
 ///
 /// ```zig
@@ -17,6 +19,12 @@ pub const Escape = struct {
 };
 
 /// An escape that `matchEscape` found.
+///
+/// ```zig
+/// const escapes = [_]stdx.syntax.Escape{.{ .byte = '<', .text = "&lt;" }};
+/// const found: ?stdx.syntax.Escaped = stdx.syntax.matchEscape("&lt;a", &escapes);
+/// if (found) |escaped| std.log.info("{c}, {d} bytes", .{ escaped.byte, escaped.len });
+/// ```
 pub const Escaped = struct {
     /// The byte that the text stands for.
     byte: u8,

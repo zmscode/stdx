@@ -7,9 +7,16 @@
 
 const std = @import("std");
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var field: stdx.Io.Terminal.TextField = undefined;
+
 /// Passes a text that is not empty and not only spaces.
 ///
 /// Returns the message, or `null`.
+///
+/// ```zig
+/// const message = stdx.Io.Terminal.checks.required("  "); // "enter a value"
+/// ```
 pub fn required(
     /// The typed text.
     text: []const u8,
@@ -22,6 +29,10 @@ pub fn required(
 /// shows that it exists.
 ///
 /// Returns the message, or `null`.
+///
+/// ```zig
+/// const message = stdx.Io.Terminal.checks.email("ada@example.com"); // null
+/// ```
 pub fn email(
     /// The typed text.
     text: []const u8,
@@ -46,6 +57,10 @@ pub fn email(
 /// Passes a whole number of 0 or more that a `u64` holds.
 ///
 /// Returns the message, or `null`.
+///
+/// ```zig
+/// const message = stdx.Io.Terminal.checks.wholeNumber("-1"); // "give a whole number"
+/// ```
 pub fn wholeNumber(
     /// The typed text.
     text: []const u8,

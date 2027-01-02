@@ -17,6 +17,11 @@ const safe = @import("../text/safe.zig");
 
 const Style = terminal_module.Style;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var retries: stdx.Io.Terminal.NumberStepper = undefined;
+// docs:context var apply: *const fn (i64) void = undefined;
+
 /// The type of this file.
 const NumberStepper = @This();
 
@@ -77,6 +82,11 @@ pub const Options = struct {
 /// Gives the value inside the limits.
 ///
 /// Returns the number.
+///
+/// ```zig
+/// // `value` can be out of the limits when the program sets it.
+/// const count = retries.clamped();
+/// ```
 pub fn clamped(
     /// The control.
     stepper: NumberStepper,

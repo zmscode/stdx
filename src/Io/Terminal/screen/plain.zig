@@ -11,11 +11,18 @@ const Colour = terminal_module.Colour;
 const Error = terminal_module.StyleError;
 const Cell = cell_module.Cell;
 
+// docs:context var screen: @import("Screen.zig") = undefined;
+
 /// The most bytes of cells with one style that go out in one write.
 const run_len_max = 256;
 
 /// Writes the rows of `screen`, with no spaces at the end of a line and no empty
 /// lines at the end. See `Screen.writeLines`.
+///
+/// ```zig
+/// // Writes the rows that show something, each with its styles.
+/// try writeLines(&screen, terminal);
+/// ```
 pub fn writeLines(
     /// The screen.
     screen: *const Screen,
@@ -57,6 +64,12 @@ fn isBlank(
 
 /// Writes one row, with one style code for each run of cells that look the same,
 /// and no new line.
+///
+/// ```zig
+/// // The first row of the screen, with its styles, on its own line.
+/// try writeRow(&screen, terminal, 0);
+/// try terminal.writer.writeByte('\n');
+/// ```
 ///
 /// Errors: those of `writeStyled`.
 pub fn writeRow(

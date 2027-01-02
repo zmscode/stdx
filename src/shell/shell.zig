@@ -15,6 +15,12 @@ const Io = std.Io;
 const split_module = @import("split.zig");
 const expand_module = @import("expand.zig");
 
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context var init: std.process.Init = undefined;
+// docs:context var dialect: Dialect = undefined;
+// docs:context var path: []const u8 = undefined;
+// docs:context var name: []const u8 = undefined;
+
 /// The words of a command line.
 pub const Words = split_module.Words;
 /// Why a text cannot be split.

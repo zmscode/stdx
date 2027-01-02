@@ -29,6 +29,16 @@ const History = @import("History.zig");
 const commands = @import("commands.zig");
 const encode = @import("encode.zig");
 
+// docs:context var out: std.Io.Writer.Allocating = undefined;
+// docs:context var input: std.Io.Writer = undefined;
+// docs:context var child: std.Io.Writer = undefined;
+// docs:context var chunk: []const u8 = undefined;
+// docs:context var grid: @import("Grid.zig") = undefined;
+// docs:context var columns: u16 = undefined;
+// docs:context var area: @import("../../screen/Region.zig") = undefined;
+// docs:context var screen: stdx.Io.Terminal.Screen = undefined;
+// docs:context var mouse: stdx.Io.Terminal.Mouse = undefined;
+
 const Cell = cell_module.Cell;
 const Style = terminal_module.Style;
 const Size = terminal_module.Size;
@@ -66,6 +76,11 @@ pub const Source = enum {
 };
 
 /// The modes that the program can turn on and off.
+///
+/// ```zig
+/// // A program that asks for drag events in the SGR form.
+/// const modes: stdx.Io.Terminal.Emulator.Modes = .{ .mouse = .drags, .sgr_mouse = true };
+/// ```
 pub const Modes = struct {
     /// The arrow keys send `ESC O` codes.
     application_cursor: bool = false,
@@ -89,6 +104,10 @@ pub const Modes = struct {
     sgr_mouse: bool = false,
 
     /// Which mouse events the program wants.
+    ///
+    /// ```zig
+    /// const wants_clicks = emulator.modes.mouse != .off;
+    /// ```
     pub const Mouse = enum {
         /// None.
         off,
@@ -102,6 +121,11 @@ pub const Modes = struct {
 };
 
 /// The set of characters of the bytes below `0x80`.
+///
+/// ```zig
+/// // After `ESC ( 0`, the byte `q` shows as a horizontal line.
+/// const draws_boxes = emulator.charsets[emulator.shift] == .graphics;
+/// ```
 pub const Charset = enum {
     /// ASCII.
     ascii,
@@ -110,6 +134,13 @@ pub const Charset = enum {
 };
 
 /// The cursor that `ESC 7` keeps.
+///
+/// ```zig
+/// // The kept cursor of the usual screen, which `ESC 8` puts back.
+/// const kept = emulator.saved[0];
+/// emulator.row = kept.row;
+/// emulator.column = kept.column;
+/// ```
 pub const Saved = struct {
     /// The row.
     row: u16 = 0,

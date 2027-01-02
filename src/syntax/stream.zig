@@ -6,6 +6,9 @@ const Io = std.Io;
 const Place = @import("Diagnostic.zig").Place;
 const scan = @import("scan.zig");
 
+// docs:context var record: [256]u8 = undefined;
+// docs:context var len: usize = 0;
+
 /// A source and the place of its next byte. It does not allocate.
 ///
 /// ```zig

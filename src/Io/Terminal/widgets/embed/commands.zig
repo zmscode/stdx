@@ -10,6 +10,10 @@ const Parser = @import("parser.zig");
 const sgr = @import("sgr.zig");
 const safe_glyph = @import("../../screen/glyph.zig");
 
+// docs:context const commands = @import("commands.zig");
+// docs:context var emulator: @import("Emulator.zig") = undefined;
+// docs:context var parsed: @import("parser.zig").Csi = undefined;
+
 /// Does a control byte.
 ///
 /// ```zig

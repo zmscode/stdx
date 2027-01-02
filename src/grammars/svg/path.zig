@@ -6,10 +6,27 @@ const syntax = @import("../../syntax/syntax.zig");
 const geometry = @import("../../math/geometry.zig");
 const number = @import("number.zig");
 
+// docs:context var out: *std.Io.Writer = undefined;
+// docs:context const command: stdx.grammars.svg.Command = .{ .vertical_to = 1 };
+// docs:context const step: stdx.grammars.svg.Step = .{ .command = .{ .vertical_to = 1 } };
+// docs:context const d: []const u8 = "M0 0";
+// docs:context var path: stdx.grammars.svg.PathData = undefined;
+// docs:context var count: usize = 0;
+// docs:context const draw = struct { fn call(_: anytype) !void {} }.call;
+
 /// A point of SVG. Its `y` goes down.
 pub const Point = geometry.Geometry(f32, .{}).Point;
 
 /// A curve with two control points.
+///
+/// ```zig
+/// const curve: stdx.grammars.svg.Cubic = .{
+///     .first = .{ .x = 0, .y = 5 },
+///     .second = .{ .x = 5, .y = 5 },
+///     .to = .{ .x = 5, .y = 0 },
+/// };
+/// try out.print("{f}", .{stdx.grammars.svg.Command{ .cubic_to = curve }});
+/// ```
 pub const Cubic = struct {
     /// The control point of the start.
     first: Point,
@@ -20,6 +37,12 @@ pub const Cubic = struct {
 };
 
 /// A curve whose first control point mirrors that of the curve before it.
+///
+/// ```zig
+/// // The first control point mirrors the one of the last curve.
+/// const curve: stdx.grammars.svg.SmoothCubic = .{ .second = .{ .x = 5, .y = 5 }, .to = .{ .x = 10, .y = 0 } };
+/// try out.print("{f}", .{stdx.grammars.svg.Command{ .smooth_cubic_to = curve }});
+/// ```
 pub const SmoothCubic = struct {
     /// The control point of the end.
     second: Point,
@@ -28,6 +51,11 @@ pub const SmoothCubic = struct {
 };
 
 /// A curve with one control point.
+///
+/// ```zig
+/// const curve: stdx.grammars.svg.Quadratic = .{ .control = .{ .x = 5, .y = 10 }, .to = .{ .x = 10, .y = 0 } };
+/// try out.print("{f}", .{stdx.grammars.svg.Command{ .quadratic_to = curve }});
+/// ```
 pub const Quadratic = struct {
     /// The control point.
     control: Point,
@@ -36,6 +64,12 @@ pub const Quadratic = struct {
 };
 
 /// A part of an ellipse.
+///
+/// ```zig
+/// // A half circle with a radius of 5.
+/// const arc: stdx.grammars.svg.Arc = .{ .rx = 5, .ry = 5, .sweep = true, .to = .{ .x = 10, .y = 0 } };
+/// try out.print("{f}", .{stdx.grammars.svg.Command{ .arc_to = arc }});
+/// ```
 pub const Arc = struct {
     /// The horizontal radius.
     rx: f32,
@@ -124,6 +158,12 @@ pub const Command = union(enum) {
 };
 
 /// A command as the path data has it.
+///
+/// ```zig
+/// // A relative step moves from the current point.
+/// const right: stdx.grammars.svg.Step = .{ .command = .{ .horizontal_to = 4 }, .is_relative = true };
+/// try out.print("{f}", .{right}); // h 4
+/// ```
 pub const Step = struct {
     /// The command and its numbers.
     command: Command,
@@ -208,7 +248,7 @@ pub const PathData = struct {
     /// move it is a line.
     ///
     /// ```zig
-    /// while (try path.next()) |step| count += 1;
+    /// while (try path.next()) |_| count += 1;
     /// ```
     ///
     /// Returns the command, or `null` at the end.

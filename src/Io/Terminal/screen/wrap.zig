@@ -3,6 +3,9 @@
 const std = @import("std");
 const glyph_module = @import("glyph.zig");
 
+// docs:context var print: *const fn ([]const u8) anyerror!void = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+
 /// Gives one line at a time. It allocates no memory.
 ///
 /// ```zig
@@ -29,7 +32,8 @@ pub const Lines = struct {
     /// that is wider than a line gets a line of its own.
     ///
     /// ```zig
-    /// while (lines.next()) |line| area.row(row).print(line, .{});
+    /// var row: u16 = 0;
+    /// while (lines.next()) |line| : (row += 1) area.row(row).print(line, .{});
     /// ```
     ///
     /// Returns the line, or `null` after the last one or when `width` is 0. The line

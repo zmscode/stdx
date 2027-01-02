@@ -37,6 +37,15 @@ const TerminalView = @import("TerminalView.zig");
 
 const Size = terminal_module.Size;
 
+// docs:context var init: std.process.Init = undefined;
+// docs:context var session: *stdx.Io.Terminal.Session = undefined;
+// docs:context var pane: *stdx.Io.Terminal.TerminalPane = undefined;
+// docs:context var options: stdx.Io.Terminal.TerminalPane.Options = undefined;
+// docs:context var area: @import("../../screen/Region.zig") = undefined;
+// docs:context var frame: @import("../../screen/Region.zig") = undefined;
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var focus: usize = undefined;
+
 /// This file is the type itself.
 const TerminalPane = @This();
 
@@ -355,7 +364,10 @@ pub fn handle(
 /// Tells how the program ended.
 ///
 /// ```zig
-/// if (pane.status()) |term| report(term);
+/// if (pane.status()) |term| {
+///     // The program ended. An exit with 0 is a success.
+///     if (term == .exited) std.debug.assert(term.exited == 0);
+/// }
 /// ```
 ///
 /// Returns `null` while it runs, or while output is still to come.

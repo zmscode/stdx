@@ -24,6 +24,13 @@ const Scroller = @import("Scroller.zig");
 const Style = terminal_module.Style;
 const Error = terminal_module.StyleError;
 
+// docs:context var event: stdx.Io.Terminal.Event = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context const source: []const u8 = "";
+// docs:context const path: []const u8 = "src/main.zig";
+// docs:context var block: stdx.Io.Terminal.CodeBlock = undefined;
+// docs:context const finding: struct { line: usize } = undefined;
+
 /// The type of this file.
 const CodeBlock = @This();
 

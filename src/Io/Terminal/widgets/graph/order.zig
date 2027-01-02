@@ -7,6 +7,10 @@ const graph_module = @import("graph.zig");
 const text_module = @import("text.zig");
 const LayoutOptions = @import("layout.zig").LayoutOptions;
 
+// docs:context const layout_module = @import("layout.zig");
+// docs:context const calls: @import("graph.zig").Graph = .{ .nodes = &.{ .{ .label = "main" }, .{ .label = "parse" } }, .edges = &.{.{ .from = 0, .to = 1 }} };
+// docs:context var places: [2]@import("graph.zig").Place = undefined;
+
 const Graph = graph_module.Graph;
 const Place = graph_module.Place;
 const nodes_max = graph_module.nodes_max;
@@ -114,6 +118,12 @@ const Work = struct {
 };
 
 /// Gives the nodes their places. The sizes of `places` are set already.
+///
+/// ```zig
+/// // The two nodes have sizes from `measure`, and one layer each.
+/// layout_module.measure(calls, &places);
+/// arrange(calls, &.{ 0, 1 }, &places, .{});
+/// ```
 pub fn arrange(
     /// The nodes and edges, which are valid.
     graph: Graph,

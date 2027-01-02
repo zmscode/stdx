@@ -1,6 +1,6 @@
 //! A screen in memory. It writes only the cells that changed to the terminal. A
 //! cell is one place of the grid of a terminal: one line high and one character
-//! wide.
+//! wide. The overview is in `docs/screen.md`.
 //!
 //! ```zig
 //! var screen: stdx.Io.Terminal.Screen = try .init(gpa, size);
@@ -25,6 +25,12 @@ const Pointer = @import("../escape/pointer.zig").Pointer;
 
 const Size = terminal_module.Size;
 const Position = terminal_module.Position;
+// docs:context var size: stdx.Io.Terminal.Size = undefined;
+// docs:context var new_size: stdx.Io.Terminal.Size = undefined;
+// docs:context var rows: []const []const []const u8 = undefined;
+// docs:context var state: stdx.Io.Terminal.ListState = undefined;
+// docs:context var out: std.Io.Writer.Allocating = undefined;
+
 /// The type of this file: a screen in memory.
 const Screen = @This();
 
@@ -223,7 +229,7 @@ pub fn render(
 /// show. The `mode` of `terminal` decides if it gets style codes.
 ///
 /// ```zig
-/// stdx.Io.Terminal.draw.writeTable(screen.area(), rows, &state, .{});
+/// stdx.Io.Terminal.draw.writeTable(screen.area(), rows, &state, .{ .widths = &.{ .fill, .{ .fixed = 6 } } });
 /// try screen.writeLines(terminal);
 /// ```
 ///

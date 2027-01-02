@@ -93,6 +93,11 @@ pub const ReferenceError = error{
 };
 
 /// One reference, such as `&amp;` or `&#10;`.
+///
+/// ```zig
+/// const reference: Reference = try readReference("&amp;");
+/// std.log.info("code {d}, {d} bytes", .{ reference.code, reference.len });
+/// ```
 pub const Reference = struct {
     /// The character that it stands for.
     code: u21,

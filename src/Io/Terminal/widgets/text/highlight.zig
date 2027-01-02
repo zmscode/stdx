@@ -16,6 +16,15 @@ const Span = @import("../../screen/StyledText.zig").Span;
 
 const Style = terminal_module.Style;
 
+// docs:context var view: stdx.Io.Terminal.TextView = undefined;
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context const source: []const u8 = "";
+// docs:context const path: []const u8 = "src/main.zig";
+// docs:context const theme: stdx.Io.Terminal.highlight.Theme = .{};
+// docs:context var token: stdx.Io.Terminal.highlight.Token = undefined;
+// docs:context const line: []const u8 = "";
+// docs:context var count: *const fn (stdx.Io.Terminal.highlight.Token) void = undefined;
+
 /// The longest line that gets a highlight, in bytes. The rest of a longer line
 /// has no token.
 pub const line_len_max = 2048;

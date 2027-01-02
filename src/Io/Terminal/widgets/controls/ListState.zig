@@ -12,6 +12,13 @@
 const std = @import("std");
 const input_parser = @import("../../input/input_parser.zig");
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context var key: stdx.Io.Terminal.Key = undefined;
+// docs:context var mouse: stdx.Io.Terminal.Mouse = undefined;
+// docs:context const names: []const []const u8 = &.{};
+// docs:context var state: stdx.Io.Terminal.ListState = undefined;
+// docs:context const count: usize = 0;
+
 /// The type of this file.
 const ListState = @This();
 

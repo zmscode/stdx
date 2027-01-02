@@ -14,6 +14,10 @@ const digits = @import("../live/digits.zig");
 const Style = terminal_module.Style;
 const Glyph = digits.Glyph;
 
+// docs:context var area: stdx.Io.Terminal.Region = undefined;
+// docs:context const header: stdx.Io.Terminal.Region = undefined;
+// docs:context const draw = stdx.Io.Terminal.draw;
+
 /// The rows of a banner.
 pub const banner_height = digits.height;
 

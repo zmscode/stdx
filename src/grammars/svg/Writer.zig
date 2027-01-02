@@ -17,6 +17,11 @@ const Paint = paint_module.Paint;
 
 const Writer = @This();
 
+// docs:context var xml: stdx.grammars.xml.Writer = undefined;
+// docs:context var svg: stdx.grammars.svg.Writer = undefined;
+// docs:context var path: stdx.grammars.svg.Writer.Path = undefined;
+// docs:context const corners = [_]stdx.grammars.svg.Point{.{ .x = 0, .y = 0 }};
+
 /// Why a call was refused. Then nothing is written.
 pub const Error = grammar.Writer.Error || error{
     /// A number is infinite or not a number.
@@ -30,6 +35,15 @@ pub const Error = grammar.Writer.Error || error{
 };
 
 /// The properties that an element can have. `null` writes no attribute.
+///
+/// ```zig
+/// // A red line, 2 units wide, without a fill.
+/// const properties: stdx.grammars.svg.Properties = .{
+///     .fill = .none,
+///     .stroke = try .parse("red"),
+///     .stroke_width = 2,
+/// };
+/// ```
 pub const Properties = struct {
     /// The `id`.
     id: ?[]const u8 = null,
@@ -50,6 +64,14 @@ pub const Properties = struct {
 };
 
 /// The `<svg>` element.
+///
+/// ```zig
+/// // An image of 24 by 24 units, which a browser shows at 48 pixels.
+/// try svg.begin(stdx.grammars.svg.Root{
+///     .view_box = .{ .width = 24, .height = 24 },
+///     .width = try .parse("48"),
+/// });
+/// ```
 pub const Root = struct {
     /// The `viewBox`.
     view_box: ?values.ViewBox = null,
@@ -424,6 +446,13 @@ pub fn path(
 }
 
 /// An open `<path>`.
+///
+/// ```zig
+/// var outline: stdx.grammars.svg.Writer.Path = try svg.path(.{});
+/// try outline.command(.{ .move_to = .{ .x = 0, .y = 0 } });
+/// try outline.command(.close);
+/// try outline.end();
+/// ```
 pub const Path = struct {
     /// Gets the XML.
     xml: *grammar.Writer,
