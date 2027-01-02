@@ -4,6 +4,8 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ByteSet = @import("ByteSet.zig");
+const Cursor = @import("Cursor.zig");
+const scan = @import("scan.zig");
 
 /// One way to make a token, in one mode.
 ///
@@ -42,6 +44,9 @@ pub const Match = union(enum) {
     run: Run,
     /// From `open` to the next `close`, with both.
     delimited: Delimited,
+    /// The bytes that a function of yours takes, such as `numberLength`. It gets
+    /// the text that is not read, and gives a length of 1 or more, or `null`.
+    scan: *const fn (text: []const u8) ?usize,
 };
 
 /// A run of bytes of two sets.
@@ -61,11 +66,17 @@ pub const Delimited = struct {
     /// A byte that takes the next byte with it, so that it does not end the token.
     /// It is not a closing mark of one byte.
     escape: ?u8 = null,
+    /// A missing closing mark takes the rest of the text, and is no error.
+    is_open_ended: bool = false,
 };
 
 /// Makes a lexer type from a table of rules. In a mode, the first rule that
 /// matches wins. The build fails for a rule that can never match, because a
 /// literal before it in the same mode is its start.
+///
+/// Use the type in two ways. A value of it holds its text and its mode, and `next`
+/// gives each token. Or keep your own `Cursor`, and call `take` with the mode
+/// that your parser is in.
 ///
 /// ```zig
 /// const syntax = stdx.syntax;
@@ -126,6 +137,82 @@ pub fn Lexer(
             /// The text ends before the mark that closes a token.
             Unterminated,
         };
+
+        /// What a rule matched at the start of a text.
+        pub const Found = struct {
+            /// The kind of the rule, or `null` for bytes to skip.
+            kind: ?Kind,
+            /// The number of bytes, which is 1 or more.
+            len: usize,
+            /// The mode that the rule asks for next, or `null`.
+            then: ?Mode,
+        };
+
+        /// A token that `take` read from a cursor.
+        pub const Lexeme = struct {
+            /// The kind of the rule that matched.
+            kind: Kind,
+            /// The bytes, which are a part of the text of the cursor.
+            text: []const u8,
+            /// The index of the first byte in that text.
+            start: usize,
+        };
+
+        /// Applies the first rule of a mode that matches the start of a text.
+        ///
+        /// ```zig
+        /// const found = try Lexer.match(.sum, "42 + 1"); // a number, 2 long
+        /// ```
+        ///
+        /// Returns the match.
+        ///
+        /// Errors: those of `Error`.
+        pub fn match(
+            /// The mode.
+            comptime mode: Mode,
+            /// The text that is not read. It is not empty.
+            rest: []const u8,
+        ) Error!Found {
+            std.debug.assert(rest.len > 0);
+            inline for (rules) |rule| {
+                if (rule.mode == mode) {
+                    if (try matchLength(rule.match, rest)) |length| {
+                        return .{ .kind = rule.kind, .len = length, .then = rule.then };
+                    }
+                }
+            }
+            return error.UnknownByte;
+        }
+
+        /// Takes the next token from a cursor, and skips the bytes of rules with
+        /// no kind. It does not use the `then` of a rule: the caller knows its
+        /// mode. A text can have any length.
+        ///
+        /// ```zig
+        /// var cursor: stdx.syntax.Cursor = .{ .text = "1 + 2" };
+        /// while (try Lexer.take(&cursor, .sum)) |token| count += token.text.len;
+        /// ```
+        ///
+        /// Returns the token, or `null` at the end.
+        ///
+        /// Errors: those of `Error`. Then the cursor is at the wrong bytes.
+        pub fn take(
+            /// The cursor.
+            cursor: *Cursor,
+            /// The mode.
+            comptime mode: Mode,
+        ) Error!?Lexeme {
+            // Each turn takes one byte or more.
+            while (!cursor.isAtEnd()) {
+                const found = try match(mode, cursor.rest());
+                const start = cursor.index;
+                cursor.index += found.len;
+                const kind = found.kind orelse continue;
+
+                return .{ .kind = kind, .text = cursor.text[start..cursor.index], .start = start };
+            }
+            return null;
+        }
 
         /// Starts at the first byte.
         ///
@@ -254,6 +341,23 @@ pub fn Lexer(
     };
 }
 
+/// Gives the bytes that are not in a set, when there are 1 to 4 of them.
+fn fewStops(
+    /// The set.
+    comptime set: ByteSet,
+) ?[]const u8 {
+    comptime {
+        @setEvalBranchQuota(10_000);
+        var stops: []const u8 = "";
+        for (set.table, 0..) |is_member, byte| {
+            if (is_member) continue;
+            if (stops.len == 4) return null;
+            stops = stops ++ [_]u8{byte};
+        }
+        return if (stops.len == 0) null else stops;
+    }
+}
+
 /// Tells if a missing close at one index means a missing close at each later one.
 /// It does not when an open mark ends with the escape byte, which moves the pairs.
 fn remembers(
@@ -261,6 +365,8 @@ fn remembers(
     match: Match,
 ) bool {
     if (match != .delimited) return false;
+    // An open-ended mark has no such error.
+    if (match.delimited.is_open_ended) return false;
     const escape = match.delimited.escape orelse return true;
     const open = match.delimited.open;
 
@@ -283,14 +389,23 @@ fn matchLength(
         .literal => |literal| return if (std.mem.startsWith(u8, rest, literal)) literal.len else null,
         .run => |run| {
             if (!run.first.has(rest[0])) return null;
+            // A run that few bytes can stop, such as text up to a `<`, is found
+            // many bytes at a time.
+            if (comptime fewStops(run.rest)) |stops| {
+                const at = scan.findAnyOf(rest[1..], stops.len, stops[0..stops.len].*);
+                return 1 + (at orelse rest.len - 1);
+            }
             var length: usize = 1;
             while (length < rest.len and run.rest.has(rest[length])) length += 1;
             return length;
         },
         .delimited => |delimited| {
             if (!std.mem.startsWith(u8, rest, delimited.open)) return null;
-            return closedLength(delimited, rest) orelse error.Unterminated;
+            if (closedLength(delimited, rest)) |length| return length;
+            if (delimited.is_open_ended) return rest.len;
+            return error.Unterminated;
         },
+        .scan => |scanner| return scanner(rest),
     }
 }
 
@@ -338,7 +453,7 @@ fn checkRules(
         const text = switch (rule.match) {
             .literal => |literal| literal,
             .delimited => |delimited| delimited.open,
-            .run => continue,
+            .run, .scan => continue,
         };
         if (text.len == 0) @compileError("lexer: a rule has an empty text");
         if (rule.match == .delimited and rule.match.delimited.close.len == 0) {

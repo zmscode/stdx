@@ -16,6 +16,37 @@ pub const Escape = struct {
     text: []const u8,
 };
 
+/// An escape that `matchEscape` found.
+pub const Escaped = struct {
+    /// The byte that the text stands for.
+    byte: u8,
+    /// The length of the text of the escape.
+    len: usize,
+};
+
+/// Finds which escape starts a text. It is the other direction of `writeEscaped`,
+/// so that one table serves the writer and the reader of a format.
+///
+/// ```zig
+/// const escapes = [_]stdx.syntax.Escape{.{ .byte = '\n', .text = "\\n" }};
+/// const found = stdx.syntax.matchEscape("\\nrest", &escapes); // the byte '\n', 2 long
+/// ```
+///
+/// Returns the byte and the length, or `null` when no escape starts the text.
+pub fn matchEscape(
+    /// The text, from the byte that starts an escape.
+    text: []const u8,
+    /// The escapes. The first one that matches wins.
+    comptime escapes: []const Escape,
+) ?Escaped {
+    inline for (escapes) |escape| {
+        if (std.mem.startsWith(u8, text, escape.text)) {
+            return .{ .byte = escape.byte, .len = escape.text.len };
+        }
+    }
+    return null;
+}
+
 /// Writes a text, with each byte of a set replaced by its text. It writes the runs
 /// between those bytes in one call each.
 ///

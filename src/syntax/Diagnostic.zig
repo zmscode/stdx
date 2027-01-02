@@ -5,6 +5,8 @@
 
 const std = @import("std");
 
+const byte_order_mark = @import("text.zig").byte_order_mark;
+
 const Diagnostic = @This();
 
 /// Where the error is. It is all zeros before an error.
@@ -52,7 +54,9 @@ pub const Place = struct {
         const before = text[0..offset];
         var line_start = if (std.mem.findScalarLast(u8, before, '\n')) |at| at + 1 else 0;
         // A byte order mark at the start of a file has no column.
-        if (line_start == 0 and std.mem.startsWith(u8, before, "\xEF\xBB\xBF")) line_start = 3;
+        if (line_start == 0 and std.mem.startsWith(u8, before, byte_order_mark)) {
+            line_start = byte_order_mark.len;
+        }
 
         return .{
             .offset = offset,
@@ -61,6 +65,56 @@ pub const Place = struct {
         };
     }
 };
+
+/// Fills the diagnostic of a caller, when there is one, and gives the error. Each
+/// reader fails through this.
+///
+/// ```zig
+/// return stdx.syntax.Diagnostic.fail(options.diagnostic, error.InvalidQuote, place, "a closing quote", "");
+/// ```
+///
+/// Returns `err`.
+pub fn fail(
+    /// Gets the place, when it is not `null`.
+    into: ?*Diagnostic,
+    /// The error to give.
+    comptime err: anytype,
+    /// Where the error is.
+    place: Place,
+    /// What the reader expected, or empty.
+    comptime expected: []const u8,
+    /// The field, column or variable of the program, or empty.
+    comptime name: []const u8,
+) @TypeOf(err) {
+    if (into) |diagnostic| diagnostic.* = .init(place, expected, name);
+
+    return err;
+}
+
+/// Is `fail` for a byte of a text. It finds the line and the column only when the
+/// caller wants them.
+///
+/// ```zig
+/// return stdx.syntax.Diagnostic.failAt(diagnostic, error.InvalidSyntax, text, at, "a `=`");
+/// ```
+///
+/// Returns `err`.
+pub fn failAt(
+    /// Gets the place, when it is not `null`.
+    into: ?*Diagnostic,
+    /// The error to give.
+    comptime err: anytype,
+    /// The full text.
+    text: []const u8,
+    /// The index of the wrong byte.
+    offset: usize,
+    /// What the reader expected.
+    comptime expected: []const u8,
+) @TypeOf(err) {
+    if (into) |diagnostic| diagnostic.* = .init(.of(text, offset), expected, "");
+
+    return err;
+}
 
 /// Makes a diagnostic. Both texts must be known at `comptime`, so that no text from
 /// the input can get into them.

@@ -5,6 +5,30 @@ const ByteSet = @This();
 /// `true` at the index of each byte of the set.
 table: [256]bool,
 
+/// The digits `0` to `9`.
+pub const digits: ByteSet = .range('0', '9');
+
+/// The letters of ASCII.
+pub const letters: ByteSet = .join(.range('a', 'z'), .range('A', 'Z'));
+
+/// Makes a set of each byte that is not in a set, such as all but a line end.
+///
+/// ```zig
+/// const in_line: stdx.syntax.ByteSet = .complement(.init("\n"));
+/// ```
+///
+/// Returns the set.
+pub fn complement(
+    /// The bytes to leave out.
+    set: ByteSet,
+) ByteSet {
+    @setEvalBranchQuota(100_000);
+    var other = set;
+    for (&other.table) |*member| member.* = !member.*;
+
+    return other;
+}
+
 /// Makes a set of the bytes of a text. Their order does not matter, and a byte can
 /// be in the text two times.
 ///

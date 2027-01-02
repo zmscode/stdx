@@ -7,12 +7,27 @@ const simd = @import("../simd/simd.zig");
 const ByteSet = @import("ByteSet.zig");
 const Place = @import("Diagnostic.zig").Place;
 
+const byte_order_mark = @import("text.zig").byte_order_mark;
+
 const Cursor = @This();
 
 /// The full text. The caller keeps it while it uses the cursor.
 text: []const u8,
 /// The index of the next byte. It is never larger than the length of `text`.
 index: usize = 0,
+
+/// Moves past a byte order mark at the start of the text.
+///
+/// ```zig
+/// var cursor: stdx.syntax.Cursor = .{ .text = file };
+/// cursor.skipByteOrderMark();
+/// ```
+pub fn skipByteOrderMark(
+    /// The cursor. It moves only when it is at the start.
+    cursor: *Cursor,
+) void {
+    if (cursor.index == 0) _ = cursor.eatText(byte_order_mark);
+}
 
 /// Tells if each byte is read. Use it as the condition of a loop.
 ///

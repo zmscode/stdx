@@ -14,8 +14,11 @@
 
 const escape = @import("escape.zig");
 const lexer = @import("lexer.zig");
+const number = @import("number.zig");
 const parser = @import("parser.zig");
 const scan = @import("scan.zig");
+const stream = @import("stream.zig");
+const text = @import("text.zig");
 const tree = @import("tree.zig");
 
 /// A set of byte values, for a test of one byte.
@@ -50,3 +53,17 @@ pub const takeRun = scan.takeRun;
 pub const Tree = tree.Tree;
 /// Writes a text, with some bytes replaced.
 pub const writeEscaped = escape.writeEscaped;
+/// A position in a `std.Io.Reader`.
+pub const Stream = stream.Stream;
+/// The mark that some programs put at the start of a UTF-8 file.
+pub const byte_order_mark = text.byte_order_mark;
+/// Finds the first byte that is not UTF-8.
+pub const findInvalidUtf8 = text.findInvalidUtf8;
+/// Tells the line of places that move forward.
+pub const Lines = text.Lines;
+/// Gives the length of the number at the start of a text.
+pub const numberLength = number.numberLength;
+/// An escape that `matchEscape` found.
+pub const Escaped = escape.Escaped;
+/// Finds which escape starts a text.
+pub const matchEscape = escape.matchEscape;
