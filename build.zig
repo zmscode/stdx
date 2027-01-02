@@ -174,12 +174,13 @@ fn addExampleTests(
             .target = b.graph.host,
         }),
     });
+    // The path of a copy changes with its content. Thus the tool runs again after a
+    // change, and builds of different sources do not share an output directory.
+    const sources = b.addWriteFiles();
     const run = b.addRunArtifact(extract);
-    run.addDirectoryArg(b.path("src"));
+    run.addDirectoryArg(sources.addCopyDirectory(b.path("src"), "src", .{}));
     const files = run.addOutputDirectoryArg("doc-examples");
-    run.addDirectoryArg(b.path("examples"));
-    // The build does not track the Markdown files in the directory.
-    run.has_side_effects = true;
+    run.addDirectoryArg(sources.addCopyDirectory(b.path("examples"), "examples", .{}));
     // A copy of the library that also holds the examples.
     const documented = b.createModule(.{
         .root_source_file = files.path(b, "stdx.zig"),

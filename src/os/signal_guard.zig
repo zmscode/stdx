@@ -177,14 +177,19 @@ fn onSignal(
     context: ?*anyopaque,
 ) callconv(.c) void {
     deferred_signal.store(@intCast(@backingInt(signal)), .seq_cst);
+    var has_starting = false;
     for (&slots) |*slot| {
         const group = slot.load(.seq_cst);
+        if (group == slot_starting) has_starting = true;
         // The negative number is the whole group. A failure means that it ended.
         if (group > 0) _ = posix.system.kill(-group, .KILL);
     }
     // The program that starts now sends the signal again, and then stops too.
-    if (isStarting()) return;
-    deferred_signal.store(0, .seq_cst);
+    // A second look at the slots is wrong here: the program can start between the
+    // two looks, and then nothing stops its group.
+    if (has_starting) return;
+    // A program that started since the signal came took it, and sends it again.
+    if (deferred_signal.swap(0, .seq_cst) == 0) return;
 
     for (signals, &previous) |other, *old| {
         if (other == signal) forward(signal, old, info, context);

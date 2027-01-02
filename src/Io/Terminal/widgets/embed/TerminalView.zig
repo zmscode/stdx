@@ -175,7 +175,8 @@ fn colourOf(
 
 /// Takes an event. Keys, pasted text and the mouse become bytes in `out` for the
 /// program. The wheel, and Shift with Page Up and Page Down, move through the
-/// history. A key goes back to the bottom.
+/// history. A key goes back to the bottom. The alternate screen has no history,
+/// so there those two keys go to the program.
 ///
 /// ```zig
 /// var input: std.Io.Writer = .fixed(&buffer);
@@ -202,8 +203,11 @@ pub fn handle(
 ) Io.Writer.Error!control.Result {
     switch (event) {
         .key => |key| {
-            if (key.is(.with(.page_up, .{ .shift = true }))) return view.move(emulator, area.rows / 2, .up);
-            if (key.is(.with(.page_down, .{ .shift = true }))) return view.move(emulator, area.rows / 2, .down);
+            // The alternate screen, of full screen programs, has no history.
+            if (emulator.active == 0) {
+                if (key.is(.with(.page_up, .{ .shift = true }))) return view.move(emulator, area.rows / 2, .up);
+                if (key.is(.with(.page_down, .{ .shift = true }))) return view.move(emulator, area.rows / 2, .down);
+            }
             view.scroll = 0;
             try emulator.writeKey(out, key);
         },

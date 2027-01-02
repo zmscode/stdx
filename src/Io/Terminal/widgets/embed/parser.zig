@@ -133,6 +133,8 @@ const State = enum { ground, escape, escape_intermediate, csi, csi_ignore, osc, 
 state: State = .ground,
 /// The control sequence that comes in.
 csi: Csi = .{},
+/// `true` when that sequence has more numbers than `params_max`.
+params_lost: bool = false,
 /// The byte between `ESC` and the final byte.
 intermediate: u8 = 0,
 /// The bytes of a character of UTF-8 that is not complete.
@@ -259,6 +261,7 @@ fn inEscape(
         '[' => {
             parser.state = .csi;
             parser.csi = .{};
+            parser.params_lost = false;
         },
         ']' => {
             parser.state = .osc;
@@ -328,7 +331,7 @@ fn addDigit(
 ) void {
     const params = &parser.csi.params;
     if (params.len == 0) params.len = 1;
-    if (params.len > params_max) return;
+    if (parser.params_lost) return;
     const value = &params.values[params.len - 1];
     value.* = value.* *| 10 +| digit;
 }
@@ -342,8 +345,10 @@ fn addSeparator(
 ) void {
     const params = &parser.csi.params;
     if (params.len == 0) params.len = 1;
-    // One more than the room shows that the rest is lost.
-    if (params.len >= params_max) return;
+    if (params.len == params_max) {
+        parser.params_lost = true;
+        return;
+    }
     if (is_sub) params.sub |= @as(u32, 1) << @intCast(params.len);
     params.len += 1;
 }

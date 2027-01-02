@@ -7,6 +7,17 @@ is released yet, so all changes are under "Unreleased", by the date of their com
 
 ### 2027-01-02
 
+#### Fixed
+
+- A signal that came while `stdx.os.run` started a program could leave the program
+  running until its time limit.
+- The terminal emulator added the digits of each number after the 24th to the 24th.
+- `TerminalView` took Shift with Page Up and Page Down on the alternate screen.
+  It now gives them to the program.
+- `stdx.Io.Terminal.Canvas` is public, so `Choices.writeItem` can be called.
+- Builds of different sources no longer share the directory of the compiled
+  examples.
+
 #### Added
 
 - `zig build test` compiles each `zig` block of the `///` and `//!` comments. A

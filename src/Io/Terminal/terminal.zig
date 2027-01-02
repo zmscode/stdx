@@ -21,6 +21,7 @@ const Io = std.Io;
 pub const RawMode = @import("input/RawMode.zig");
 pub const Input = @import("input/Input.zig");
 pub const draw = @import("widgets/draw.zig");
+pub const Canvas = @import("widgets/canvas.zig").Canvas;
 pub const Screen = @import("screen/Screen.zig");
 pub const Region = @import("screen/Region.zig");
 pub const Session = @import("Session.zig");

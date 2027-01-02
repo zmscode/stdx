@@ -202,6 +202,34 @@ test "the wheel moves a full screen program with arrows" {
     try testing.expectEqualStrings("\x1b[B\x1b[B\x1b[B", out.buffered());
 }
 
+test "Shift with Page Up goes to a program on the alternate screen" {
+    var emulator: Emulator = try .init(testing.allocator, small, .{});
+    defer emulator.deinit();
+    var screen: Screen = try .init(testing.allocator, small);
+    defer screen.deinit(testing.allocator);
+    var view: TerminalView = .{};
+    emulator.feed("\x1b[?1049h");
+    var buffer: [64]u8 = undefined;
+    var out: Io.Writer = .fixed(&buffer);
+
+    const up: terminal.Event = .{ .key = .with(.page_up, .{ .shift = true }) };
+    try testing.expectEqual(.used, try view.handle(screen.area(), up, &emulator, &out));
+    try testing.expectEqualStrings("\x1b[5;2~", out.buffered());
+}
+
+test "the numbers of a code after the last one are lost" {
+    var parser: @import("../Terminal/widgets/embed/parser.zig") = .{};
+    for ("\x1b[") |byte| try testing.expectEqual(null, parser.next(byte));
+    for (0..23) |_| {
+        for ("1;") |byte| try testing.expectEqual(null, parser.next(byte));
+    }
+    for ("7;8;9") |byte| try testing.expectEqual(null, parser.next(byte));
+    const params = parser.next('m').?.csi.params;
+
+    try testing.expectEqual(24, params.len);
+    try testing.expectEqual(7, params.values[23]);
+}
+
 /// Checks that no cell holds a control character or half of a wide character.
 fn expectSound(emulator: *const Emulator) !void {
     const size = emulator.size();
